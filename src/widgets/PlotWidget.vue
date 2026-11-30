@@ -181,6 +181,7 @@ import * as vue from 'vue';
 
 import 'uplot/dist/uPlot.min.css';
 
+import { type AlignGroup, MarginsAligner } from '../common/alignUtils';
 import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
@@ -266,18 +267,6 @@ export interface PlotData {
   yAxisRange?: [number, number];
   /** The traces to plot. */
   traces: PlotTrace[];
-}
-
-/**
- * The left and right margins of a plot, i.e. the space taken by its Y axis and legend. To line up several plots, pass
- * the largest left and right margins that their `marginsUpdated` events gave to the `margins` prop of each of them.
- */
-
-export interface PlotMargins {
-  /** The left margin (in pixels), i.e. the space taken by the Y axis and its title. */
-  left: number;
-  /** The right margin (in pixels), i.e. the space taken by the legend. */
-  right: number;
 }
 
 /** The payload of the `csvExport` event when an export to CSV has started. */
@@ -387,8 +376,12 @@ const props = withDefaults(
   defineProps<{
     /** The data to plot (see `PlotData`). */
     data: PlotData;
-    /** Margins shared with other plots, so that their plotting areas line up (see the `marginsUpdated` event). */
-    margins?: PlotMargins;
+    /**
+     * The group of plots (a string or a symbol) whose X axes are to line up with ours, i.e. whose plotting areas are to
+     * have the same left and right edges as ours (e.g., when they are stacked). A symbol is unique, so that unrelated
+     * parts of a page can't end up in the same group by using the same string.
+     */
+    xAxisAlign?: AlignGroup;
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
@@ -441,11 +434,6 @@ const emit = defineEmits<{
    * told about it (see `PlotImageExportEvent`).
    */
   imageExport: [event: PlotImageExportEvent];
-  /**
-   * The margins that the plot needs have changed. To line up several plots, pass the largest left and right margins of
-   * all of them to the `margins` prop of each of them.
-   */
-  marginsUpdated: [newMargins: PlotMargins];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -532,15 +520,6 @@ const relayoutPlot = (): void => {
   if (plot && width > 0 && height > 0) {
     setPlotSize(plot, width, height);
   }
-};
-
-const resetMargins = (): void => {
-  // Forget the margins that we last emitted, so that we emit our current margins (e.g., when the shared margins we are
-  // given have been reset).
-
-  trackedMargins = undefined;
-
-  updateMarginsAsync();
 };
 
 const contextMenuHidden = (): void => {
@@ -635,15 +614,12 @@ interface PlotMethods {
    * It is not reactive, i.e. it is meant to be polled. Mainly meant for testing and benchmarking.
    */
   pointCounts: () => PlotPointCounts;
-  /** Emit the `marginsUpdated` event again (e.g., after the shared margins have been reset). */
-  resetMargins: () => void;
 }
 
 defineExpose<PlotMethods>({
   contextMenuHidden,
   memoryUsage,
-  pointCounts,
-  resetMargins
+  pointCounts
 });
 
 const mainDivRef = vue.shallowRef<HTMLElement | null>(null);
@@ -661,7 +637,19 @@ let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
 let stopTrackingLegendSize: (() => void) | undefined;
 let marginsUpdatePending = false;
-let trackedMargins: PlotMargins | undefined;
+
+// Our margins aligner, which shares our margins with the other plots in our X axis alignment group, if any, and lets us
+// know when our shared margins change, so that we can update our layout (see updateMarginsAsync()).
+// Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
+//       changes (e.g., to our data).
+
+const marginsAligner = new MarginsAligner(() => {
+  if (!isUnmounted) {
+    void vue.nextTick().then(() => {
+      relayoutPlot();
+    });
+  }
+});
 
 // Whether our axes are logarithmic, which can be changed using our context menu (see contextMenuItems and Logarithmic
 // axes below).
@@ -5100,8 +5088,8 @@ const yAxisTitleSize = (): number => {
 };
 
 const yAxisSize = (): number => {
-  // Size our Y axis (without its title) based on the width of its widest tick label or, if we are given some shared
-  // margins, based on the shared left margin (but never less than what we need).
+  // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
+  // (see marginsAligner), based on our shared left margin (but never less than what we need).
   // Note: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up to
   //       date.
 
@@ -5113,22 +5101,24 @@ const yAxisSize = (): number => {
 
   naturalYAxisSize = Math.ceil(maxWidth + Y_AXIS_EXTRA_SIZE);
 
-  return props.margins ? Math.max(naturalYAxisSize, props.margins.left - yAxisTitleSize()) : naturalYAxisSize;
+  const sharedMargins = marginsAligner.sharedMargins();
+
+  return sharedMargins ? Math.max(naturalYAxisSize, sharedMargins.left - yAxisTitleSize()) : naturalYAxisSize;
 };
 
 // Right margin, which we use to make sure that our legend and last X tick label are not cut off.
 
 const legendRightMargin = (): number => {
   // Return the right margin needed by our legend (if any), with a margin on both sides of it (see legendLeft).
-  // Note: this is our natural right margin, i.e. the right margin that we share with our sibling panels (see
-  //       updateMarginsAsync()).
+  // Note: this is our natural right margin, i.e. the right margin that we share with the other plots in our X axis
+  //       alignment group, if any (see updateMarginsAsync()).
 
   return legendWidth ? Math.ceil(LEGEND_LEFT_MARGIN + legendWidth + LEGEND_RIGHT_MARGIN) : 0;
 };
 
 const rightMargin = (): number => {
-  // Our right margin must leave room for our legend (or, if we are given some shared margins, for the shared right
-  // margin) and for half our last X tick label (since it is centred on its tick), with a margin on its right side.
+  // Our right margin must leave room for our legend (or, if we have some shared margins, for our shared right margin)
+  // and for half our last X tick label (since it is centred on its tick), with a margin on its right side.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
@@ -5139,40 +5129,32 @@ const rightMargin = (): number => {
   //          date.
 
   const lastXValue = tickValues.x[tickValues.x.length - 1];
-  const legendSize = props.margins ? Math.max(legendRightMargin(), props.margins.right) : legendRightMargin();
+  const sharedMargins = marginsAligner.sharedMargins();
+  const legendSize = sharedMargins ? Math.max(legendRightMargin(), sharedMargins.right) : legendRightMargin();
   const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) + LEGEND_RIGHT_MARGIN : 0;
 
   return Math.ceil(Math.max(legendSize, lastXTickLabelSize));
 };
 
 // Update our margins asynchronously, i.e. after our plot has been laid out and we know how much space it needs for its
-// axes and legend. This allows us to share our margins with other instances of PlotWidget, so that they can align their
-// plots with ours.
-// Note #1: we emit our natural margins (i.e. the margins that we need) whenever they change, and get given some shared
-//          margins (i.e. the biggest natural margins of all our sibling panels), which we then use (see yAxisSize() and
-//          rightMargin()).
-// Note #2: our natural margins must not depend on our shared margins, or our sibling panels could keep adjusting to
+// axes and legend. This allows us to share our margins with the other plots in our X axis alignment group, if any, so
+// that our plotting areas line up.
+// Note #1: we give our natural margins (i.e. the margins that we need) to our margins aligner whenever they change, and
+//          get some shared margins (i.e. the biggest natural margins of all the plots in our group) from it, which we
+//          then use (see marginsAligner, yAxisSize() and rightMargin()).
+// Note #2: our natural margins must not depend on our shared margins, or the plots in our group could keep adjusting to
 //          each other's margins. Our natural left margin depends on our Y tick labels, i.e. on the height of our
 //          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
 //          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
-//          right margin only accounts for our legend (see legendRightMargin()) and each panel makes room for its own
-//          last X tick label (see rightMargin()). The (unlikely) cost is that a panel which last X tick label needs
-//          more room than our shared right margin has a narrower plotting area than its sibling panels.
-
-const sameMargins = (firstMargins: PlotMargins | undefined, secondMargins: PlotMargins | undefined): boolean => {
-  return (
-    firstMargins !== undefined &&
-    secondMargins !== undefined &&
-    firstMargins.left === secondMargins.left &&
-    firstMargins.right === secondMargins.right
-  );
-};
+//          right margin only accounts for our legend (see legendRightMargin()) and each plot makes room for its own
+//          last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick label needs more
+//          room than our shared right margin has a narrower plotting area than the other plots in our group.
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
-  // Note: we use a microtask rather than an animation frame, so that our sibling panels (and ourselves) get relaid out
-  //       using our new shared margins before the browser gets to paint us (e.g., while being resized). Otherwise, our
-  //       sibling panels would be misaligned for one frame, i.e. they would flicker.
+  // Note: we use a microtask rather than an animation frame, so that the plots in our group (including ourselves) get
+  //       relaid out using our new shared margins before the browser gets to paint us (e.g., while being resized).
+  //       Otherwise, they would be misaligned for one frame, i.e. they would flicker.
 
   if (marginsUpdatePending) {
     return;
@@ -5189,19 +5171,13 @@ const updateMarginsAsync = (): void => {
       return;
     }
 
-    // Emit our natural margins if they have changed.
+    // Give our natural margins to our margins aligner, which only does something if they have changed.
     // Note: our natural right margin only accounts for our legend (see legendRightMargin()).
 
-    const newMargins = {
+    marginsAligner.setNaturalMargins({
       left: naturalYAxisSize + yAxisTitleSize(),
       right: legendRightMargin()
-    };
-
-    if (!sameMargins(newMargins, trackedMargins)) {
-      trackedMargins = newMargins;
-
-      emit('marginsUpdated', newMargins);
-    }
+    });
   });
 };
 
@@ -7081,6 +7057,10 @@ vue.onBeforeUnmount(() => {
 
   isUnmounted = true;
 
+  // Leave our X axis alignment group, if any, so that the other plots in it stop making room for our margins.
+
+  marginsAligner.setGroup(undefined);
+
   // Stop tracking whether the system uses light mode.
 
   prefersColorScheme?.removeEventListener('change', onPrefersColorSchemeChange);
@@ -7139,28 +7119,16 @@ vue.watch(
   { immediate: true }
 );
 
-// Update the layout of our plot when our shared margins change.
+// Join our X axis alignment group, if any, and leave our previous one, if any, when it changes.
+// Note: our margins aligner lets us know if our shared margins change as a result, in which case we relayout our plot
+//       (see marginsAligner).
 
 vue.watch(
-  () => props.margins,
-  (newMargins: PlotMargins | undefined, oldMargins: PlotMargins | undefined) => {
-    // Nothing to do if our margins haven't actually changed (e.g., if we were given a new object with the same values).
-
-    if (sameMargins(newMargins, oldMargins)) {
-      return;
-    }
-
-    void vue.nextTick().then(() => {
-      relayoutPlot();
-
-      // If we are not given shared margins anymore, then emit our margins again (since they may be needed to compute
-      // new shared margins).
-
-      if (!props.margins) {
-        resetMargins();
-      }
-    });
-  }
+  () => props.xAxisAlign,
+  (xAxisAlign: AlignGroup | undefined) => {
+    marginsAligner.setGroup(xAxisAlign);
+  },
+  { immediate: true }
 );
 
 // Redraw our plot when we are to use our level of detail or not.

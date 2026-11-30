@@ -9,10 +9,9 @@
           :live="liveRunning"
           :showLegend="showLegend"
           :customContextMenu="customContextMenu"
-          :margins="sharedMargins ? margins : undefined"
+          :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
-          @marginsUpdated="(newMargins) => onMarginsUpdated(newMargins, index)"
         />
       </div>
     </main>
@@ -113,8 +112,8 @@
           </select>
         </label>
         <label class="demo-check">
-          <input v-model="sharedMargins" type="checkbox" />
-          Shared margins
+          <input v-model="alignedXAxes" type="checkbox" />
+          Aligned X axes
         </label>
         <label class="demo-field">
           <span>Theme</span>
@@ -167,7 +166,6 @@ import OpenCORPlot, {
   type PlotContextMenuEvent,
   type PlotCsvExportEvent,
   type PlotData,
-  type PlotMargins,
   type PlotMemoryUsage,
   type PlotTheme
 } from '../index';
@@ -199,7 +197,7 @@ const levelOfDetail = vue.ref<boolean>(true);
 const showLegend = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
-const sharedMargins = vue.ref<boolean>(true); // Whether our instances share their margins (see onMarginsUpdated()).
+const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
@@ -498,32 +496,11 @@ const gridStyle = vue.computed(() => {
   };
 });
 
-// Shared margins, i.e. the biggest natural margins of our instances, which we give to all of them (if they are to share
-// their margins), so that their plotting areas are aligned (e.g., when they are stacked).
-// Note: an instance always emits its natural margins (i.e. the margins that it needs), whether or not it is given some
-//       shared margins (see updateMarginsAsync() in PlotWidget.vue).
+// The X axis alignment group of our instances (if their X axes are to line up), so that their plotting areas have the
+// same left and right edges (e.g., when they are stacked).
+// Note: we use a symbol rather than a string, so that no other part of the page could end up in our group.
 
-const naturalMargins: (PlotMargins | undefined)[] = []; // Natural margins of our instances.
-const margins = vue.shallowRef<PlotMargins | undefined>(); // Shared margins of our instances.
-
-const onMarginsUpdated = (newMargins: PlotMargins, index: number): void => {
-  // Keep track of the natural margins of the given instance and update our shared margins, if needed (i.e. only if they
-  // have changed, so that our instances don't get relaid out for nothing).
-
-  naturalMargins[index] = newMargins;
-
-  let left = 0;
-  let right = 0;
-
-  for (const instanceMargins of naturalMargins.slice(0, datasets.value.length)) {
-    left = Math.max(left, instanceMargins?.left ?? 0);
-    right = Math.max(right, instanceMargins?.right ?? 0);
-  }
-
-  if (margins.value?.left !== left || margins.value?.right !== right) {
-    margins.value = { left, right };
-  }
-};
+const ALIGN_GROUP = Symbol('demo');
 
 // Our frame rate, and the number of points that our instances actually draw compared to their number of points (i.e.
 // without level of detail), which we update twice a second (rather than reactively, which would be costly with many
