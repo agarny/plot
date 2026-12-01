@@ -1,3 +1,13 @@
+// A group of plots, i.e. a string or a symbol, which plots use to align or synchronise their axes (see the xAxisAlign,
+// xAxisSync, yAxisAlign, and yAxisSync props of PlotWidget.vue).
+
+/**
+ * A group of plots (see the `xAxisAlign`, `xAxisSync`, `yAxisAlign`, and `yAxisSync` props), i.e. a string or a symbol.
+ * A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string.
+ */
+
+export type PlotGroup = string | symbol;
+
 // A method to format an error into a string.
 
 export const formatError = (error: unknown): string => {

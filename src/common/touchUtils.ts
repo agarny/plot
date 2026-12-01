@@ -21,8 +21,8 @@ export const axisEndSize = (axisLength: number, minSize: number): number => {
 
 export const pinchShift = (length: number, startCenter: number, center: number, factor: number): number => {
   // Return the largest distance by which a pinch moves something along an axis of the given length, i.e. once the given
-  // start center of that pinch has moved to the given center and everything around it has been scaled by the inverse
-  // of the given factor (see pinchedRange()).
+  // start center of that pinch has moved to the given center and everything around it has been scaled by the inverse of
+  // the given factor (see pinchedRange()).
   // Note: that distance varies linearly along our axis, so it is largest at one of its ends.
 
   const shift = (position: number): number => Math.abs(center + (position - startCenter) / factor - position);

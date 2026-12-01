@@ -181,12 +181,15 @@ import * as vue from 'vue';
 
 import 'uplot/dist/uPlot.min.css';
 
+import { MarginsAligner } from '../common/alignUtils';
 import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
+import type { PlotGroup } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
 import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
+import { AxisSyncer, type SyncAxisState, type SyncHover, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
 import {
   type LogValues,
@@ -268,18 +271,6 @@ export interface PlotData {
   traces: PlotTrace[];
 }
 
-/**
- * The left and right margins of a plot, i.e. the space taken by its Y axis and legend. To line up several plots, pass
- * the largest left and right margins that their `marginsUpdated` events gave to the `margins` prop of each of them.
- */
-
-export interface PlotMargins {
-  /** The left margin (in pixels), i.e. the space taken by the Y axis and its title. */
-  left: number;
-  /** The right margin (in pixels), i.e. the space taken by the legend. */
-  right: number;
-}
-
 /** The payload of the `csvExport` event when an export to CSV has started. */
 
 export interface PlotCsvExportStartedEvent {
@@ -321,6 +312,34 @@ export interface PlotImageExportEvent {
   format: 'jpeg' | 'png' | 'svg' | 'webp';
   /** Whether the plot was copied to the clipboard or exported (and its file downloaded). */
   success: boolean;
+}
+
+/**
+ * The payload of the `rangesUpdated` event, i.e. the current ranges of the axes (in actual units, even along a
+ * logarithmic axis) and whether each axis is zoomed (rather than autoranged). To restore them later, give
+ * `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to the `setRanges()` method, so that an autoranged axis stays
+ * autoranged.
+ */
+
+export interface PlotRanges {
+  /** The range of the X axis. */
+  x: [number, number];
+  /** The range of the Y axis. */
+  y: [number, number];
+  /** Whether each axis is zoomed, i.e. whether it has been zoomed or panned rather than autoranged. */
+  zoomed: { x: boolean; y: boolean };
+}
+
+/**
+ * The ranges to give to the `setRanges()` method, i.e. the range (in actual units, even along a logarithmic axis) into
+ * which to zoom an axis, `null` to reset the zoom of an axis, or nothing to leave an axis as it is.
+ */
+
+export interface PlotRangesToSet {
+  /** The range into which to zoom the X axis, or `null` to reset its zoom. */
+  x?: [number, number] | null;
+  /** The range into which to zoom the Y axis, or `null` to reset its zoom. */
+  y?: [number, number] | null;
 }
 
 /** The value of the `theme` prop, i.e. whether to use light or dark mode, or whatever the system uses. */
@@ -387,8 +406,38 @@ const props = withDefaults(
   defineProps<{
     /** The data to plot (see `PlotData`). */
     data: PlotData;
-    /** Margins shared with other plots, so that their plotting areas line up (see the `marginsUpdated` event). */
-    margins?: PlotMargins;
+    /**
+     * The group of plots (a string or a symbol) whose X axes are to line up with ours, i.e. whose plotting areas are to
+     * have the same left and right edges as ours (e.g., when they are stacked). A symbol is unique, so that unrelated
+     * parts of a page can't end up in the same group by using the same string.
+     */
+    xAxisAlign?: PlotGroup;
+    /**
+     * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the
+     * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
+     * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
+     * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
+     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. For a
+     * trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the
+     * mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is
+     * close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using
+     * the same string.
+     */
+    xAxisSync?: PlotGroup;
+    /**
+     * The group of plots (a string or a symbol) whose Y axes are to line up with ours, i.e. whose plotting areas are to
+     * have the same top and bottom edges as ours (e.g., when they are side by side). A symbol is unique, so that
+     * unrelated parts of a page can't end up in the same group by using the same string.
+     */
+    yAxisAlign?: PlotGroup;
+    /**
+     * The group of plots (a string or a symbol) whose Y axis is to be synchronised with ours, i.e. which share the
+     * range and the scale of their Y axis, so that zooming, panning, or resetting the zoom of one of them does the same
+     * to the others, as does making its Y axis logarithmic (or not). Their Y axes always show the same range, which,
+     * until one of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated
+     * parts of a page can't end up in the same group by using the same string.
+     */
+    yAxisSync?: PlotGroup;
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
@@ -442,10 +491,10 @@ const emit = defineEmits<{
    */
   imageExport: [event: PlotImageExportEvent];
   /**
-   * The margins that the plot needs have changed. To line up several plots, pass the largest left and right margins of
-   * all of them to the `margins` prop of each of them.
+   * The range of an axis has changed, or whether it is zoomed has (see `PlotRanges`). It is emitted at most once per
+   * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
    */
-  marginsUpdated: [newMargins: PlotMargins];
+  rangesUpdated: [ranges: PlotRanges];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -534,15 +583,6 @@ const relayoutPlot = (): void => {
   }
 };
 
-const resetMargins = (): void => {
-  // Forget the margins that we last emitted, so that we emit our current margins (e.g., when the shared margins we are
-  // given have been reset).
-
-  trackedMargins = undefined;
-
-  updateMarginsAsync();
-};
-
 const contextMenuHidden = (): void => {
   // Our custom context menu has been hidden (see PlotContextMenuEvent), so do as if it was our context menu.
 
@@ -615,6 +655,42 @@ const memoryUsage = (): PlotMemoryUsage => {
   return res;
 };
 
+const setRanges = (ranges: PlotRangesToSet, options: { animate?: boolean } = {}): void => {
+  // Zoom our axes into the given ranges (which are in actual units) and/or reset their zoom (see PlotRangesToSet), as
+  // if the user had done it, so that the plots with which an axis is synchronised, if any, do the same with it.
+  // Note: a range is ignored if it can't be plotted (e.g., if it has a non-positive end along a logarithmic axis, or if
+  //       its two ends are the same), while its two ends can be given in any order.
+
+  const duration = options.animate ? ZOOM_ANIMATION_DURATION : 0;
+  const newZoomRanges: Partial<Record<AxisKey, Range>> = {};
+  const resetAxisKeys: AxisKey[] = [];
+
+  for (const axisKey of ['x', 'y'] as AxisKey[]) {
+    const range = ranges[axisKey];
+
+    if (range === null) {
+      resetAxisKeys.push(axisKey);
+    } else if (range) {
+      const plotRange: Range = [
+        plotValue(axisKey, Math.min(range[0], range[1])),
+        plotValue(axisKey, Math.max(range[0], range[1]))
+      ];
+
+      if (isValidRange(plotRange)) {
+        newZoomRanges[axisKey] = plotRange;
+      }
+    }
+  }
+
+  if (Object.keys(newZoomRanges).length) {
+    zoomTo(newZoomRanges, duration);
+  }
+
+  if (resetAxisKeys.length) {
+    resetZoom(resetAxisKeys, duration);
+  }
+};
+
 // Note: we give the type of our methods explicitly, so that their JSDoc comments make it into our type declarations.
 
 /** The methods of the plot, which are available through a template ref. */
@@ -635,15 +711,20 @@ interface PlotMethods {
    * It is not reactive, i.e. it is meant to be polled. Mainly meant for testing and benchmarking.
    */
   pointCounts: () => PlotPointCounts;
-  /** Emit the `marginsUpdated` event again (e.g., after the shared margins have been reset). */
-  resetMargins: () => void;
+  /**
+   * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
+   * `PlotRangesToSet`), as if the user had done it (so, a synchronised axis gets updated in all the plots of its
+   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.,
+   * with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
+   */
+  setRanges: (ranges: PlotRangesToSet, options?: { animate?: boolean }) => void;
 }
 
 defineExpose<PlotMethods>({
   contextMenuHidden,
   memoryUsage,
   pointCounts,
-  resetMargins
+  setRanges
 });
 
 const mainDivRef = vue.shallowRef<HTMLElement | null>(null);
@@ -661,7 +742,27 @@ let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
 let stopTrackingLegendSize: (() => void) | undefined;
 let marginsUpdatePending = false;
-let trackedMargins: PlotMargins | undefined;
+
+// Our margins aligners, which share our margins along each axis with the other plots in the alignment group of that
+// axis, if any, and let us know when our shared margins change, so that we can update our layout (see
+// updateMarginsAsync()). Along our X axis, our margins are our left and right margins (i.e. the space taken by our Y
+// axis and our legend), while along our Y axis, they are our top and bottom margins (i.e. the space taken by our X
+// axis).
+// Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
+//       changes (e.g., to our data).
+
+const onSharedMarginsChanged = (): void => {
+  if (!isUnmounted) {
+    void vue.nextTick().then(() => {
+      relayoutPlot();
+    });
+  }
+};
+
+const marginsAligners: Record<AxisKey, MarginsAligner> = {
+  x: new MarginsAligner('x', onSharedMarginsChanged),
+  y: new MarginsAligner('y', onSharedMarginsChanged)
+};
 
 // Whether our axes are logarithmic, which can be changed using our context menu (see contextMenuItems and Logarithmic
 // axes below).
@@ -1240,8 +1341,8 @@ const onLegendPointerDown = (event: PointerEvent, index: number): void => {
 };
 
 const onLegendPressMove = (event: PointerEvent): void => {
-  // Keep track of how far our pointer has moved, in case it can't become a long press anymore or, if it already has,
-  // in case it has moved far enough for its long press to be cancelled (e.g., to back out of showing our context menu),
+  // Keep track of how far our pointer has moved, in case it can't become a long press anymore or, if it already has, in
+  // case it has moved far enough for its long press to be cancelled (e.g., to back out of showing our context menu),
   // since, unlike on our plotting area and axes, a drag doesn't mean anything else on a legend item.
   // Note: the click that may follow the release of our pointer still gets swallowed (see onLongPress()), so that it
   //       doesn't toggle the visibility of a trace (or do anything else).
@@ -2535,11 +2636,11 @@ let zoomTitles: string | undefined;
 //       simulation is running). They get reset when the user resets the zoom (using our context menu or by
 //       double-clicking on our plotting area, on a corner, or on the middle of an axis, in which case only the zoom
 //       along that axis gets reset) or when our axis titles change (i.e. when we are plotting something else, see
-//       updatePlot()).
+//       updatePlot()), unless that axis is synchronised with other plots (see axisSyncers).
 
-const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
-  // Return the natural range of the given axis, i.e. the given range for the axis, if any, or the autorange of our data
-  // otherwise.
+const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
+  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, or the autorange of our
+  // data otherwise, or undefined if we have nothing to autorange to (e.g., if we have no data).
 
   // If a range was given for the axis and it can be plotted (i.e. it is finite and, for a logarithmic axis, positive,
   // see plotValue()), then we use it.
@@ -2574,8 +2675,8 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
 
   if (!finiteRange) {
     // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
-    // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we use
-    // Plotly's default range.
+    // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
+    // nothing to autorange to.
 
     const lastAutoRange = lastAutoRanges[axisKey];
 
@@ -2583,7 +2684,7 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
       return [...lastAutoRange];
     }
 
-    return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+    return undefined;
   }
 
   const [min, max] = finiteRange;
@@ -2597,6 +2698,23 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
   lastAutoRanges[axisKey] = res;
 
   return [...res];
+};
+
+const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
+  // Return the natural range of the given axis, i.e. our own natural range or, if the axis is synchronised with other
+  // plots, the union of their natural ranges and ours (see axisSyncers), so that we all autorange the axis to the same
+  // range. If there is nothing to autorange to (e.g., if there is no data), then we use Plotly's default range.
+  // Note: a plot that has nothing to autorange to doesn't use (nor give to other plots) Plotly's default range, so that
+  //       it doesn't widen the range of the plots that have something to autorange to.
+
+  const ownRange = ownNaturalRange(u, axisKey);
+  const range = axisSyncers[axisKey].naturalRange(ownRange);
+
+  if (range) {
+    return range;
+  }
+
+  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
 };
 
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
@@ -2854,7 +2972,7 @@ const finishRangeAnimation = (): void => {
 
 const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): void => {
   // Zoom into the given ranges, animating our zoom over the given duration, but only if they are all valid (see
-  // isValidRange()).
+  // isValidRange()), and have the plots with which our axes are synchronised, if any, do the same with them.
 
   for (const range of Object.values(ranges)) {
     if (!isValidRange(range)) {
@@ -2869,6 +2987,10 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
   } else {
     finishRangeAnimation();
     setScales(ranges);
+  }
+
+  for (const [axisKey, range] of Object.entries(ranges) as [AxisKey, Range][]) {
+    axisSyncers[axisKey].setZoom(range, duration);
   }
 };
 
@@ -2914,9 +3036,10 @@ const zoomOut = (): void => {
   zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
 };
 
-const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
-  // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes, and
-  // animate our reset.
+const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANIMATION_DURATION): void => {
+  // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes,
+  // animating our reset over the given duration, and have the plots with which our axes are synchronised, if any, do
+  // the same with them.
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
@@ -2926,40 +3049,288 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
     ranges[axisKey] = null;
   }
 
-  animateScales(ranges, ZOOM_ANIMATION_DURATION);
+  animateScales(ranges, duration);
+
+  for (const axisKey of axisKeys) {
+    axisSyncers[axisKey].setZoom(undefined, duration);
+  }
+};
+
+// Our current ranges, which we emit (see the rangesUpdated event) whenever they change. We check whether they have
+// changed whenever our plot gets drawn, which it does whenever our scales get set (see Note #2 of setScales()) or our
+// data gets updated (in which case our axes may get autoranged).
+// Note #1: we emit our ranges at most once per frame. The first time they change in a frame, we emit them in a
+//          microtask (so that they are emitted in the frame in which they changed, rather than one frame late), while
+//          any further change in that frame gets emitted in the next frame.
+// Note #2: we only emit our ranges if they (or whether our axes are zoomed) have changed since we last emitted them.
+
+let rangesUpdatePending = false;
+let rangesFrameId: number | undefined;
+let lastRanges: PlotRanges | undefined;
+let lastRangesFrameTime: number | undefined;
+
+const currentRanges = (): PlotRanges | undefined => {
+  // Return our current ranges, in actual units, if we have a plot.
+
+  const xRange = currentRange('x');
+  const yRange = currentRange('y');
+
+  if (!xRange || !yRange) {
+    return undefined;
+  }
+
+  return {
+    x: [actualValue('x', xRange[0]), actualValue('x', xRange[1])],
+    y: [actualValue('y', yRange[0]), actualValue('y', yRange[1])],
+    zoomed: { x: zoomRanges.x !== undefined, y: zoomRanges.y !== undefined }
+  };
+};
+
+const sameRanges = (firstRanges: PlotRanges, secondRanges: PlotRanges | undefined): boolean => {
+  return (
+    secondRanges !== undefined &&
+    firstRanges.x[0] === secondRanges.x[0] &&
+    firstRanges.x[1] === secondRanges.x[1] &&
+    firstRanges.y[0] === secondRanges.y[0] &&
+    firstRanges.y[1] === secondRanges.y[1] &&
+    firstRanges.zoomed.x === secondRanges.zoomed.x &&
+    firstRanges.zoomed.y === secondRanges.zoomed.y
+  );
+};
+
+const emitRanges = (): void => {
+  // Emit our current ranges, if they have changed since we last emitted them.
+
+  rangesUpdatePending = false;
+  rangesFrameId = undefined;
+
+  if (isUnmounted) {
+    return;
+  }
+
+  const ranges = currentRanges();
+
+  if (!ranges || sameRanges(ranges, lastRanges)) {
+    return;
+  }
+
+  lastRanges = ranges;
+  lastRangesFrameTime = frameTime();
+
+  emit('rangesUpdated', ranges);
+};
+
+const updateRangesAsync = (): void => {
+  // Emit our current ranges in a microtask or, if we have already emitted them in the current frame, in the next frame,
+  // coalescing multiple requests into a single one.
+
+  if (rangesUpdatePending) {
+    return;
+  }
+
+  rangesUpdatePending = true;
+
+  queueMicrotask(() => {
+    if (frameTime() === lastRangesFrameTime) {
+      rangesFrameId = common.requestFrame(emitRanges);
+    } else {
+      emitRanges();
+    }
+  });
 };
 
 // Logarithmic axis toggling (see contextMenuItems).
 
 const toggleLogAxis = (axisKey: AxisKey): void => {
   // Toggle whether the given axis is logarithmic, keeping its zoom range, if any and if possible (i.e. unless it has a
-  // non-positive end and the axis becomes logarithmic, in which case the axis gets autoranged), and replot our data
-  // (see plotData()).
+  // non-positive end and the axis becomes logarithmic, in which case the axis gets autoranged), and have the plots with
+  // which the axis is synchronised, if any, do the same with it.
   // Note: the ranges of a logarithmic axis are the decimal logarithm of its actual ranges (see plotValue()), hence we
-  //       convert its zoom range and forget its last autorange.
+  //       convert its zoom range.
 
   finishRangeAnimation();
 
+  const log = !logAxes.value[axisKey];
   const zoomRange = zoomRanges[axisKey];
   const actualZoomRange: Range | undefined = zoomRange && [
     actualValue(axisKey, zoomRange[0]),
     actualValue(axisKey, zoomRange[1])
   ];
-
-  logAxes.value = { ...logAxes.value, [axisKey]: !logAxes.value[axisKey] };
-
-  delete zoomRanges[axisKey];
-  delete lastAutoRanges[axisKey];
+  let newZoomRange: Range | undefined;
 
   if (actualZoomRange) {
-    const newZoomRange: Range = [plotValue(axisKey, actualZoomRange[0]), plotValue(axisKey, actualZoomRange[1])];
+    const toPlotValue = (value: number): number => (log ? Math.log10(value) : value);
 
-    if (Number.isFinite(newZoomRange[0]) && Number.isFinite(newZoomRange[1]) && newZoomRange[0] < newZoomRange[1]) {
-      zoomRanges[axisKey] = newZoomRange;
+    newZoomRange = [toPlotValue(actualZoomRange[0]), toPlotValue(actualZoomRange[1])];
+
+    if (!Number.isFinite(newZoomRange[0]) || !Number.isFinite(newZoomRange[1]) || newZoomRange[0] >= newZoomRange[1]) {
+      newZoomRange = undefined;
     }
   }
 
+  axisSyncers[axisKey].setLog({ zoomRange: newZoomRange, log });
+
+  setLogAxis(axisKey, log, newZoomRange);
+};
+
+const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined): void => {
+  // Make the given axis logarithmic (or not) with the given zoom range, if any (which is in the new scale of the axis),
+  // and replot our data (see plotData()).
+  // Note: we forget the last autorange of the axis since it is in the old scale of the axis.
+
+  finishRangeAnimation();
+
+  logAxes.value = { ...logAxes.value, [axisKey]: log };
+
+  if (zoomRange) {
+    zoomRanges[axisKey] = zoomRange;
+  } else {
+    delete zoomRanges[axisKey];
+  }
+
+  delete lastAutoRanges[axisKey];
+
   updatePlot();
+};
+
+// Axis synchronisation, i.e. the plots in the synchronisation group of an axis, if any, share the range and the scale
+// of that axis (see AxisSyncer), so whenever one of them zooms, pans, resets the zoom of that axis, or toggles whether
+// it is logarithmic, the others do the same, and while that axis is not zoomed, they all autorange it to the union of
+// their natural ranges (see naturalRange()). The plots in our X axis synchronisation group also share where they are
+// hovered (see Note #2 of the hover functionality section).
+// Note #1: a change that comes from another plot doesn't get shared again (i.e. we don't use zoomTo(), resetZoom(), nor
+//          toggleLogAxis() to apply it), so that it doesn't echo back and forth.
+// Note #2: the natural range of a group may change because of another plot (e.g., its data got updated), in which case
+//          we autorange our axis again (or update the target of its animation), if needed. We do so in a microtask
+//          since we may be told about it while the other plot is being drawn, but still before the browser gets to
+//          paint us, so that we don't lag behind it.
+
+const naturalRangeUpdatesPending: Record<AxisKey, boolean> = { x: false, y: false };
+
+const applyGroupZoom = (axisKey: AxisKey, zoomRange: Range | undefined, duration: number): void => {
+  // Zoom the given axis into the given range (or reset its zoom, if undefined), animating it over the given duration.
+
+  if (zoomRange) {
+    zoomRanges = { ...zoomRanges, [axisKey]: zoomRange };
+  } else {
+    delete zoomRanges[axisKey];
+  }
+
+  animateScales({ [axisKey]: zoomRange ?? null }, duration);
+};
+
+const updateNaturalRangeAsync = (axisKey: AxisKey): void => {
+  // Autorange the given axis again (or update the target of its animation), if it is not zoomed and if the natural
+  // range of its group has changed, coalescing multiple requests into a single microtask.
+
+  if (naturalRangeUpdatesPending[axisKey]) {
+    return;
+  }
+
+  naturalRangeUpdatesPending[axisKey] = true;
+
+  queueMicrotask(() => {
+    naturalRangeUpdatesPending[axisKey] = false;
+
+    const u = plot;
+
+    if (!u || isUnmounted) {
+      return;
+    }
+
+    // If we are animating our axis to its natural range, then update the target of our animation.
+
+    if (rangeAnimation?.final[axisKey] === null) {
+      rangeAnimation.to[axisKey] = naturalRange(u, axisKey);
+
+      return;
+    }
+
+    // Autorange our axis again if it is not zoomed (nor animated) and if its natural range has changed.
+
+    if (zoomRanges[axisKey] || animatedRanges[axisKey]) {
+      return;
+    }
+
+    const range = currentRange(axisKey);
+    const newRange = naturalRange(u, axisKey);
+
+    if (!range || range[0] !== newRange[0] || range[1] !== newRange[1]) {
+      setScales({ [axisKey]: null });
+    }
+  });
+};
+
+const onGroupHover = (hover: SyncHover | undefined): void => {
+  // Another plot of our X axis synchronisation group is hovered at the given place (or is not hovered anymore), so show
+  // our hover guide and tooltip there too (or hide them, see updateHover()).
+  // Note: we update our hover straight away rather than in the next frame (see queueHoverUpdate()), so that our hover
+  //       tooltip doesn't lag behind that of the hovered plot.
+
+  groupHover = hover;
+
+  if (!isUnmounted) {
+    updateHover();
+  }
+};
+
+const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
+  // Return a syncer for the given axis, which applies the changes that come from the other plots in its group.
+
+  return new AxisSyncer(axisKey, {
+    onZoom: (zoomRange: Range | undefined, duration: number) => {
+      if (!isUnmounted) {
+        applyGroupZoom(axisKey, zoomRange, duration);
+      }
+    },
+    onLog: (state: SyncAxisState) => {
+      if (!isUnmounted) {
+        setLogAxis(axisKey, state.log, state.zoomRange);
+      }
+    },
+    onNaturalRangeChanged: () => {
+      if (!isUnmounted) {
+        updateNaturalRangeAsync(axisKey);
+      }
+    },
+    onHover: axisKey === 'x' ? onGroupHover : undefined
+  });
+};
+
+const axisSyncers: Record<AxisKey, AxisSyncer> = {
+  x: axisSyncer('x'),
+  y: axisSyncer('y')
+};
+
+const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void => {
+  // Leave the current synchronisation group of the given axis, if any, and join the given one, if any, adopting the
+  // state of its axis if it already has some plots (or giving it ours otherwise).
+
+  const groupState = axisSyncers[axisKey].setGroup(group, {
+    zoomRange: zoomRanges[axisKey],
+    log: logAxes.value[axisKey]
+  });
+
+  // Forget where another plot of our previous X axis synchronisation group was hovered, if anywhere.
+
+  if (axisKey === 'x' && groupHover) {
+    groupHover = undefined;
+
+    updateHover();
+  }
+
+  if (groupState) {
+    if (groupState.log !== logAxes.value[axisKey]) {
+      setLogAxis(axisKey, groupState.log, groupState.zoomRange);
+    } else {
+      applyGroupZoom(axisKey, groupState.zoomRange, 0);
+    }
+  }
+
+  // Our natural range may have changed (e.g., it is now the union of the natural ranges of the plots in our new group,
+  // or our own natural range if we are not in a group anymore).
+
+  updateNaturalRangeAsync(axisKey);
 };
 
 // Pointer interaction (i.e. using a mouse, a pen, or a finger), like with Plotly:
@@ -4327,11 +4698,20 @@ const cancelDrag = (): void => {
 };
 
 const restoreRanges = (ranges: Partial<Record<AxisKey, Range>>): void => {
-  // Restore the given ranges, i.e. those that we had when a drag (or a pinch, see startPinch()) started.
+  // Restore the given ranges, i.e. those that we had when a drag (or a pinch, see startPinch()) started, and have the
+  // plots with which our axes are synchronised, if any, do the same with those that have changed.
+
+  const changedAxisKeys = (['x', 'y'] as AxisKey[]).filter(
+    (axisKey: AxisKey) => !sameRange(zoomRanges[axisKey], ranges[axisKey])
+  );
 
   zoomRanges = { ...ranges };
 
   setScales({ x: zoomRanges.x ?? null, y: zoomRanges.y ?? null });
+
+  for (const axisKey of changedAxisKeys) {
+    axisSyncers[axisKey].setZoom(zoomRanges[axisKey], 0);
+  }
 };
 
 const isNearStart = (x: number, y: number, startX: number, startY: number): boolean => {
@@ -4419,8 +4799,8 @@ const onLongPress = (pointerId: number, clientX: number, clientY: number): void 
     top: clientY - (mainDivRect?.top ?? 0)
   };
 
-  // Swallow the click and ignore the context menu that may follow the release of our finger (or pen), whether or not
-  // it then shows our context menu (e.g., not if it has been dragged or backed out of), since the browser may still
+  // Swallow the click and ignore the context menu that may follow the release of our finger (or pen), whether or not it
+  // then shows our context menu (e.g., not if it has been dragged or backed out of), since the browser may still
   // emulate a right-click once a pointer that was held has been released (e.g., with a pen on Windows). So, keep track
   // of when our finger (or pen) gets released (see Note #4 above).
   // Note: we can't use swallowClick to ignore that context menu since it gets reset by the click that may follow the
@@ -5100,8 +5480,8 @@ const yAxisTitleSize = (): number => {
 };
 
 const yAxisSize = (): number => {
-  // Size our Y axis (without its title) based on the width of its widest tick label or, if we are given some shared
-  // margins, based on the shared left margin (but never less than what we need).
+  // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
+  // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need).
   // Note: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up to
   //       date.
 
@@ -5113,22 +5493,25 @@ const yAxisSize = (): number => {
 
   naturalYAxisSize = Math.ceil(maxWidth + Y_AXIS_EXTRA_SIZE);
 
-  return props.margins ? Math.max(naturalYAxisSize, props.margins.left - yAxisTitleSize()) : naturalYAxisSize;
+  const sharedMargins = marginsAligners.x.sharedMargins();
+
+  return sharedMargins ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize()) : naturalYAxisSize;
 };
 
 // Right margin, which we use to make sure that our legend and last X tick label are not cut off.
 
 const legendRightMargin = (): number => {
   // Return the right margin needed by our legend (if any), with a margin on both sides of it (see legendLeft).
-  // Note: this is our natural right margin, i.e. the right margin that we share with our sibling panels (see
-  //       updateMarginsAsync()).
+  // Note: this is our natural right margin, i.e. the right margin that we share with the other plots in our X axis
+  //       alignment group, if any (see updateMarginsAsync()).
 
   return legendWidth ? Math.ceil(LEGEND_LEFT_MARGIN + legendWidth + LEGEND_RIGHT_MARGIN) : 0;
 };
 
 const rightMargin = (): number => {
-  // Our right margin must leave room for our legend (or, if we are given some shared margins, for the shared right
-  // margin) and for half our last X tick label (since it is centred on its tick), with a margin on its right side.
+  // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
+  // shared right margin) and for half our last X tick label (since it is centred on its tick), with a margin on its
+  // right side.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
@@ -5139,40 +5522,58 @@ const rightMargin = (): number => {
   //          date.
 
   const lastXValue = tickValues.x[tickValues.x.length - 1];
-  const legendSize = props.margins ? Math.max(legendRightMargin(), props.margins.right) : legendRightMargin();
+  const sharedMargins = marginsAligners.x.sharedMargins();
+  const legendSize = sharedMargins ? Math.max(legendRightMargin(), sharedMargins.end) : legendRightMargin();
   const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) + LEGEND_RIGHT_MARGIN : 0;
 
   return Math.ceil(Math.max(legendSize, lastXTickLabelSize));
 };
 
+// Top and bottom margins, i.e. the space above our plotting area (none) and below it (taken by our X axis), which we
+// share with the other plots in our Y axis alignment group, if any (see marginsAligners), so that our plotting areas
+// line up when side by side.
+
+const naturalBottomMargin = (): number => {
+  // Return the size of our X axis, including its title, if any (see the X axis in createPlot()).
+
+  return props.data.xAxisTitle ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
+};
+
+const topPadding = (): number => {
+  // Return the space that we need above our plotting area for it to line up with that of the other plots in our Y axis
+  // alignment group, if any.
+
+  return marginsAligners.y.sharedMargins()?.start ?? 0;
+};
+
+const bottomPadding = (): number => {
+  // Return the space that we need below our X axis for our plotting area to line up with that of the other plots in our
+  // Y axis alignment group, if any.
+
+  const sharedMargins = marginsAligners.y.sharedMargins();
+
+  return sharedMargins ? Math.max(0, sharedMargins.end - naturalBottomMargin()) : 0;
+};
+
 // Update our margins asynchronously, i.e. after our plot has been laid out and we know how much space it needs for its
-// axes and legend. This allows us to share our margins with other instances of PlotWidget, so that they can align their
-// plots with ours.
-// Note #1: we emit our natural margins (i.e. the margins that we need) whenever they change, and get given some shared
-//          margins (i.e. the biggest natural margins of all our sibling panels), which we then use (see yAxisSize() and
-//          rightMargin()).
-// Note #2: our natural margins must not depend on our shared margins, or our sibling panels could keep adjusting to
+// axes and legend. This allows us to share our margins with the other plots in our alignment groups, if any, so that
+// our plotting areas line up.
+// Note #1: we give our natural margins (i.e. the margins that we need) to our margins aligners whenever they change,
+//          and get some shared margins (i.e. the biggest natural margins of all the plots in our groups) from them,
+//          which we then use (see marginsAligners, yAxisSize(), rightMargin(), topPadding(), and bottomPadding()).
+// Note #2: our natural margins must not depend on our shared margins, or the plots in our group could keep adjusting to
 //          each other's margins. Our natural left margin depends on our Y tick labels, i.e. on the height of our
 //          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
 //          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
-//          right margin only accounts for our legend (see legendRightMargin()) and each panel makes room for its own
-//          last X tick label (see rightMargin()). The (unlikely) cost is that a panel which last X tick label needs
-//          more room than our shared right margin has a narrower plotting area than its sibling panels.
-
-const sameMargins = (firstMargins: PlotMargins | undefined, secondMargins: PlotMargins | undefined): boolean => {
-  return (
-    firstMargins !== undefined &&
-    secondMargins !== undefined &&
-    firstMargins.left === secondMargins.left &&
-    firstMargins.right === secondMargins.right
-  );
-};
+//          right margin only accounts for our legend (see legendRightMargin()) and each plot makes room for its own
+//          last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick label needs more
+//          room than our shared right margin has a narrower plotting area than the other plots in our group.
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
-  // Note: we use a microtask rather than an animation frame, so that our sibling panels (and ourselves) get relaid out
-  //       using our new shared margins before the browser gets to paint us (e.g., while being resized). Otherwise, our
-  //       sibling panels would be misaligned for one frame, i.e. they would flicker.
+  // Note: we use a microtask rather than an animation frame, so that the plots in our group (including ourselves) get
+  //       relaid out using our new shared margins before the browser gets to paint us (e.g., while being resized).
+  //       Otherwise, they would be misaligned for one frame, i.e. they would flicker.
 
   if (marginsUpdatePending) {
     return;
@@ -5189,19 +5590,17 @@ const updateMarginsAsync = (): void => {
       return;
     }
 
-    // Emit our natural margins if they have changed.
+    // Give our natural margins to our margins aligners, which only do something if they have changed.
     // Note: our natural right margin only accounts for our legend (see legendRightMargin()).
 
-    const newMargins = {
-      left: naturalYAxisSize + yAxisTitleSize(),
-      right: legendRightMargin()
-    };
-
-    if (!sameMargins(newMargins, trackedMargins)) {
-      trackedMargins = newMargins;
-
-      emit('marginsUpdated', newMargins);
-    }
+    marginsAligners.x.setNaturalMargins({
+      start: naturalYAxisSize + yAxisTitleSize(),
+      end: legendRightMargin()
+    });
+    marginsAligners.y.setNaturalMargins({
+      start: 0,
+      end: naturalBottomMargin()
+    });
   });
 };
 
@@ -6201,8 +6600,14 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 // Hover functionality, i.e. a tooltip that lists the value of each of our visible traces at the X value that is under
 // the mouse pointer (like Plotly's 'x unified' hover mode), with a vertical guide line at that X value and the
 // corresponding points of our traces highlighted.
-// Note: a trace which X values are not sorted (e.g., a phase plot) doesn't have one value per X value, so we use its
-//       point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
+// Note #1: a trace which X values are not sorted (e.g., a phase plot) doesn't have one value per X value, so we use its
+//          point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
+// Note #2: if our X axis is synchronised with other plots (see axisSyncers), then we show our hover guide and tooltip
+//          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
+//          that the values of all of our plots can be read at once. We then do as if the mouse pointer was at that X
+//          value and at the same relative height as the mouse pointer (or finger) in the hovered plot, i.e. our tooltip
+//          is next to our guide line at that height. So, for a trace which X values are not sorted (see Note #1), we
+//          use its point that is closest to that position, if any is close enough to it.
 
 interface HoverPoint {
   seriesIndex: number;
@@ -6219,6 +6624,9 @@ interface HoverRow {
 }
 
 interface Hover {
+  local: boolean; // Whether we are hovered ourselves, rather than another plot of our X axis synchronisation group.
+  xValue: number; // The X value of our guide line (as it is plotted).
+  yFraction: number; // The relative height of the mouse pointer (or finger) in the hovered plot.
   clientX: number;
   clientY: number;
   aboveFinger: boolean;
@@ -6232,6 +6640,7 @@ interface Hover {
 
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
+let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
 
 const formatHoverValue = (value: number): string => {
   // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
@@ -6379,39 +6788,56 @@ const hoveredIndex = (
 };
 
 const updateHover = (): void => {
-  // Make sure that we have a plot, that the mouse pointer is over our plotting area, and that we are not dragging
-  // (unless we are scrubbing, see the scrubbing section above).
+  // Make sure that we have a plot and that we are not dragging (unless we are scrubbing, see the scrubbing section
+  // above).
 
   const u = plot;
   const rect = plotRect.value;
   const mainDiv = mainDivRef.value;
-  const left = u?.cursor.left;
-  const top = u?.cursor.top;
   const area = u ? pathArea(u) : undefined;
 
-  if (
-    !u ||
-    !rect ||
-    !mainDiv ||
-    !area ||
-    (drag && !drag.scrubbing) ||
-    left == null ||
-    top == null ||
-    left < 0 ||
-    top < 0
-  ) {
+  if (!u || !rect || !mainDiv || !area || (drag && !drag.scrubbing)) {
+    hover.value = null;
+
+    return;
+  }
+
+  // Determine where we are hovered, i.e. where the mouse pointer is, if it is over our plotting area, or where another
+  // plot of our X axis synchronisation group is hovered, if anywhere (see Note #2 of the hover functionality section
+  // above), and hide our hover tooltip if we are not hovered.
+  // Note: we use our plotting area in CSS pixels (since the position of the mouse pointer is in CSS pixels).
+
+  const cssArea: PathArea = { ...area, ...rect, pxRatio: 1 };
+  const xFactor = cssArea.width / (cssArea.xMax - cssArea.xMin);
+  const yFactor = cssArea.height / (cssArea.yMax - cssArea.yMin);
+  const cursorLeft = u.cursor.left;
+  const cursorTop = u.cursor.top;
+  let local = false;
+  let left: number | undefined;
+  let top: number | undefined;
+
+  if (cursorLeft != null && cursorTop != null && cursorLeft >= 0 && cursorTop >= 0) {
+    local = true;
+    left = cursorLeft;
+    top = cursorTop;
+  } else if (groupHover) {
+    const groupLeft = (groupHover.x - cssArea.xMin) * xFactor;
+
+    if (groupLeft >= 0 && groupLeft <= cssArea.width) {
+      left = groupLeft;
+      top = groupHover.yFraction * cssArea.height;
+    }
+  }
+
+  if (left === undefined || top === undefined) {
     hover.value = null;
 
     return;
   }
 
   // Determine the point of each of our visible traces that gets hovered, if any, and the X value of the one that is the
-  // closest to the mouse pointer (horizontally), which is the X value that we show in our hover tooltip.
-  // Note: we use our plotting area in CSS pixels (since the position of the mouse pointer is in CSS pixels).
+  // closest to where we are hovered (horizontally), which is the X value that we show in our hover tooltip.
 
-  const cssArea: PathArea = { ...area, ...rect, pxRatio: 1 };
-  const xFactor = cssArea.width / (cssArea.xMax - cssArea.xMin);
-  const yFactor = cssArea.height / (cssArea.yMax - cssArea.yMin);
   const hoveredIndices = new Map<number, number>();
   let xValue = Number.NaN;
   let xDistance = Number.POSITIVE_INFINITY;
@@ -6481,23 +6907,28 @@ const updateHover = (): void => {
     });
   }
 
-  // Show our hover tooltip at the mouse pointer (in CSS pixels) and our guide line at our X value.
+  // Show our hover tooltip at the mouse pointer (in CSS pixels) or, if another plot of our X axis synchronisation group
+  // is hovered, next to our guide line, and our guide line at our X value.
   // Note: like our grid and zero lines (see linesPath()), our guide line is snapped to whole device pixels and is a
   //       whole number of device pixels wide (see lineWidth()), so that it is crisp whatever our pixel ratio.
 
   const mainDivRect = mainDiv.getBoundingClientRect();
   const pxRatio = uPlot.pxRatio;
   const guideWidth = lineWidth(pxRatio);
+  const guideX = (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio;
 
   if (!hover.value) {
     updateOverlayThemeStyle();
   }
 
   hover.value = {
-    clientX: mainDivRect.left + rect.left + left,
+    local,
+    xValue,
+    yFraction: top / cssArea.height,
+    clientX: mainDivRect.left + rect.left + (local ? left : guideX),
     clientY: mainDivRect.top + rect.top + top,
-    aboveFinger: isDirectPointer(lastPointerType),
-    guideX: (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio,
+    aboveFinger: local && isDirectPointer(lastPointerType),
+    guideX,
     guideWidth: guideWidth / pxRatio,
     points,
     x: formatHoverValue(actualValue('x', xValue)),
@@ -6789,7 +7220,7 @@ const createPlot = (width: number, height: number): void => {
       mode: 2,
       width,
       height,
-      padding: [0, rightMargin, 0, 0],
+      padding: [topPadding, rightMargin, bottomPadding, 0],
       legend: {
         show: false
       },
@@ -6863,12 +7294,14 @@ const createPlot = (width: number, height: number): void => {
             updatePlotRect(u);
             updateLivePoints(u);
             updateMarginsAsync();
+            updateRangesAsync();
 
-            // Update our hover tooltip if we have one or if the mouse pointer is over our plotting area, since our plot
-            // may have changed (e.g., our data got updated or we zoomed in/out), i.e. our tooltip may have to change,
-            // disappear, or appear (e.g., when a live trace reaches the mouse pointer).
+            // Update our hover tooltip if we have one, if the mouse pointer is over our plotting area, or if another
+            // plot of our X axis synchronisation group is hovered, since our plot may have changed (e.g., our data got
+            // updated or we zoomed in/out), i.e. our tooltip may have to change, disappear, or appear (e.g., when a
+            // live trace reaches the mouse pointer or the X value at which another plot of our group is hovered).
 
-            if (hover.value || (u.cursor.left ?? -1) >= 0) {
+            if (hover.value || groupHover || (u.cursor.left ?? -1) >= 0) {
               queueHoverUpdate();
             }
           }
@@ -6965,8 +7398,13 @@ const updatePlot = (): void => {
   const titles = `${props.data.xAxisTitle ?? ''}::${props.data.yAxisTitle ?? ''}`;
 
   if (titles !== zoomTitles) {
+    // Note: we keep the zoom range of an axis that is synchronised with other plots, since it is theirs too (see
+    //       axisSyncers).
+
     zoomTitles = titles;
-    zoomRanges = {};
+    zoomRanges = Object.fromEntries(
+      Object.entries(zoomRanges).filter(([axisKey]) => axisSyncers[axisKey as AxisKey].isInGroup())
+    );
 
     delete lastAutoRanges.x;
     delete lastAutoRanges.y;
@@ -7081,6 +7519,17 @@ vue.onBeforeUnmount(() => {
 
   isUnmounted = true;
 
+  // Leave our alignment groups, if any, so that the other plots in them stop making room for our margins.
+
+  marginsAligners.x.setGroup(undefined);
+  marginsAligners.y.setGroup(undefined);
+
+  // Leave our axis synchronisation groups, if any, so that the other plots in them stop autoranging their axes to fit
+  // our data.
+
+  axisSyncers.x.setGroup(undefined, { zoomRange: zoomRanges.x, log: logAxes.value.x });
+  axisSyncers.y.setGroup(undefined, { zoomRange: zoomRanges.y, log: logAxes.value.y });
+
   // Stop tracking whether the system uses light mode.
 
   prefersColorScheme?.removeEventListener('change', onPrefersColorSchemeChange);
@@ -7102,6 +7551,12 @@ vue.onBeforeUnmount(() => {
     common.cancelFrame(hoverRafId);
 
     hoverRafId = undefined;
+  }
+
+  if (rangesFrameId !== undefined) {
+    common.cancelFrame(rangesFrameId);
+
+    rangesFrameId = undefined;
   }
 
   stopDrag();
@@ -7139,28 +7594,51 @@ vue.watch(
   { immediate: true }
 );
 
-// Update the layout of our plot when our shared margins change.
+// Join the alignment group of our axes, if any, and leave their previous one, if any, when it changes.
+// Note: our margins aligners let us know if our shared margins change as a result, in which case we relayout our plot
+//       (see marginsAligners).
 
 vue.watch(
-  () => props.margins,
-  (newMargins: PlotMargins | undefined, oldMargins: PlotMargins | undefined) => {
-    // Nothing to do if our margins haven't actually changed (e.g., if we were given a new object with the same values).
+  () => props.xAxisAlign,
+  (xAxisAlign: PlotGroup | undefined) => {
+    marginsAligners.x.setGroup(xAxisAlign);
+  },
+  { immediate: true }
+);
 
-    if (sameMargins(newMargins, oldMargins)) {
-      return;
-    }
+vue.watch(
+  () => props.yAxisAlign,
+  (yAxisAlign: PlotGroup | undefined) => {
+    marginsAligners.y.setGroup(yAxisAlign);
+  },
+  { immediate: true }
+);
 
-    void vue.nextTick().then(() => {
-      relayoutPlot();
+// Tell the other plots of our X axis synchronisation group, if any, where we are hovered, if anywhere, so that they can
+// show their hover guide and tooltip there too (see Note #2 of the hover functionality section).
+// Note: we only tell them where we are hovered ourselves, not where we show the hover of another plot of our group.
 
-      // If we are not given shared margins anymore, then emit our margins again (since they may be needed to compute
-      // new shared margins).
+vue.watch(hover, (newHover: Hover | null) => {
+  axisSyncers.x.setHover(newHover?.local ? { x: newHover.xValue, yFraction: newHover.yFraction } : undefined);
+});
 
-      if (!props.margins) {
-        resetMargins();
-      }
-    });
-  }
+// Join the synchronisation group of our axes, if any, and leave their previous one, if any, when it changes (see
+// axisSyncers).
+
+vue.watch(
+  () => props.xAxisSync,
+  (xAxisSync: PlotGroup | undefined) => {
+    joinAxisSyncGroup('x', xAxisSync);
+  },
+  { immediate: true }
+);
+
+vue.watch(
+  () => props.yAxisSync,
+  (yAxisSync: PlotGroup | undefined) => {
+    joinAxisSyncGroup('y', yAxisSync);
+  },
+  { immediate: true }
 );
 
 // Redraw our plot when we are to use our level of detail or not.

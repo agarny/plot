@@ -1,0 +1,272 @@
+// Some utilities to synchronise the axes of plots, i.e. to have plots that are in the same group share the range and
+// the scale (i.e. linear or logarithmic) of an axis, so that zooming, panning, or resetting the zoom of one of them
+// does the same to the others (see the xAxisSync and yAxisSync props of PlotWidget.vue).
+// Note: ranges are shared as they are plotted, i.e. as the decimal logarithm of their values along a logarithmic axis
+//       (see plotValue() in PlotWidget.vue), which is fine since the plots in a group always share their scale.
+
+import type { PlotGroup } from './common';
+import type { Range } from './rangeUtils';
+
+/** An axis that can be synchronised. */
+
+export type SyncAxis = 'x' | 'y';
+
+/** The state of an axis that the plots in a group share. */
+
+export interface SyncAxisState {
+  /** The range into which the axis is zoomed, if any, or `undefined` if the axis is autoranged. */
+  zoomRange: Range | undefined;
+  /** Whether the axis is logarithmic. */
+  log: boolean;
+}
+
+/**
+ * Where a plot of a group is hovered, so that the other plots in the group can show their hover guide and tooltip there
+ * too.
+ */
+
+export interface SyncHover {
+  /** The X value at which the plot shows its hover guide (as it is plotted, see the note at the top of this file). */
+  x: number;
+  /** How far down the plotting area the mouse pointer (or finger) is, from 0 at its top to 1 at its bottom. */
+  yFraction: number;
+}
+
+/** What a plot gets told about the other plots in its group. */
+
+export interface AxisSyncerHandlers {
+  /** Another plot zoomed into the given range (or reset its zoom, if `undefined`), animating over the given time. */
+  onZoom: (zoomRange: Range | undefined, duration: number) => void;
+  /** Another plot changed the scale of the axis, which is now in the given state. */
+  onLog: (state: SyncAxisState) => void;
+  /** The natural range of the group (see AxisSyncer.naturalRange()) changed because of another plot. */
+  onNaturalRangeChanged: () => void;
+  /** Another plot is hovered at the given place (or is not hovered anymore, if `undefined`). */
+  onHover?: (hover: SyncHover | undefined) => void;
+}
+
+export const sameRange = (firstRange: Range | undefined, secondRange: Range | undefined): boolean => {
+  // Return whether the given ranges are the same, with no range only being the same as no range.
+
+  if (firstRange === undefined || secondRange === undefined) {
+    return firstRange === secondRange;
+  }
+
+  return firstRange[0] === secondRange[0] && firstRange[1] === secondRange[1];
+};
+
+const copiedRange = (range: Range | undefined): Range | undefined => {
+  return range && [range[0], range[1]];
+};
+
+const copiedState = (state: SyncAxisState): SyncAxisState => {
+  return { zoomRange: copiedRange(state.zoomRange), log: state.log };
+};
+
+interface Group {
+  members: Set<AxisSyncer>;
+  state: SyncAxisState;
+  naturalRange: Range | undefined;
+  hoveredMember: AxisSyncer | undefined;
+}
+
+// Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, their
+// natural range, and which of them is hovered, if any.
+// Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both
+//          without the X axis of a plot being synchronised with the Y axis of another.
+// Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
+
+const groups: Record<SyncAxis, Map<PlotGroup, Group>> = {
+  x: new Map<PlotGroup, Group>(),
+  y: new Map<PlotGroup, Group>()
+};
+
+export class AxisSyncer {
+  // The syncer of an axis of a plot, which shares the state of that axis with the other plots in its group, if any, and
+  // tells it (using the given handlers) when another plot in its group changes that state. It also keeps track of the
+  // natural range of its plot (i.e. the range that it would autorange its axis to on its own) and gives it the natural
+  // range of its group, i.e. the union of the natural ranges of the plots in its group, so that they all autorange
+  // their axis to the same range. Finally, it tells the other plots in its group where its plot is hovered, if
+  // anywhere.
+  // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
+
+  private groupKey: PlotGroup | undefined;
+  private natural: Range | undefined;
+
+  constructor(
+    private readonly axis: SyncAxis,
+    private readonly handlers: AxisSyncerHandlers
+  ) {}
+
+  private group(): Group | undefined {
+    return this.groupKey === undefined ? undefined : groups[this.axis].get(this.groupKey);
+  }
+
+  private otherMembers(group: Group): AxisSyncer[] {
+    return [...group.members].filter((member: AxisSyncer) => member !== this);
+  }
+
+  isInGroup(): boolean {
+    return this.groupKey !== undefined;
+  }
+
+  setGroup(groupKey: PlotGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
+    // Leave our current group, if any, and join the given one, if any. If it already has some plots, then return its
+    // state, which our plot must adopt. Otherwise, our group gets the given state (i.e. that of our plot).
+    // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g.,
+    //       if our axis is linear while the axis of our group is logarithmic), so that our plot gives it again once it
+    //       has adopted the state of our group (see naturalRange()).
+
+    if (groupKey === this.groupKey) {
+      return undefined;
+    }
+
+    const oldGroup = this.group();
+
+    if (oldGroup) {
+      this.setHover(undefined);
+
+      oldGroup.members.delete(this);
+
+      if (oldGroup.members.size === 0) {
+        groups[this.axis].delete(this.groupKey as PlotGroup);
+      } else {
+        AxisSyncer.updateNaturalRange(oldGroup, []);
+      }
+    }
+
+    this.groupKey = groupKey;
+
+    if (groupKey === undefined) {
+      return undefined;
+    }
+
+    this.natural = undefined;
+
+    const group = groups[this.axis].get(groupKey);
+
+    if (!group) {
+      groups[this.axis].set(groupKey, {
+        members: new Set<AxisSyncer>([this]),
+        state: copiedState(state),
+        naturalRange: undefined,
+        hoveredMember: undefined
+      });
+
+      return undefined;
+    }
+
+    group.members.add(this);
+
+    return copiedState(group.state);
+  }
+
+  setHover(hover: SyncHover | undefined): void {
+    // Our plot is hovered at the given place (or is not hovered anymore, if undefined), so tell the other plots in our
+    // group, if any, so that they can show their hover guide and tooltip there too (or hide them).
+    // Note: only the plot that is hovered can stop the hover of our group, so that a plot that stops being hovered
+    //       after another one has started being hovered (e.g., when the mouse pointer goes from one plot to another)
+    //       doesn't stop the hover of that other plot.
+
+    const group = this.group();
+
+    if (!group || (!hover && group.hoveredMember !== this)) {
+      return;
+    }
+
+    group.hoveredMember = hover ? this : undefined;
+
+    for (const member of this.otherMembers(group)) {
+      member.handlers.onHover?.(hover && { x: hover.x, yFraction: hover.yFraction });
+    }
+  }
+
+  setZoom(zoomRange: Range | undefined, duration: number): void {
+    // Our plot zoomed into the given range (or reset its zoom, if undefined), so tell the other plots in our group, if
+    // any, so that they do the same.
+
+    const group = this.group();
+
+    if (!group) {
+      return;
+    }
+
+    group.state.zoomRange = copiedRange(zoomRange);
+
+    for (const member of this.otherMembers(group)) {
+      member.handlers.onZoom(copiedRange(zoomRange), duration);
+    }
+  }
+
+  setLog(state: SyncAxisState): void {
+    // Our plot changed the scale of its axis, which is now in the given state, so tell the other plots in our group, if
+    // any, so that they do the same.
+    // Note: the natural ranges of the plots in our group are in the wrong scale now, so we forget them, and the plots
+    //       give them again once they have changed their scale (see naturalRange()).
+
+    const group = this.group();
+
+    if (!group) {
+      return;
+    }
+
+    group.state = copiedState(state);
+    group.naturalRange = undefined;
+
+    for (const member of group.members) {
+      member.natural = undefined;
+    }
+
+    for (const member of this.otherMembers(group)) {
+      member.handlers.onLog(copiedState(state));
+    }
+  }
+
+  naturalRange(naturalRange: Range | undefined): Range | undefined {
+    // Keep track of the given natural range of our plot (undefined if it has nothing to autorange to, e.g., if it has
+    // no data) and return the natural range of our group, if any, i.e. the union of the natural ranges of the plots in
+    // our group, or the given natural range otherwise. If the natural range of our group has changed, then tell the
+    // other plots in our group, so that they can autorange their axis to it.
+
+    this.natural = copiedRange(naturalRange);
+
+    const group = this.group();
+
+    if (!group) {
+      return copiedRange(naturalRange);
+    }
+
+    AxisSyncer.updateNaturalRange(group, [this]);
+
+    return copiedRange(group.naturalRange);
+  }
+
+  private static updateNaturalRange(group: Group, ignoredMembers: AxisSyncer[]): void {
+    // Update the natural range of the given group and, if it has changed, tell its members about it, except for the
+    // given ones.
+    // Note: we first update the natural range of our group and only then tell its members about it, in case one of them
+    //       was to straight away change our group (e.g., by giving its own natural range).
+
+    let naturalRange: Range | undefined;
+
+    for (const member of group.members) {
+      if (member.natural) {
+        naturalRange = naturalRange
+          ? [Math.min(naturalRange[0], member.natural[0]), Math.max(naturalRange[1], member.natural[1])]
+          : [member.natural[0], member.natural[1]];
+      }
+    }
+
+    if (sameRange(naturalRange, group.naturalRange)) {
+      return;
+    }
+
+    group.naturalRange = naturalRange;
+
+    for (const member of [...group.members]) {
+      if (!ignoredMembers.includes(member)) {
+        member.handlers.onNaturalRangeChanged();
+      }
+    }
+  }
+}

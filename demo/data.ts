@@ -159,7 +159,7 @@ export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number,
   // Return the data of the given instance of our plot, which is different for each instance (since its curves have a
   // different phase and its noise a different seed). Also, the Y values of our instances have different scales (i.e. 1,
   // 10, 100, and 1,000, over and over), so that their Y tick labels have different widths and therefore their plots
-  // have different natural margins (see our shared margins in App.vue).
+  // have different natural margins (see ALIGN_GROUP in App.vue).
   // Note: our traces share their X values, if possible, to save memory.
 
   const x = kind === 'unsorted' || kind === 'unsortedNoisy' ? undefined : xValues(kind, nbOfPoints);

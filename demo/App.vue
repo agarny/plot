@@ -9,10 +9,13 @@
           :live="liveRunning"
           :showLegend="showLegend"
           :customContextMenu="customContextMenu"
-          :margins="sharedMargins ? margins : undefined"
+          :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
+          :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
+          :yAxisAlign="alignedYAxes ? ALIGN_GROUP : undefined"
+          :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
-          @marginsUpdated="(newMargins) => onMarginsUpdated(newMargins, index)"
+          @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
         />
       </div>
     </main>
@@ -113,8 +116,20 @@
           </select>
         </label>
         <label class="demo-check">
-          <input v-model="sharedMargins" type="checkbox" />
-          Shared margins
+          <input v-model="alignedXAxes" type="checkbox" />
+          Aligned X axes
+        </label>
+        <label class="demo-check">
+          <input v-model="linkedXAxes" type="checkbox" />
+          Linked X axes
+        </label>
+        <label class="demo-check">
+          <input v-model="alignedYAxes" type="checkbox" />
+          Aligned Y axes
+        </label>
+        <label class="demo-check">
+          <input v-model="linkedYAxes" type="checkbox" />
+          Linked Y axes
         </label>
         <label class="demo-field">
           <span>Theme</span>
@@ -167,8 +182,8 @@ import OpenCORPlot, {
   type PlotContextMenuEvent,
   type PlotCsvExportEvent,
   type PlotData,
-  type PlotMargins,
   type PlotMemoryUsage,
+  type PlotRanges,
   type PlotTheme
 } from '../index';
 import {
@@ -199,7 +214,10 @@ const levelOfDetail = vue.ref<boolean>(true);
 const showLegend = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
-const sharedMargins = vue.ref<boolean>(true); // Whether our instances share their margins (see onMarginsUpdated()).
+const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
+const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
+const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
+const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).
 const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
@@ -498,32 +516,17 @@ const gridStyle = vue.computed(() => {
   };
 });
 
-// Shared margins, i.e. the biggest natural margins of our instances, which we give to all of them (if they are to share
-// their margins), so that their plotting areas are aligned (e.g., when they are stacked).
-// Note: an instance always emits its natural margins (i.e. the margins that it needs), whether or not it is given some
-//       shared margins (see updateMarginsAsync() in PlotWidget.vue).
+// The alignment group of our instances (if their X and/or Y axes are to line up), so that their plotting areas have the
+// same left and right edges (e.g., when they are stacked) and/or the same top and bottom edges (e.g., when they are
+// side by side).
+// Note: we use a symbol rather than a string, so that no other part of the page could end up in our group.
 
-const naturalMargins: (PlotMargins | undefined)[] = []; // Natural margins of our instances.
-const margins = vue.shallowRef<PlotMargins | undefined>(); // Shared margins of our instances.
+const ALIGN_GROUP = Symbol('demo');
 
-const onMarginsUpdated = (newMargins: PlotMargins, index: number): void => {
-  // Keep track of the natural margins of the given instance and update our shared margins, if needed (i.e. only if they
-  // have changed, so that our instances don't get relaid out for nothing).
+// The synchronisation group of our instances (if their X and/or Y axes are to be synchronised), so that zooming,
+// panning, or resetting the zoom of an axis of one of them does the same to the others.
 
-  naturalMargins[index] = newMargins;
-
-  let left = 0;
-  let right = 0;
-
-  for (const instanceMargins of naturalMargins.slice(0, datasets.value.length)) {
-    left = Math.max(left, instanceMargins?.left ?? 0);
-    right = Math.max(right, instanceMargins?.right ?? 0);
-  }
-
-  if (margins.value?.left !== left || margins.value?.right !== right) {
-    margins.value = { left, right };
-  }
-};
+const SYNC_GROUP = Symbol('demo');
 
 // Our frame rate, and the number of points that our instances actually draw compared to their number of points (i.e.
 // without level of detail), which we update twice a second (rather than reactively, which would be costly with many
@@ -536,7 +539,24 @@ const plottedPoints = vue.ref<string>('');
 const drawnPoints = vue.ref<string>('');
 const lodMemoryStatus = vue.ref<string>(''); // Memory used by the levels of detail of our instances.
 const logMemoryStatus = vue.ref<string>(''); // Memory used by the logarithm of the values of our instances.
+const xRangeStatus = vue.ref<string>(''); // X range of our first instance.
+const yRangeStatus = vue.ref<string>(''); // Y range of our first instance.
+let firstInstanceRanges: PlotRanges | undefined; // Latest ranges of our first instance (see onRangesUpdated()).
 let fpsFrameId = 0;
+
+const formatRange = (range: [number, number], zoomed: boolean): string => {
+  // Return the given range, with its ends rounded to 4 significant digits, and whether it is zoomed.
+
+  return `${Number(range[0].toPrecision(4))} to ${Number(range[1].toPrecision(4))}${zoomed ? ' (zoomed)' : ''}`;
+};
+
+const onRangesUpdated = (ranges: PlotRanges, index: number): void => {
+  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()).
+
+  if (index === 0) {
+    firstInstanceRanges = ranges;
+  }
+};
 
 const updateDrawingStatus = (): void => {
   let nbOfPoints = 0;
@@ -563,6 +583,8 @@ const updateDrawingStatus = (): void => {
   plottedPoints.value = formatNumber(nbOfPoints);
   lodMemoryStatus.value = formatBytes(memoryUsage.levelOfDetail);
   logMemoryStatus.value = formatBytes(memoryUsage.logValues);
+  xRangeStatus.value = firstInstanceRanges ? formatRange(firstInstanceRanges.x, firstInstanceRanges.zoomed.x) : '';
+  yRangeStatus.value = firstInstanceRanges ? formatRange(firstInstanceRanges.y, firstInstanceRanges.zoomed.y) : '';
   drawnPoints.value = `${formatNumber(nbOfDrawnPoints)}${nbOfPoints ? ` (${percentage(nbOfDrawnPoints / nbOfPoints)})` : ''}`;
 };
 
@@ -1081,6 +1103,8 @@ const statusRows = vue.computed(() => [
   { term: 'LOD memory', value: lodMemoryStatus.value },
   { term: 'Log memory', value: logMemoryStatus.value },
   { term: 'Live', value: liveStatus.value },
+  { term: 'X axis', value: xRangeStatus.value },
+  { term: 'Y axis', value: yRangeStatus.value },
   ...benchmarkRows.value,
   { term: 'CSV export', value: csvExportStatus.value }
 ]);
