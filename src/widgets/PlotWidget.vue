@@ -74,16 +74,16 @@
           @keydown="onRangeEditorKeyDown"
           @blur="closeRangeEditor(true)"
         >{{ rangeEditor.text }}</div>
-        <div v-if="data.xAxisTitle" ref="xAxisTitleRef" class="axis-title"
+        <div v-if="data.xAxis?.title" ref="xAxisTitleRef" class="axis-title"
           :style="{
             left: `${plotRect.left + 0.5 * plotRect.width}px`,
             top: `${plotRect.top + plotRect.height + X_AXIS_SIZE_WITH_TITLE}px`,
             fontSize: `${TITLE_FONT_SIZE}px`,
             transform: 'translateX(-50%)'
           }"
-          v-html="common.sanitiseHtml(data.xAxisTitle)"
+          v-html="common.sanitiseHtml(data.xAxis?.title)"
         />
-        <div v-if="data.yAxisTitle" ref="yAxisTitleRef" class="axis-title"
+        <div v-if="data.yAxis?.title" ref="yAxisTitleRef" class="axis-title"
           :style="{
             left: `${Y_AXIS_TITLE_SIZE - Y_AXIS_TITLE_GAP - TITLE_FONT_SIZE}px`,
             top: `${plotRect.top + 0.5 * plotRect.height}px`,
@@ -91,7 +91,7 @@
             writingMode: 'vertical-rl',
             transform: 'translateY(-50%) rotate(180deg)'
           }"
-          v-html="common.sanitiseHtml(data.yAxisTitle)"
+          v-html="common.sanitiseHtml(data.yAxis?.title)"
         />
       </template>
       <div v-if="longPressIndicator" class="long-press-indicator"
@@ -158,7 +158,7 @@
     <Teleport v-if="hover" :to="appendTo ?? 'body'">
       <div ref="hoverTooltipRef" class="opencor-plot-theme hover-tooltip" :class="{ 'opencor-plot-dark-mode': isDarkMode }" :style="overlayThemeStyle">
         <div class="hover-tooltip-header">
-          <span v-if="data.xAxisTitle" class="hover-tooltip-name" v-html="common.sanitiseHtml(data.xAxisTitle)" />
+          <span v-if="data.xAxis?.title" class="hover-tooltip-name" v-html="common.sanitiseHtml(data.xAxis?.title)" />
           <span class="hover-tooltip-value">{{ hover.x }}</span>
         </div>
         <div v-for="row in hover.rows" :key="row.seriesIndex" class="hover-tooltip-row">
@@ -253,20 +253,25 @@ export interface PlotTrace {
   runLabel?: string;
 }
 
+/** An axis of the plot. */
+
+export interface PlotAxis {
+  /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
+  title?: string;
+  /** The range of the axis when the zoom is reset. By default, it fits the data. */
+  range?: [number, number];
+}
+
 /**
  * The data to plot. It is not watched, so to update it, give the plot a new `PlotData` object (see
  * {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}).
  */
 
 export interface PlotData {
-  /** The title of the X axis. It can contain a little HTML (see `PlotTrace.name`). */
-  xAxisTitle?: string;
-  /** The title of the Y axis. It can contain a little HTML (see `PlotTrace.name`). */
-  yAxisTitle?: string;
-  /** The range of the X axis when the zoom is reset. By default, it fits the data. */
-  xAxisRange?: [number, number];
-  /** The range of the Y axis when the zoom is reset. By default, it fits the data. */
-  yAxisRange?: [number, number];
+  /** The X axis. */
+  xAxis?: PlotAxis;
+  /** The Y axis. */
+  yAxis?: PlotAxis;
   /** The traces to plot. */
   traces: PlotTrace[];
 }
@@ -2684,7 +2689,7 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   // If a range was given for the axis and it can be plotted (i.e. it is finite and, for a logarithmic axis, positive,
   // see plotValue()), then we use it.
 
-  const givenRange = axisKey === 'x' ? props.data.xAxisRange : props.data.yAxisRange;
+  const givenRange = (axisKey === 'x' ? props.data.xAxis : props.data.yAxis)?.range;
   const range: Range | undefined = givenRange && [plotValue(axisKey, givenRange[0]), plotValue(axisKey, givenRange[1])];
 
   if (range && Number.isFinite(range[0]) && Number.isFinite(range[1])) {
@@ -4995,8 +5000,8 @@ const plainText = (html: string | undefined): string => {
 const plotLabel = vue.computed<string>(() => {
   // Our plot, as described to assistive technologies, i.e. based on the titles of our axes, if any.
 
-  const xAxisTitle = plainText(props.data.xAxisTitle);
-  const yAxisTitle = plainText(props.data.yAxisTitle);
+  const xAxisTitle = plainText(props.data.xAxis?.title);
+  const yAxisTitle = plainText(props.data.yAxis?.title);
 
   if (xAxisTitle && yAxisTitle) {
     return `Plot of ${yAxisTitle} against ${xAxisTitle}`;
@@ -5529,7 +5534,7 @@ let naturalYAxisSize = 0;
 const yAxisTitleSize = (): number => {
   // Return the size of our Y axis title, if any.
 
-  return props.data.yAxisTitle ? Y_AXIS_TITLE_SIZE : 0;
+  return props.data.yAxis?.title ? Y_AXIS_TITLE_SIZE : 0;
 };
 
 const yAxisSize = (): number => {
@@ -5589,7 +5594,7 @@ const rightMargin = (): number => {
 const naturalBottomMargin = (): number => {
   // Return the size of our X axis, including its title, if any (see the X axis in createPlot()).
 
-  return props.data.xAxisTitle ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
+  return props.data.xAxis?.title ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
 };
 
 const topPadding = (): number => {
@@ -7323,8 +7328,8 @@ const createPlot = (width: number, height: number): void => {
           ...axis,
           scale: 'x',
           side: 2,
-          size: props.data.xAxisTitle ? X_AXIS_SIZE_WITH_TITLE : X_AXIS_SIZE_WITHOUT_TITLE,
-          label: props.data.xAxisTitle ? '' : undefined,
+          size: props.data.xAxis?.title ? X_AXIS_SIZE_WITH_TITLE : X_AXIS_SIZE_WITHOUT_TITLE,
+          label: props.data.xAxis?.title ? '' : undefined,
           labelSize: X_AXIS_TITLE_SIZE,
           splits: axisSplits('x'),
           values: axisValues('x')
@@ -7334,7 +7339,7 @@ const createPlot = (width: number, height: number): void => {
           scale: 'y',
           side: 3,
           size: yAxisSize,
-          label: props.data.yAxisTitle ? '' : undefined,
+          label: props.data.yAxis?.title ? '' : undefined,
           labelSize: Y_AXIS_TITLE_SIZE,
           labelGap: Y_AXIS_TITLE_GAP,
           splits: axisSplits('y'),
@@ -7451,7 +7456,7 @@ const updatePlot = (): void => {
 
   // Reset our zoom and forget our last autoranges (see naturalRange()) if we are plotting something else.
 
-  const titles = `${props.data.xAxisTitle ?? ''}::${props.data.yAxisTitle ?? ''}`;
+  const titles = `${props.data.xAxis?.title ?? ''}::${props.data.yAxis?.title ?? ''}`;
 
   if (titles !== zoomTitles) {
     // Note: we keep the zoom range of an axis that is synchronised with other plots, since it is theirs too (see

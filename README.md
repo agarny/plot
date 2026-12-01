@@ -52,8 +52,8 @@ import '@opencor/plot/style.css';
 const x = Float64Array.from({ length: 1000 }, (_, i) => i / 100);
 
 const data: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Voltage (mV)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Voltage (mV)' },
   traces: [
     {
       name: 'V',
@@ -76,7 +76,8 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 
 | Type | Definition | Description |
 |---|---|---|
-| `PlotData` | `{ traces, xAxisTitle?, yAxisTitle?, xAxisRange?, yAxisRange? }` | The data to plot (see [Data](#data)). |
+| `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
+| `PlotAxis` | `{ title?, range? }` | An axis of the plot (see [Data](#data)). |
 | `PlotTrace` | `{ name, x, y, xValue, yValue, color, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
 | `PlotGroup` | `string \| symbol` | A group of plots, i.e. the value of the [`xAxisAlign`](#props), [`xAxisSync`](#props), [`yAxisAlign`](#props), and [`yAxisSync`](#props) props. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. |
@@ -103,8 +104,14 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `traces` | [`PlotTrace`](#types)`[]` | The traces to plot. |
-| `xAxisTitle`, `yAxisTitle` | `string` | The axis titles. |
-| `xAxisRange`, `yAxisRange` | `[number, number]` | The range of an axis when the zoom is reset. By default, it fits the data. |
+| `xAxis`, `yAxis` | [`PlotAxis`](#types) | The axes. |
+
+[`PlotAxis`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `title` | `string` | The title of the axis. |
+| `range` | `[number, number]` | The range of the axis when the zoom is reset. By default, it fits the data. |
 
 [`PlotTrace`](#types):
 
@@ -178,8 +185,8 @@ const linked = ref(true);
 const t = Float64Array.from({ length: 1000 }, (_, i) => i / 100);
 
 const voltageData: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Voltage (mV)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Voltage (mV)' },
   traces: [
     {
       name: 'V',
@@ -193,8 +200,8 @@ const voltageData: PlotData = {
 };
 
 const currentData: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Current (µA/cm²)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Current (µA/cm²)' },
   traces: [
     {
       name: 'I',

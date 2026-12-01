@@ -388,7 +388,7 @@ const liveDatasets = (nbOfPoints: number, xAxisRanges: ([number, number] | undef
 
     return {
       ...data,
-      xAxisRange: xAxisRanges[instance],
+      xAxis: { ...data.xAxis, range: xAxisRanges[instance] },
       traces: data.traces.map((trace) => {
         let x = xViews.get(trace.x);
 

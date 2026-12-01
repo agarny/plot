@@ -178,5 +178,5 @@ export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number,
 
   const [xAxisTitle, yAxisTitle] = AXIS_TITLES[kind];
 
-  return { xAxisTitle, yAxisTitle, traces };
+  return { xAxis: { title: xAxisTitle }, yAxis: { title: yAxisTitle }, traces };
 };
