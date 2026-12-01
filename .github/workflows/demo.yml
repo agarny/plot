@@ -40,8 +40,11 @@ jobs:
     name: Deploy
     needs: build
     runs-on: ubuntu-26.04
-    # Note: actions/deploy-pages needs to deploy to GitHub Pages and to get an OIDC token to prove where our demo app
-    #       comes from (see https://github.com/actions/deploy-pages#usage).
+    # Note #1: actions/deploy-pages needs to deploy to GitHub Pages and to get an OIDC token to prove where our demo app
+    #          comes from (see https://github.com/actions/deploy-pages#usage).
+    # Note #2: GitHub Pages must have been enabled for our repository, with GitHub Actions as its source (see
+    #          https://github.com/opencor/plot/settings/pages), since our GITHUB_TOKEN can't enable it (only a token
+    #          with admin rights can, e.g. using actions/configure-pages with its enablement input).
     permissions:
       pages: write
       id-token: write
