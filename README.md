@@ -13,6 +13,7 @@ Contents:
   - [Types](#types)
   - [Data](#data)
   - [Large and live data](#large-and-live-data)
+  - [Several plots](#several-plots)
   - [Props](#props)
   - [Events](#events)
   - [Methods](#methods)
@@ -140,6 +141,76 @@ data.value = {
 
 Also set the [`live`](#props) prop while the data is live, so that the last point of each visible trace gets marked, making its latest value easy to spot (even where a trace overlaps itself, e.g. in a phase plot).
 
+### Several plots
+
+Plots can be shown together (e.g., stacked or side by side) and made to work as one, using a [`PlotGroup`](#types), i.e. a string or a symbol, which all the plots of a group share:
+- **Aligned axes:** the plots of an [`xAxisAlign`](#props) group get the same left and right margins, so that their plotting areas line up when they are stacked, while those of a [`yAxisAlign`](#props) group get the same top and bottom margins, so that their plotting areas line up when they are side by side.
+- **Synchronised axes:** the plots of an [`xAxisSync`](#props) (or [`yAxisSync`](#props)) group share the range and the scale (i.e. linear or logarithmic) of their X (or Y) axis. Zooming, panning, or resetting the zoom of one of them, or making its axis logarithmic (or not), does the same to the others, be it done by the user or using [`setRanges()`](#methods). Until one of them gets zoomed or panned, their axes fit the data of all of them. With a synchronised X axis, hovering one of them also shows the hover guide and tooltip of the others, at the same X value.
+
+Aligning and synchronising are independent of each other: plots can be aligned without being synchronised (e.g., when they show different X values), and synchronised without being aligned (e.g., when they are not shown next to each other). A plot can also be in different groups for its X and Y axes, and the groups of X axes are separate from those of Y axes, so the same group can be used for both.
+
+For example, to stack a plot of the membrane potential of a cell and a plot of its membrane current, both against time, with their plotting areas lined up and, unless the user unchecks a checkbox, zooming or panning the time axis of one plot doing the same to the other:
+
+```vue
+<template>
+  <label><input v-model="linked" type="checkbox" /> Linked time axes</label>
+  <div style="height: 320px">
+    <OpenCORPlot :data="voltageData" :xAxisAlign="TIME" :xAxisSync="linked ? TIME : undefined" />
+  </div>
+  <div style="height: 320px">
+    <OpenCORPlot :data="currentData" :xAxisAlign="TIME" :xAxisSync="linked ? TIME : undefined" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import OpenCORPlot, { type PlotData } from '@opencor/plot';
+import '@opencor/plot/style.css';
+
+import { ref } from 'vue';
+
+const TIME = Symbol('time');
+
+const linked = ref(true);
+const t = Float64Array.from({ length: 1000 }, (_, i) => i / 100);
+
+const voltageData: PlotData = {
+  xAxisTitle: 'Time (s)',
+  yAxisTitle: 'Voltage (mV)',
+  traces: [
+    {
+      name: 'V',
+      xValue: 'time',
+      x: t,
+      yValue: 'membrane.V',
+      y: t.map((time) => 50 * Math.sin(time) - 30),
+      color: '#2563eb'
+    }
+  ]
+};
+
+const currentData: PlotData = {
+  xAxisTitle: 'Time (s)',
+  yAxisTitle: 'Current (µA/cm²)',
+  traces: [
+    {
+      name: 'I',
+      xValue: 'time',
+      x: t,
+      yValue: 'membrane.I',
+      y: t.map((time) => 2000 * Math.cos(time)),
+      color: '#dc2626'
+    }
+  ]
+};
+</script>
+```
+
+Here, the plotting areas line up even though the Y axis of the current plot needs more room for its tick labels (e.g., `-2000` rather than `-80`). Both plots show the same 10 seconds, and hovering one of them also shows the values of the other at the same time.
+
+A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. A plot joins or leaves a group whenever its props change (e.g., to let the user choose whether some plots are synchronised), and leaves its groups when it is unmounted. A plot that joins a group with a synchronised axis takes on the range and scale of that axis.
+
+To keep track of the ranges of the axes of a plot (e.g., to restore them later), handle its [`rangesUpdated`](#events) event.
+
 ### Props
 
 | Prop | Type | Default | Description |
@@ -174,7 +245,7 @@ Available through a template ref:
 | Method | Description |
 |---|---|
 | `contextMenuHidden()` | Tell the plot that a custom context menu (see [`contextMenu`](#events)) has been hidden, so that it can get the keyboard focus back (unless something else, e.g. an editor opened by the chosen item, has it). |
-| `setRanges(ranges, options?)` | Zoom the axes into the given ranges and/or reset their zoom (see [`PlotRangesToSet`](#types)), as if the user had done it (so, a synchronised X axis gets updated in all the plots of its group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g., with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored. |
+| `setRanges(ranges, options?)` | Zoom the axes into the given ranges and/or reset their zoom (see [`PlotRangesToSet`](#types)), as if the user had done it (so, a synchronised axis gets updated in all the plots of its group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g., with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored. |
 | `pointCounts()` | The number of points of the visible traces (`nbOfPoints`), and how many of them were last drawn (`nbOfDrawnPoints`), as a [`PlotPointCounts`](#types). Meant for testing and benchmarking. |
 | `memoryUsage()` | The memory (in bytes) used by the component itself, not counting the data, as a [`PlotMemoryUsage`](#types): by its levels of detail (`levelOfDetail`) and by the logarithm of its values along logarithmic axes (`logValues`). Meant for testing and benchmarking. |
 
@@ -190,6 +261,8 @@ Like with [Plotly](https://plotly.com/javascript/):
 - **Escape**, or pressing another mouse button, cancels a drag.
 
 Hovering shows the value of each visible trace at the X value under the mouse pointer. For a trace that is not a function of X (e.g., a phase plot), it shows the point closest to the mouse pointer instead.
+
+With synchronised axes (see [Several plots](#several-plots)), zooming, panning, resetting the zoom, editing the range of an axis, and making an axis logarithmic (or not) apply to all the plots of the group of that axis, be it done with the mouse, by touch, with the keyboard, or from the context menu.
 
 The context menu can zoom in and out, reset the zoom, edit the range of an axis, make an axis logarithmic, copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV. When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
 
