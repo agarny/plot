@@ -20,6 +20,18 @@ export interface SyncAxisState {
   log: boolean;
 }
 
+/**
+ * Where a plot of a group is hovered, so that the other plots in the group can show their hover guide and tooltip
+ * there too.
+ */
+
+export interface SyncHover {
+  /** The X value at which the plot shows its hover guide (as it is plotted, see the note at the top of this file). */
+  x: number;
+  /** How far down the plotting area the mouse pointer (or finger) is, from 0 at its top to 1 at its bottom. */
+  yFraction: number;
+}
+
 /** What a plot gets told about the other plots in its group. */
 
 export interface AxisSyncerHandlers {
@@ -29,6 +41,8 @@ export interface AxisSyncerHandlers {
   onLog: (state: SyncAxisState) => void;
   /** The natural range of the group (see AxisSyncer.naturalRange()) changed because of another plot. */
   onNaturalRangeChanged: () => void;
+  /** Another plot is hovered at the given place (or is not hovered anymore, if `undefined`). */
+  onHover?: (hover: SyncHover | undefined) => void;
 }
 
 export const sameRange = (firstRange: Range | undefined, secondRange: Range | undefined): boolean => {
@@ -53,10 +67,11 @@ interface Group {
   members: Set<AxisSyncer>;
   state: SyncAxisState;
   naturalRange: Range | undefined;
+  hoveredMember: AxisSyncer | undefined;
 }
 
-// Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, and their
-// natural range.
+// Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, their
+// natural range, and which of them is hovered, if any.
 // Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both
 //          without the X axis of a plot being synchronised with the Y axis of another.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
@@ -71,7 +86,8 @@ export class AxisSyncer {
   // tells it (using the given handlers) when another plot in its group changes that state. It also keeps track of the
   // natural range of its plot (i.e. the range that it would autorange its axis to on its own) and gives it the natural
   // range of its group, i.e. the union of the natural ranges of the plots in its group, so that they all autorange
-  // their axis to the same range.
+  // their axis to the same range. Finally, it tells the other plots in its group where its plot is hovered, if
+  // anywhere.
   // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
 
   private groupKey: PlotGroup | undefined;
@@ -108,6 +124,8 @@ export class AxisSyncer {
     const oldGroup = this.group();
 
     if (oldGroup) {
+      this.setHover(undefined);
+
       oldGroup.members.delete(this);
 
       if (oldGroup.members.size === 0) {
@@ -131,7 +149,8 @@ export class AxisSyncer {
       groups[this.axis].set(groupKey, {
         members: new Set<AxisSyncer>([this]),
         state: copiedState(state),
-        naturalRange: undefined
+        naturalRange: undefined,
+        hoveredMember: undefined
       });
 
       return undefined;
@@ -140,6 +159,26 @@ export class AxisSyncer {
     group.members.add(this);
 
     return copiedState(group.state);
+  }
+
+  setHover(hover: SyncHover | undefined): void {
+    // Our plot is hovered at the given place (or is not hovered anymore, if undefined), so tell the other plots in our
+    // group, if any, so that they can show their hover guide and tooltip there too (or hide them).
+    // Note: only the plot that is hovered can stop the hover of our group, so that a plot that stops being hovered
+    //       after another one has started being hovered (e.g., when the mouse pointer goes from one plot to another)
+    //       doesn't stop the hover of that other plot.
+
+    const group = this.group();
+
+    if (!group || (!hover && group.hoveredMember !== this)) {
+      return;
+    }
+
+    group.hoveredMember = hover ? this : undefined;
+
+    for (const member of this.otherMembers(group)) {
+      member.handlers.onHover?.(hover && { x: hover.x, yFraction: hover.yFraction });
+    }
   }
 
   setZoom(zoomRange: Range | undefined, duration: number): void {

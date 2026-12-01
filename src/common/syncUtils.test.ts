@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it } from 'bun:test';
 
 import type { PlotGroup } from './common';
 import type { Range } from './rangeUtils';
-import { AxisSyncer, type AxisSyncerHandlers, type SyncAxis, type SyncAxisState, sameRange } from './syncUtils';
+import {
+  AxisSyncer,
+  type AxisSyncerHandlers,
+  type SyncAxis,
+  type SyncAxisState,
+  type SyncHover,
+  sameRange
+} from './syncUtils';
 
 // Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and
 //       all our syncers leave their group once a test is done.
@@ -21,6 +28,7 @@ interface TestSyncer {
   syncer: AxisSyncer;
   zooms: [Range | undefined, number][];
   logs: SyncAxisState[];
+  hovers: (SyncHover | undefined)[];
   nbOfNaturalRangeChanges: () => number;
 }
 
@@ -37,6 +45,7 @@ const testSyncer = (
 
   const zooms: [Range | undefined, number][] = [];
   const logs: SyncAxisState[] = [];
+  const hovers: (SyncHover | undefined)[] = [];
   let nbOfNaturalRangeChanges = 0;
   const handlers: AxisSyncerHandlers = {
     onZoom: (zoomRange: Range | undefined, duration: number) => {
@@ -49,6 +58,9 @@ const testSyncer = (
       ++nbOfNaturalRangeChanges;
 
       onNaturalRangeChanged?.();
+    },
+    onHover: (hover: SyncHover | undefined) => {
+      hovers.push(hover);
     }
   };
   const syncer = new AxisSyncer(axis, handlers);
@@ -57,7 +69,7 @@ const testSyncer = (
 
   syncer.setGroup(group, state);
 
-  return { syncer, zooms, logs, nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges };
+  return { syncer, zooms, logs, hovers, nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges };
 };
 
 // sameRange().
@@ -351,6 +363,88 @@ describe('AxisSyncer', () => {
     syncers.push(plot2);
 
     expect(plot2.setGroup('syncUtils.test.empty', LINEAR)).toBeUndefined();
+  });
+
+  it('tells the other plots in its group where it is hovered', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot1.syncer.setHover(undefined);
+
+    expect(plot1.hovers).toEqual([]);
+    expect(plot2.hovers).toEqual([{ x: 5, yFraction: 0.25 }, undefined]);
+    expect(plot3.hovers).toEqual([{ x: 5, yFraction: 0.25 }, undefined]);
+  });
+
+  it('gives a copy of where a plot is hovered', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const hover: SyncHover = { x: 5, yFraction: 0.25 };
+
+    plot1.syncer.setHover(hover);
+
+    hover.x = 100;
+
+    expect(plot2.hovers).toEqual([{ x: 5, yFraction: 0.25 }]);
+  });
+
+  it('only lets the plot that is hovered stop the hover of its group', () => {
+    // The mouse pointer goes from our first plot to our second one, which starts being hovered before our first plot
+    // stops being hovered, so our third plot should still show the hover of our second plot.
+
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot2.syncer.setHover({ x: 6, yFraction: 0.5 });
+    plot1.syncer.setHover(undefined);
+
+    expect(plot3.hovers).toEqual([
+      { x: 5, yFraction: 0.25 },
+      { x: 6, yFraction: 0.5 }
+    ]);
+
+    // A plot that isn't hovered and doesn't stop being hovered doesn't tell anybody anything.
+
+    plot3.syncer.setHover(undefined);
+
+    expect(plot1.hovers).toEqual([{ x: 6, yFraction: 0.5 }]);
+  });
+
+  it('stops the hover of its group when the plot that is hovered leaves it', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot1.syncer.setGroup(undefined, LINEAR);
+
+    expect(plot2.hovers).toEqual([{ x: 5, yFraction: 0.25 }, undefined]);
+
+    // A plot that is not in a group has nobody to tell.
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+
+    expect(plot2.hovers).toEqual([{ x: 5, yFraction: 0.25 }, undefined]);
+  });
+
+  it('copes with a plot that does not want to know where the other plots are hovered', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = new AxisSyncer('x', { onZoom: () => {}, onLog: () => {}, onNaturalRangeChanged: () => {} });
+
+    syncers.push(plot2);
+    plot2.setGroup(group, LINEAR);
+
+    expect(() => {
+      plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    }).not.toThrow();
   });
 
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {

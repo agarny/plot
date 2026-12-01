@@ -189,7 +189,7 @@ import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
 import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
-import { AxisSyncer, type SyncAxisState, sameRange } from '../common/syncUtils';
+import { AxisSyncer, type SyncAxisState, type SyncHover, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
 import {
   type LogValues,
@@ -416,8 +416,9 @@ const props = withDefaults(
      * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
-     * until one of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated
-     * parts of a page can't end up in the same group by using the same string.
+     * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
+     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. A
+     * symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -3251,6 +3252,16 @@ const xAxisSyncer = new AxisSyncer('x', {
     if (!isUnmounted) {
       updateXNaturalRangeAsync();
     }
+  },
+  onHover: (hover: SyncHover | undefined) => {
+    // Note: we update our hover straight away rather than in the next frame (see queueHoverUpdate()), so that our hover
+    //       tooltip doesn't lag behind that of the hovered plot.
+
+    groupHover = hover;
+
+    if (!isUnmounted) {
+      updateHover();
+    }
   }
 });
 
@@ -3259,6 +3270,14 @@ const joinXAxisSyncGroup = (group: PlotGroup | undefined): void => {
   // axis if it already has some plots (or giving it ours otherwise).
 
   const groupState = xAxisSyncer.setGroup(group, { zoomRange: zoomRanges.x, log: logAxes.value.x });
+
+  // Forget where another plot of our previous group was hovered, if anywhere.
+
+  if (groupHover) {
+    groupHover = undefined;
+
+    updateHover();
+  }
 
   if (groupState) {
     if (groupState.log !== logAxes.value.x) {
@@ -6508,8 +6527,13 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 // Hover functionality, i.e. a tooltip that lists the value of each of our visible traces at the X value that is under
 // the mouse pointer (like Plotly's 'x unified' hover mode), with a vertical guide line at that X value and the
 // corresponding points of our traces highlighted.
-// Note: a trace which X values are not sorted (e.g., a phase plot) doesn't have one value per X value, so we use its
-//       point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
+// Note #1: a trace which X values are not sorted (e.g., a phase plot) doesn't have one value per X value, so we use its
+//          point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
+// Note #2: if our X axis is synchronised with other plots (see xAxisSyncer), then we show our hover guide and tooltip
+//          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
+//          that the values of all of our plots can be read at once. Our tooltip is then next to our guide line, at the
+//          same relative height as the mouse pointer (or finger) in the hovered plot, and only lists the traces which X
+//          values are sorted (see Note #1).
 
 interface HoverPoint {
   seriesIndex: number;
@@ -6526,6 +6550,9 @@ interface HoverRow {
 }
 
 interface Hover {
+  local: boolean; // Whether we are hovered ourselves, rather than another plot of our X axis synchronisation group.
+  xValue: number; // The X value of our guide line (as it is plotted).
+  yFraction: number; // The relative height of the mouse pointer (or finger) in the hovered plot.
   clientX: number;
   clientY: number;
   aboveFinger: boolean;
@@ -6539,6 +6566,7 @@ interface Hover {
 
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
+let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
 
 const formatHoverValue = (value: number): string => {
   // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
@@ -6578,12 +6606,14 @@ const hoveredIndex = (
   left: number,
   top: number,
   radius: number,
-  area: PathArea
+  area: PathArea,
+  sortedOnly: boolean
 ): number => {
   // Return the index of the point of the given trace that gets hovered, if any, i.e. the finite point which X value is
   // the closest to the mouse pointer (within HOVER_DISTANCE pixels) if the X values of its finite points are sorted
   // (see Note #7 of levelOfDetailUtils.ts), or its finite point that is the closest to the mouse pointer (within
-  // HOVER_DISTANCE pixels) otherwise.
+  // HOVER_DISTANCE pixels) otherwise, unless we only want a trace which X values are sorted (see Note #2 of the hover
+  // functionality section above).
   // Note: like Plotly (see its scatter hoverPoints() and Fx.getClosest()), the distance between the mouse pointer and a
   //       point is reduced by the "radius" of the point (i.e. the radius of its marker, if any, or HOVER_LINE_RADIUS
   //       pixels otherwise), with points within that radius being at a distance of zero. Also, in case of a tie, the
@@ -6616,6 +6646,10 @@ const hoveredIndex = (
     }
 
     return res;
+  }
+
+  if (sortedOnly) {
+    return -1;
   }
 
   // Look at all the points of our trace or, if we can carry on from our previous search (see HoverSearch), only at its
@@ -6686,39 +6720,56 @@ const hoveredIndex = (
 };
 
 const updateHover = (): void => {
-  // Make sure that we have a plot, that the mouse pointer is over our plotting area, and that we are not dragging
-  // (unless we are scrubbing, see the scrubbing section above).
+  // Make sure that we have a plot and that we are not dragging (unless we are scrubbing, see the scrubbing section
+  // above).
 
   const u = plot;
   const rect = plotRect.value;
   const mainDiv = mainDivRef.value;
-  const left = u?.cursor.left;
-  const top = u?.cursor.top;
   const area = u ? pathArea(u) : undefined;
 
-  if (
-    !u ||
-    !rect ||
-    !mainDiv ||
-    !area ||
-    (drag && !drag.scrubbing) ||
-    left == null ||
-    top == null ||
-    left < 0 ||
-    top < 0
-  ) {
+  if (!u || !rect || !mainDiv || !area || (drag && !drag.scrubbing)) {
+    hover.value = null;
+
+    return;
+  }
+
+  // Determine where we are hovered, i.e. where the mouse pointer is, if it is over our plotting area, or where another
+  // plot of our X axis synchronisation group is hovered, if anywhere (see Note #2 of the hover functionality section
+  // above), and hide our hover tooltip if we are not hovered.
+  // Note: we use our plotting area in CSS pixels (since the position of the mouse pointer is in CSS pixels).
+
+  const cssArea: PathArea = { ...area, ...rect, pxRatio: 1 };
+  const xFactor = cssArea.width / (cssArea.xMax - cssArea.xMin);
+  const yFactor = cssArea.height / (cssArea.yMax - cssArea.yMin);
+  const cursorLeft = u.cursor.left;
+  const cursorTop = u.cursor.top;
+  let local = false;
+  let left: number | undefined;
+  let top: number | undefined;
+
+  if (cursorLeft != null && cursorTop != null && cursorLeft >= 0 && cursorTop >= 0) {
+    local = true;
+    left = cursorLeft;
+    top = cursorTop;
+  } else if (groupHover) {
+    const groupLeft = (groupHover.x - cssArea.xMin) * xFactor;
+
+    if (groupLeft >= 0 && groupLeft <= cssArea.width) {
+      left = groupLeft;
+      top = groupHover.yFraction * cssArea.height;
+    }
+  }
+
+  if (left === undefined || top === undefined) {
     hover.value = null;
 
     return;
   }
 
   // Determine the point of each of our visible traces that gets hovered, if any, and the X value of the one that is the
-  // closest to the mouse pointer (horizontally), which is the X value that we show in our hover tooltip.
-  // Note: we use our plotting area in CSS pixels (since the position of the mouse pointer is in CSS pixels).
+  // closest to where we are hovered (horizontally), which is the X value that we show in our hover tooltip.
 
-  const cssArea: PathArea = { ...area, ...rect, pxRatio: 1 };
-  const xFactor = cssArea.width / (cssArea.xMax - cssArea.xMin);
-  const yFactor = cssArea.height / (cssArea.yMax - cssArea.yMin);
   const hoveredIndices = new Map<number, number>();
   let xValue = Number.NaN;
   let xDistance = Number.POSITIVE_INFINITY;
@@ -6735,7 +6786,7 @@ const updateHover = (): void => {
     // Determine the point of our series that gets hovered, if any.
 
     const radius = seriesHasMarkers(u, seriesIndex) ? 0.5 * MARKER_SIZE : HOVER_LINE_RADIUS;
-    const index = hoveredIndex(seriesIndex - 1, xValues, yValues, left, top, radius, cssArea);
+    const index = hoveredIndex(seriesIndex - 1, xValues, yValues, left, top, radius, cssArea, !local);
 
     if (index !== -1) {
       const x = xValues[index] as number;
@@ -6788,23 +6839,28 @@ const updateHover = (): void => {
     });
   }
 
-  // Show our hover tooltip at the mouse pointer (in CSS pixels) and our guide line at our X value.
+  // Show our hover tooltip at the mouse pointer (in CSS pixels) or, if another plot of our X axis synchronisation group
+  // is hovered, next to our guide line, and our guide line at our X value.
   // Note: like our grid and zero lines (see linesPath()), our guide line is snapped to whole device pixels and is a
   //       whole number of device pixels wide (see lineWidth()), so that it is crisp whatever our pixel ratio.
 
   const mainDivRect = mainDiv.getBoundingClientRect();
   const pxRatio = uPlot.pxRatio;
   const guideWidth = lineWidth(pxRatio);
+  const guideX = (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio;
 
   if (!hover.value) {
     updateOverlayThemeStyle();
   }
 
   hover.value = {
-    clientX: mainDivRect.left + rect.left + left,
+    local,
+    xValue,
+    yFraction: top / cssArea.height,
+    clientX: mainDivRect.left + rect.left + (local ? left : guideX),
     clientY: mainDivRect.top + rect.top + top,
-    aboveFinger: isDirectPointer(lastPointerType),
-    guideX: (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio,
+    aboveFinger: local && isDirectPointer(lastPointerType),
+    guideX,
     guideWidth: guideWidth / pxRatio,
     points,
     x: formatHoverValue(actualValue('x', xValue)),
@@ -7476,6 +7532,14 @@ vue.watch(
   },
   { immediate: true }
 );
+
+// Tell the other plots of our X axis synchronisation group, if any, where we are hovered, if anywhere, so that they can
+// show their hover guide and tooltip there too (see Note #2 of the hover functionality section).
+// Note: we only tell them where we are hovered ourselves, not where we show the hover of another plot of our group.
+
+vue.watch(hover, (newHover: Hover | null) => {
+  xAxisSyncer.setHover(newHover?.local ? { x: newHover.xValue, yFraction: newHover.yFraction } : undefined);
+});
 
 // Join our X axis synchronisation group, if any, and leave our previous one, if any, when it changes (see xAxisSyncer).
 
