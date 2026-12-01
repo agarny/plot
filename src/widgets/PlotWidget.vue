@@ -188,6 +188,7 @@ import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
 import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
+import { AxisSyncer, type SyncAxisState, type SyncGroup, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
 import {
   type LogValues,
@@ -382,6 +383,14 @@ const props = withDefaults(
      * parts of a page can't end up in the same group by using the same string.
      */
     xAxisAlign?: AlignGroup;
+    /**
+     * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the range
+     * and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the
+     * others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which, until one
+     * of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated parts of a page
+     * can't end up in the same group by using the same string.
+     */
+    xAxisSync?: SyncGroup;
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
@@ -2523,11 +2532,11 @@ let zoomTitles: string | undefined;
 //       simulation is running). They get reset when the user resets the zoom (using our context menu or by
 //       double-clicking on our plotting area, on a corner, or on the middle of an axis, in which case only the zoom
 //       along that axis gets reset) or when our axis titles change (i.e. when we are plotting something else, see
-//       updatePlot()).
+//       updatePlot()), unless that axis is synchronised with other plots (see xAxisSyncer).
 
-const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
-  // Return the natural range of the given axis, i.e. the given range for the axis, if any, or the autorange of our data
-  // otherwise.
+const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
+  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, or the autorange of our
+  // data otherwise, or undefined if we have nothing to autorange to (e.g., if we have no data).
 
   // If a range was given for the axis and it can be plotted (i.e. it is finite and, for a logarithmic axis, positive,
   // see plotValue()), then we use it.
@@ -2562,8 +2571,8 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
 
   if (!finiteRange) {
     // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
-    // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we use
-    // Plotly's default range.
+    // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
+    // nothing to autorange to.
 
     const lastAutoRange = lastAutoRanges[axisKey];
 
@@ -2571,7 +2580,7 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
       return [...lastAutoRange];
     }
 
-    return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+    return undefined;
   }
 
   const [min, max] = finiteRange;
@@ -2585,6 +2594,23 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
   lastAutoRanges[axisKey] = res;
 
   return [...res];
+};
+
+const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
+  // Return the natural range of the given axis, i.e. our own natural range or, if the axis is synchronised with other
+  // plots, the union of their natural ranges and ours (see xAxisSyncer), so that we all autorange the axis to the same
+  // range. If there is nothing to autorange to (e.g., if there is no data), then we use Plotly's default range.
+  // Note: a plot that has nothing to autorange to doesn't use (nor give to other plots) Plotly's default range, so that
+  //       it doesn't widen the range of the plots that have something to autorange to.
+
+  const ownRange = ownNaturalRange(u, axisKey);
+  const range = axisKey === 'x' ? xAxisSyncer.naturalRange(ownRange) : ownRange;
+
+  if (range) {
+    return range;
+  }
+
+  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
 };
 
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
@@ -2842,7 +2868,7 @@ const finishRangeAnimation = (): void => {
 
 const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): void => {
   // Zoom into the given ranges, animating our zoom over the given duration, but only if they are all valid (see
-  // isValidRange()).
+  // isValidRange()), and have the plots with which our X axis is synchronised, if any, do the same with it.
 
   for (const range of Object.values(ranges)) {
     if (!isValidRange(range)) {
@@ -2857,6 +2883,10 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
   } else {
     finishRangeAnimation();
     setScales(ranges);
+  }
+
+  if (ranges.x) {
+    xAxisSyncer.setZoom(ranges.x, duration);
   }
 };
 
@@ -2904,7 +2934,7 @@ const zoomOut = (): void => {
 
 const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
   // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes, and
-  // animate our reset.
+  // animate our reset, and have the plots with which our X axis is synchronised, if any, do the same with it.
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
@@ -2915,39 +2945,171 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
   }
 
   animateScales(ranges, ZOOM_ANIMATION_DURATION);
+
+  if (axisKeys.includes('x')) {
+    xAxisSyncer.setZoom(undefined, ZOOM_ANIMATION_DURATION);
+  }
 };
 
 // Logarithmic axis toggling (see contextMenuItems).
 
 const toggleLogAxis = (axisKey: AxisKey): void => {
   // Toggle whether the given axis is logarithmic, keeping its zoom range, if any and if possible (i.e. unless it has a
-  // non-positive end and the axis becomes logarithmic, in which case the axis gets autoranged), and replot our data
-  // (see plotData()).
+  // non-positive end and the axis becomes logarithmic, in which case the axis gets autoranged), and have the plots with
+  // which our X axis is synchronised, if any, do the same with it.
   // Note: the ranges of a logarithmic axis are the decimal logarithm of its actual ranges (see plotValue()), hence we
-  //       convert its zoom range and forget its last autorange.
+  //       convert its zoom range.
 
   finishRangeAnimation();
 
+  const log = !logAxes.value[axisKey];
   const zoomRange = zoomRanges[axisKey];
   const actualZoomRange: Range | undefined = zoomRange && [
     actualValue(axisKey, zoomRange[0]),
     actualValue(axisKey, zoomRange[1])
   ];
-
-  logAxes.value = { ...logAxes.value, [axisKey]: !logAxes.value[axisKey] };
-
-  delete zoomRanges[axisKey];
-  delete lastAutoRanges[axisKey];
+  let newZoomRange: Range | undefined;
 
   if (actualZoomRange) {
-    const newZoomRange: Range = [plotValue(axisKey, actualZoomRange[0]), plotValue(axisKey, actualZoomRange[1])];
+    const toPlotValue = (value: number): number => (log ? Math.log10(value) : value);
 
-    if (Number.isFinite(newZoomRange[0]) && Number.isFinite(newZoomRange[1]) && newZoomRange[0] < newZoomRange[1]) {
-      zoomRanges[axisKey] = newZoomRange;
+    newZoomRange = [toPlotValue(actualZoomRange[0]), toPlotValue(actualZoomRange[1])];
+
+    if (!Number.isFinite(newZoomRange[0]) || !Number.isFinite(newZoomRange[1]) || newZoomRange[0] >= newZoomRange[1]) {
+      newZoomRange = undefined;
     }
   }
 
+  if (axisKey === 'x') {
+    xAxisSyncer.setLog({ zoomRange: newZoomRange, log });
+  }
+
+  setLogAxis(axisKey, log, newZoomRange);
+};
+
+const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined): void => {
+  // Make the given axis logarithmic (or not) with the given zoom range, if any (which is in the new scale of the axis),
+  // and replot our data (see plotData()).
+  // Note: we forget the last autorange of the axis since it is in the old scale of the axis.
+
+  finishRangeAnimation();
+
+  logAxes.value = { ...logAxes.value, [axisKey]: log };
+
+  if (zoomRange) {
+    zoomRanges[axisKey] = zoomRange;
+  } else {
+    delete zoomRanges[axisKey];
+  }
+
+  delete lastAutoRanges[axisKey];
+
   updatePlot();
+};
+
+// X axis synchronisation, i.e. the plots in our X axis synchronisation group, if any, share the range and the scale of
+// their X axis (see AxisSyncer), so whenever one of them zooms, pans, resets the zoom of its X axis, or toggles whether
+// its X axis is logarithmic, the others do the same, and while their X axis is not zoomed, they all autorange it to the
+// union of their natural ranges (see naturalRange()).
+// Note #1: a change that comes from another plot doesn't get shared again (i.e. we don't use zoomTo(), resetZoom(), nor
+//          toggleLogAxis() to apply it), so that it doesn't echo back and forth.
+// Note #2: the natural range of our group may change because of another plot (e.g., its data got updated), in which
+//          case we autorange our X axis again (or update the target of its animation), if needed. We do so in a
+//          microtask since we may be told about it while the other plot is being drawn, but still before the browser
+//          gets to paint us, so that we don't lag behind it.
+
+let xNaturalRangeUpdatePending = false;
+
+const applyGroupXZoom = (zoomRange: Range | undefined, duration: number): void => {
+  // Zoom our X axis into the given range (or reset its zoom, if undefined), animating it over the given duration.
+
+  if (zoomRange) {
+    zoomRanges = { ...zoomRanges, x: zoomRange };
+  } else {
+    delete zoomRanges.x;
+  }
+
+  animateScales({ x: zoomRange ?? null }, duration);
+};
+
+const updateXNaturalRangeAsync = (): void => {
+  // Autorange our X axis again (or update the target of its animation), if it is not zoomed and if the natural range of
+  // our group has changed, coalescing multiple requests into a single microtask.
+
+  if (xNaturalRangeUpdatePending) {
+    return;
+  }
+
+  xNaturalRangeUpdatePending = true;
+
+  queueMicrotask(() => {
+    xNaturalRangeUpdatePending = false;
+
+    const u = plot;
+
+    if (!u || isUnmounted) {
+      return;
+    }
+
+    // If we are animating our X axis to its natural range, then update the target of our animation.
+
+    if (rangeAnimation?.final.x === null) {
+      rangeAnimation.to.x = naturalRange(u, 'x');
+
+      return;
+    }
+
+    // Autorange our X axis again if it is not zoomed (nor animated) and if its natural range has changed.
+
+    if (zoomRanges.x || animatedRanges.x) {
+      return;
+    }
+
+    const range = currentRange('x');
+    const newRange = naturalRange(u, 'x');
+
+    if (!range || range[0] !== newRange[0] || range[1] !== newRange[1]) {
+      setScales({ x: null });
+    }
+  });
+};
+
+const xAxisSyncer = new AxisSyncer('x', {
+  onZoom: (zoomRange: Range | undefined, duration: number) => {
+    if (!isUnmounted) {
+      applyGroupXZoom(zoomRange, duration);
+    }
+  },
+  onLog: (state: SyncAxisState) => {
+    if (!isUnmounted) {
+      setLogAxis('x', state.log, state.zoomRange);
+    }
+  },
+  onNaturalRangeChanged: () => {
+    if (!isUnmounted) {
+      updateXNaturalRangeAsync();
+    }
+  }
+});
+
+const joinXAxisSyncGroup = (group: SyncGroup | undefined): void => {
+  // Leave our current X axis synchronisation group, if any, and join the given one, if any, adopting the state of its X
+  // axis if it already has some plots (or giving it ours otherwise).
+
+  const groupState = xAxisSyncer.setGroup(group, { zoomRange: zoomRanges.x, log: logAxes.value.x });
+
+  if (groupState) {
+    if (groupState.log !== logAxes.value.x) {
+      setLogAxis('x', groupState.log, groupState.zoomRange);
+    } else {
+      applyGroupXZoom(groupState.zoomRange, 0);
+    }
+  }
+
+  // Our natural range may have changed (e.g., it is now the union of the natural ranges of the plots in our new group,
+  // or our own natural range if we are not in a group anymore).
+
+  updateXNaturalRangeAsync();
 };
 
 // Pointer interaction (i.e. using a mouse, a pen, or a finger), like with Plotly:
@@ -4315,11 +4477,18 @@ const cancelDrag = (): void => {
 };
 
 const restoreRanges = (ranges: Partial<Record<AxisKey, Range>>): void => {
-  // Restore the given ranges, i.e. those that we had when a drag (or a pinch, see startPinch()) started.
+  // Restore the given ranges, i.e. those that we had when a drag (or a pinch, see startPinch()) started, and have the
+  // plots with which our X axis is synchronised, if any, do the same with it, if it has changed.
+
+  const xRangeChanged = !sameRange(zoomRanges.x, ranges.x);
 
   zoomRanges = { ...ranges };
 
   setScales({ x: zoomRanges.x ?? null, y: zoomRanges.y ?? null });
+
+  if (xRangeChanged) {
+    xAxisSyncer.setZoom(zoomRanges.x, 0);
+  }
 };
 
 const isNearStart = (x: number, y: number, startX: number, startY: number): boolean => {
@@ -6941,8 +7110,11 @@ const updatePlot = (): void => {
   const titles = `${props.data.xAxisTitle ?? ''}::${props.data.yAxisTitle ?? ''}`;
 
   if (titles !== zoomTitles) {
+    // Note: we keep the zoom range of our X axis if it is synchronised with other plots, since it is theirs too (see
+    //       xAxisSyncer).
+
     zoomTitles = titles;
-    zoomRanges = {};
+    zoomRanges = xAxisSyncer.isInGroup() && zoomRanges.x ? { x: zoomRanges.x } : {};
 
     delete lastAutoRanges.x;
     delete lastAutoRanges.y;
@@ -7061,6 +7233,11 @@ vue.onBeforeUnmount(() => {
 
   marginsAligner.setGroup(undefined);
 
+  // Leave our X axis synchronisation group, if any, so that the other plots in it stop autoranging their X axis to fit
+  // our data.
+
+  xAxisSyncer.setGroup(undefined, { zoomRange: zoomRanges.x, log: logAxes.value.x });
+
   // Stop tracking whether the system uses light mode.
 
   prefersColorScheme?.removeEventListener('change', onPrefersColorSchemeChange);
@@ -7127,6 +7304,16 @@ vue.watch(
   () => props.xAxisAlign,
   (xAxisAlign: AlignGroup | undefined) => {
     marginsAligner.setGroup(xAxisAlign);
+  },
+  { immediate: true }
+);
+
+// Join our X axis synchronisation group, if any, and leave our previous one, if any, when it changes (see xAxisSyncer).
+
+vue.watch(
+  () => props.xAxisSync,
+  (xAxisSync: SyncGroup | undefined) => {
+    joinXAxisSyncGroup(xAxisSync);
   },
   { immediate: true }
 );

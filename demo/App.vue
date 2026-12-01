@@ -10,6 +10,7 @@
           :showLegend="showLegend"
           :customContextMenu="customContextMenu"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
+          :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
         />
@@ -115,6 +116,10 @@
           <input v-model="alignedXAxes" type="checkbox" />
           Aligned X axes
         </label>
+        <label class="demo-check">
+          <input v-model="linkedXAxes" type="checkbox" />
+          Linked X axes
+        </label>
         <label class="demo-field">
           <span>Theme</span>
           <select v-model="theme">
@@ -198,6 +203,7 @@ const showLegend = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
+const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
 const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
@@ -501,6 +507,11 @@ const gridStyle = vue.computed(() => {
 // Note: we use a symbol rather than a string, so that no other part of the page could end up in our group.
 
 const ALIGN_GROUP = Symbol('demo');
+
+// The X axis synchronisation group of our instances (if their X axes are to be synchronised), so that zooming, panning,
+// or resetting the zoom of the X axis of one of them does the same to the others.
+
+const SYNC_GROUP = Symbol('demo');
 
 // Our frame rate, and the number of points that our instances actually draw compared to their number of points (i.e.
 // without level of detail), which we update twice a second (rather than reactively, which would be costly with many
