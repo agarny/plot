@@ -1,13 +1,26 @@
-// Some utilities to align plots, i.e. to have plots that are in the same group share their margins, so that their
-// plotting areas line up (see the xAxisAlign prop of PlotWidget.vue).
+// Some utilities to align plots, i.e. to have plots that are in the same group share their margins along an axis, so
+// that their plotting areas line up along that axis (see the xAxisAlign and yAxisAlign props of PlotWidget.vue).
 
 import type { PlotGroup } from './common';
 
-/** The left and right margins (in pixels) of a plot, i.e. the space taken by its Y axis and its legend. */
+/**
+ * An axis along which plots can be aligned, i.e. along which their plotting areas can line up (e.g., when they are
+ * stacked for the X axis, or side by side for the Y axis).
+ */
+
+export type AlignAxis = 'x' | 'y';
+
+/**
+ * The margins (in pixels) of a plot along an axis, i.e. on either side of its plotting area: its left and right margins
+ * along the X axis (i.e. the space taken by its Y axis and its legend), or its top and bottom margins along the Y axis
+ * (i.e. the space taken by its X axis).
+ */
 
 export interface Margins {
-  left: number;
-  right: number;
+  /** The margin before the plotting area, i.e. its left margin along the X axis, or its top margin along the Y axis. */
+  start: number;
+  /** The margin after the plotting area, i.e. its right margin along the X axis, or its bottom one along the Y axis. */
+  end: number;
 }
 
 export const sameMargins = (firstMargins: Margins | undefined, secondMargins: Margins | undefined): boolean => {
@@ -17,18 +30,22 @@ export const sameMargins = (firstMargins: Margins | undefined, secondMargins: Ma
     return firstMargins === secondMargins;
   }
 
-  return firstMargins.left === secondMargins.left && firstMargins.right === secondMargins.right;
+  return firstMargins.start === secondMargins.start && firstMargins.end === secondMargins.end;
 };
 
-// Our groups, i.e. the aligners (i.e. plots) that are in each of them.
-// Note: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
+// Our groups for each axis, i.e. the aligners (i.e. plots) that are in each of them.
+// Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both.
+// Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
 
-const groups = new Map<PlotGroup, Set<MarginsAligner>>();
+const groups: Record<AlignAxis, Map<PlotGroup, Set<MarginsAligner>>> = {
+  x: new Map<PlotGroup, Set<MarginsAligner>>(),
+  y: new Map<PlotGroup, Set<MarginsAligner>>()
+};
 
 export class MarginsAligner {
-  // The aligner of a plot, which keeps track of its natural margins (i.e. the margins that it needs) and gives it some
-  // shared margins (i.e. the biggest natural margins of all the plots in its group, if any), calling the given callback
-  // whenever its shared margins change.
+  // The aligner of a plot along an axis, which keeps track of its natural margins along that axis (i.e. the margins
+  // that it needs) and gives it some shared margins (i.e. the biggest natural margins of all the plots in its group, if
+  // any), calling the given callback whenever its shared margins change.
   // Note: the natural margins of a plot must not depend on its shared margins, or the plots in a group could keep
   //       adjusting to each other's margins (see updateMarginsAsync() in PlotWidget.vue).
 
@@ -36,7 +53,10 @@ export class MarginsAligner {
   private natural: Margins | undefined;
   private shared: Margins | undefined;
 
-  constructor(private readonly onSharedMarginsChanged: () => void) {}
+  constructor(
+    private readonly axis: AlignAxis,
+    private readonly onSharedMarginsChanged: () => void
+  ) {}
 
   sharedMargins(): Readonly<Margins> | undefined {
     // Return our shared margins, if we are in a group and at least one of its plots knows its natural margins.
@@ -56,12 +76,12 @@ export class MarginsAligner {
     this.group = group;
 
     if (oldGroup !== undefined) {
-      const oldMembers = groups.get(oldGroup) as Set<MarginsAligner>;
+      const oldMembers = groups[this.axis].get(oldGroup) as Set<MarginsAligner>;
 
       oldMembers.delete(this);
 
       if (oldMembers.size === 0) {
-        groups.delete(oldGroup);
+        groups[this.axis].delete(oldGroup);
       } else {
         MarginsAligner.updateMembers(oldMembers);
       }
@@ -75,12 +95,12 @@ export class MarginsAligner {
       return;
     }
 
-    let members = groups.get(group);
+    let members = groups[this.axis].get(group);
 
     if (!members) {
       members = new Set<MarginsAligner>();
 
-      groups.set(group, members);
+      groups[this.axis].set(group, members);
     }
 
     members.add(this);
@@ -99,7 +119,7 @@ export class MarginsAligner {
     this.natural = { ...margins };
 
     if (this.group !== undefined) {
-      MarginsAligner.updateMembers(groups.get(this.group) as Set<MarginsAligner>);
+      MarginsAligner.updateMembers(groups[this.axis].get(this.group) as Set<MarginsAligner>);
     }
   }
 
@@ -129,8 +149,8 @@ export class MarginsAligner {
     for (const member of members) {
       if (member.natural) {
         margins = {
-          left: Math.max(margins?.left ?? 0, member.natural.left),
-          right: Math.max(margins?.right ?? 0, member.natural.right)
+          start: Math.max(margins?.start ?? 0, member.natural.start),
+          end: Math.max(margins?.end ?? 0, member.natural.end)
         };
       }
     }
