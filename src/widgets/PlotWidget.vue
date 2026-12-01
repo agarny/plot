@@ -3312,19 +3312,33 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
     log: logAxes.value[axisKey]
   });
 
-  // Forget where another plot of our previous X axis synchronisation group was hovered, if anywhere.
-
-  if (axisKey === 'x' && groupHover) {
-    groupHover = undefined;
-
-    updateHover();
-  }
-
   if (groupState) {
     if (groupState.log !== logAxes.value[axisKey]) {
       setLogAxis(axisKey, groupState.log, groupState.zoomRange);
     } else {
       applyGroupZoom(axisKey, groupState.zoomRange, 0);
+    }
+  }
+
+  // Tell the other plots of our new X axis synchronisation group where we are hovered, if anywhere, or show where
+  // another plot of our new group is hovered, if anywhere, or forget where another plot of our previous group was
+  // hovered, if anywhere.
+  // Note #1: we must tell the other plots of our new group where we are hovered since our hover hasn't changed, i.e. we
+  //          wouldn't otherwise tell them (see the watcher of our hover below).
+  // Note #2: we do this once we have adopted the state of our new group, so that our hover guide and tooltip are shown
+  //          using its range and scale.
+
+  if (axisKey === 'x') {
+    if (hover.value?.local) {
+      axisSyncers.x.setHover({ x: hover.value.xValue, yFraction: hover.value.yFraction });
+    }
+
+    const newGroupHover = axisSyncers.x.groupHover();
+
+    if (newGroupHover || groupHover) {
+      groupHover = newGroupHover;
+
+      updateHover();
     }
   }
 

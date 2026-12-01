@@ -434,6 +434,62 @@ describe('AxisSyncer', () => {
     expect(plot2.hovers).toEqual([{ x: 5, yFraction: 0.25 }, undefined]);
   });
 
+  it('gives where another plot of its group is hovered to a plot that joins it', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+
+    const plot2 = testSyncer(group);
+
+    expect(plot2.syncer.groupHover()).toEqual({ x: 5, yFraction: 0.25 });
+
+    // The plot that is hovered is not hovered by another plot of its group.
+
+    expect(plot1.syncer.groupHover()).toBeUndefined();
+
+    // Nobody is hovered once the plot that was hovered stops being hovered.
+
+    plot1.syncer.setHover(undefined);
+
+    expect(plot2.syncer.groupHover()).toBeUndefined();
+
+    // A plot that is not in a group is not hovered by another plot.
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot2.syncer.setGroup(undefined, LINEAR);
+
+    expect(plot2.syncer.groupHover()).toBeUndefined();
+  });
+
+  it('gives a copy of where another plot of its group is hovered', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const hover: SyncHover = { x: 5, yFraction: 0.25 };
+
+    plot1.syncer.setHover(hover);
+
+    hover.x = 100;
+
+    const groupHover = plot2.syncer.groupHover() as SyncHover;
+
+    groupHover.x = 200;
+
+    expect(plot2.syncer.groupHover()).toEqual({ x: 5, yFraction: 0.25 });
+  });
+
+  it('forgets where a plot is hovered when it leaves its group', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+
+    plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot1.syncer.setGroup(undefined, LINEAR);
+
+    expect(plot2.syncer.groupHover()).toBeUndefined();
+  });
+
   it('copes with a plot that does not want to know where the other plots are hovered', () => {
     const group = Symbol('group');
     const plot1 = testSyncer(group);

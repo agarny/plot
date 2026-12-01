@@ -68,10 +68,11 @@ interface Group {
   state: SyncAxisState;
   naturalRange: Range | undefined;
   hoveredMember: AxisSyncer | undefined;
+  hover: SyncHover | undefined;
 }
 
 // Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, their
-// natural range, and which of them is hovered, if any.
+// natural range, and which of them is hovered and where, if any.
 // Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both
 //          without the X axis of a plot being synchronised with the Y axis of another.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
@@ -150,7 +151,8 @@ export class AxisSyncer {
         members: new Set<AxisSyncer>([this]),
         state: copiedState(state),
         naturalRange: undefined,
-        hoveredMember: undefined
+        hoveredMember: undefined,
+        hover: undefined
       });
 
       return undefined;
@@ -159,6 +161,19 @@ export class AxisSyncer {
     group.members.add(this);
 
     return copiedState(group.state);
+  }
+
+  groupHover(): SyncHover | undefined {
+    // Return where another plot of our group is hovered, if any, e.g. so that our plot can show its hover guide and
+    // tooltip there too when it joins a group while another plot of that group is hovered.
+
+    const group = this.group();
+
+    if (!group?.hover || group.hoveredMember === this) {
+      return undefined;
+    }
+
+    return { x: group.hover.x, yFraction: group.hover.yFraction };
   }
 
   setHover(hover: SyncHover | undefined): void {
@@ -175,6 +190,7 @@ export class AxisSyncer {
     }
 
     group.hoveredMember = hover ? this : undefined;
+    group.hover = hover && { x: hover.x, yFraction: hover.yFraction };
 
     for (const member of this.otherMembers(group)) {
       member.handlers.onHover?.(hover && { x: hover.x, yFraction: hover.yFraction });
