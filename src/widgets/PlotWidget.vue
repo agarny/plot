@@ -417,11 +417,12 @@ const props = withDefaults(
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
-     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. For a
-     * trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the
-     * mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is
-     * close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using
-     * the same string.
+     * guide and tooltip of the others at the same X value (or, for a plot that has no point there, at its closest
+     * point, as when it is hovered itself), so that the values of all of them can be read at once. For a trace whose X
+     * values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer
+     * would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is close enough
+     * to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same
+     * string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -3311,19 +3312,33 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
     log: logAxes.value[axisKey]
   });
 
-  // Forget where another plot of our previous X axis synchronisation group was hovered, if anywhere.
-
-  if (axisKey === 'x' && groupHover) {
-    groupHover = undefined;
-
-    updateHover();
-  }
-
   if (groupState) {
     if (groupState.log !== logAxes.value[axisKey]) {
       setLogAxis(axisKey, groupState.log, groupState.zoomRange);
     } else {
       applyGroupZoom(axisKey, groupState.zoomRange, 0);
+    }
+  }
+
+  // Tell the other plots of our new X axis synchronisation group where we are hovered, if anywhere, or show where
+  // another plot of our new group is hovered, if anywhere, or forget where another plot of our previous group was
+  // hovered, if anywhere.
+  // Note #1: we must tell the other plots of our new group where we are hovered since our hover hasn't changed, i.e. we
+  //          wouldn't otherwise tell them (see the watcher of our hover below).
+  // Note #2: we do this once we have adopted the state of our new group, so that our hover guide and tooltip are shown
+  //          using its range and scale.
+
+  if (axisKey === 'x') {
+    if (hover.value?.local) {
+      axisSyncers.x.setHover({ x: hover.value.xValue, yFraction: hover.value.yFraction });
+    }
+
+    const newGroupHover = axisSyncers.x.groupHover();
+
+    if (newGroupHover || groupHover) {
+      groupHover = newGroupHover;
+
+      updateHover();
     }
   }
 
@@ -5992,7 +6007,7 @@ const linearPath = (
 //          often, so that we still find out whether it has become smooth (e.g., once zoomed in, see TraceSmoothness in
 //          simplifiedPathUtils.ts).
 // Note #9: the level of our path level of detail that we need (see Note #7) costs O(number of points) to build the
-//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g. about 0.1 s for a trace of
+//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g., about 0.1 s for a trace of
 //          10,000,000 points, i.e. about 1 s for ten such traces, which would freeze our plot (e.g., the first time
 //          that we pan it, or when zooming in needs a finer level). So, we build it in the background, bit by bit (see
 //          buildPathLevels()), and keep using our (column) level of detail until it is built. We stop building it if
@@ -6606,8 +6621,11 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
 //          that the values of all of our plots can be read at once. We then do as if the mouse pointer was at that X
 //          value and at the same relative height as the mouse pointer (or finger) in the hovered plot, i.e. our tooltip
-//          is next to our guide line at that height. So, for a trace which X values are not sorted (see Note #1), we
-//          use its point that is closest to that position, if any is close enough to it.
+//          is next to our guide line at that height. So, like when we are hovered ourselves, our guide line is at the X
+//          value of our point that is the closest to that X value (which may not be that X value if our X values are
+//          not the same as those of the hovered plot), so that it goes through our highlighted points and our tooltip
+//          shows the X value of its values. Also, for a trace which X values are not sorted (see Note #1), we use its
+//          point that is closest to that position, if any is close enough to it.
 
 interface HoverPoint {
   seriesIndex: number;

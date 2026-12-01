@@ -625,7 +625,7 @@ export const neighbouringPoints = (
 ): [before: number, after: number] => {
   // Return the index of the last finite point, of the given points (whose finite points must have sorted X values, see
   // Note #7 above), that has an X value less than the given X value (or -1 if there is none), and the index of the
-  // first finite point that has an X value not less than it (or the given number of points if there is none), e.g. so
+  // first finite point that has an X value not less than it (or the given number of points if there is none), e.g., so
   // that we can determine the point that gets hovered.
   // Note #1: our level of detail must be up to date (see update()).
   // Note #2: lowerBound() returns the point after the last finite point that has an X value less than the given X value

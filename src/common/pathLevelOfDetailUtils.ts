@@ -64,8 +64,8 @@
 //          point (which may have changed), unless they are the very same values (i.e. the same arrays), which we assume
 //          haven't changed (e.g., when a plot gets redrawn without its data having changed).
 // Note #9: taking the points of a trace into account (see update()) and updating a level (see updatedLevel()) both cost
-//          O(number of points), e.g. about 0.1 s for a trace of 10,000,000 points, which is too long to be done while
-//          drawing a plot. So, they can also be done bit by bit (see buildLevel()), e.g. in the background. Our ranges
+//          O(number of points), e.g., about 0.1 s for a trace of 10,000,000 points, which is too long to be done while
+//          drawing a plot. So, they can also be done bit by bit (see buildLevel()), e.g., in the background. Our ranges
 //          then cover the points that we have taken into account so far, but we only get our sizes (and therefore our
 //          levels) once we have taken all of our points into account, and a level that has processed some of our points
 //          resumes from its snapshot, like when our trace gets new points (see Note #5).
@@ -186,7 +186,7 @@ const reset = (lod: PathLevelOfDetail): void => {
 export const invalidate = (lod: PathLevelOfDetail, from: number): void => {
   // Invalidate the given level of detail from the given point onwards (i.e. those points may have changed), resetting
   // it if all of its points may have changed (so that we get new sizes and that our levels don't keep any of our
-  // previous points, e.g. if we now have no points), or if it doesn't have sizes yet (so that our ranges and origin,
+  // previous points, e.g., if we now have no points), or if it doesn't have sizes yet (so that our ranges and origin,
   // which we get our sizes from, don't come from points that may have changed, see Note #9 above).
 
   if (from <= 0 || lod.xSize === 0) {

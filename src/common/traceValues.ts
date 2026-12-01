@@ -116,7 +116,7 @@ export const valuesStatistics = (values: Float64Array, previous?: ValuesStatisti
 //          values too.
 // Note #2: we create a new buffer whenever some values are not a continuation of the previous ones, so that we never
 //          present new values as a continuation of old ones. Also, a new buffer has room for twice as many values as we
-//          have (but no more than what is left of the buffer of our values, e.g. live data, which buffer has room for
+//          have (but no more than what is left of the buffer of our values, e.g., live data, which buffer has room for
 //          all the data of a simulation run), and it doubles in size when it needs to grow. Growing our buffer means
 //          that our logarithm is not a continuation of the previous one anymore (so that whatever uses it has to
 //          process all of it again, see Note #1), but this only happens a few times (e.g., during a simulation run) and
