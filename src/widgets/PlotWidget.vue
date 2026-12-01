@@ -7296,11 +7296,12 @@ const createPlot = (width: number, height: number): void => {
             updateMarginsAsync();
             updateRangesAsync();
 
-            // Update our hover tooltip if we have one or if the mouse pointer is over our plotting area, since our plot
-            // may have changed (e.g., our data got updated or we zoomed in/out), i.e. our tooltip may have to change,
-            // disappear, or appear (e.g., when a live trace reaches the mouse pointer).
+            // Update our hover tooltip if we have one, if the mouse pointer is over our plotting area, or if another
+            // plot of our X axis synchronisation group is hovered, since our plot may have changed (e.g., our data got
+            // updated or we zoomed in/out), i.e. our tooltip may have to change, disappear, or appear (e.g., when a
+            // live trace reaches the mouse pointer or the X value at which another plot of our group is hovered).
 
-            if (hover.value || (u.cursor.left ?? -1) >= 0) {
+            if (hover.value || groupHover || (u.cursor.left ?? -1) >= 0) {
               queueHoverUpdate();
             }
           }
