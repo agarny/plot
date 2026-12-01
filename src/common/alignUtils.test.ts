@@ -220,7 +220,7 @@ describe('MarginsAligner', () => {
     expect(plot2.aligner.sharedMargins()).toEqual({ left: 10, right: 20 });
   });
 
-  it('keeps the plots of a group in agreement if a plot joins it while they are told about their new shared margins', () => {
+  it('keeps the plots of a group in agreement if a plot joins it while they are told about their margins', () => {
     // Our first plot makes a third plot join our group as soon as it gets told about the shared margins that our second
     // plot gives it. Our third plot has the biggest natural margins, which all our plots should end up with, including
     // our second plot, which only gets told about its new shared margins after our first plot.

@@ -314,6 +314,34 @@ export interface PlotImageExportEvent {
   success: boolean;
 }
 
+/**
+ * The payload of the `rangesUpdated` event, i.e. the current ranges of the axes (in actual units, even along a
+ * logarithmic axis) and whether each axis is zoomed (rather than autoranged). To restore them later, give
+ * `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to the `setRanges()` method, so that an autoranged axis stays
+ * autoranged.
+ */
+
+export interface PlotRanges {
+  /** The range of the X axis. */
+  x: [number, number];
+  /** The range of the Y axis. */
+  y: [number, number];
+  /** Whether each axis is zoomed, i.e. whether it has been zoomed or panned rather than autoranged. */
+  zoomed: { x: boolean; y: boolean };
+}
+
+/**
+ * The ranges to give to the `setRanges()` method, i.e. the range (in actual units, even along a logarithmic axis) into
+ * which to zoom an axis, `null` to reset the zoom of an axis, or nothing to leave an axis as it is.
+ */
+
+export interface PlotRangesToSet {
+  /** The range into which to zoom the X axis, or `null` to reset its zoom. */
+  x?: [number, number] | null;
+  /** The range into which to zoom the Y axis, or `null` to reset its zoom. */
+  y?: [number, number] | null;
+}
+
 /** The value of the `theme` prop, i.e. whether to use light or dark mode, or whatever the system uses. */
 
 export type PlotTheme = 'system' | 'light' | 'dark';
@@ -385,11 +413,11 @@ const props = withDefaults(
      */
     xAxisAlign?: PlotGroup;
     /**
-     * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the range
-     * and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the
-     * others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which, until one
-     * of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated parts of a page
-     * can't end up in the same group by using the same string.
+     * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the
+     * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
+     * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
+     * until one of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated
+     * parts of a page can't end up in the same group by using the same string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -444,6 +472,11 @@ const emit = defineEmits<{
    * told about it (see `PlotImageExportEvent`).
    */
   imageExport: [event: PlotImageExportEvent];
+  /**
+   * The range of an axis has changed, or whether it is zoomed has (see `PlotRanges`). It is emitted at most once per
+   * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
+   */
+  rangesUpdated: [ranges: PlotRanges];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -604,6 +637,42 @@ const memoryUsage = (): PlotMemoryUsage => {
   return res;
 };
 
+const setRanges = (ranges: PlotRangesToSet, options: { animate?: boolean } = {}): void => {
+  // Zoom our axes into the given ranges (which are in actual units) and/or reset their zoom (see PlotRangesToSet), as
+  // if the user had done it, so that the plots with which our X axis is synchronised, if any, do the same with it.
+  // Note: a range is ignored if it can't be plotted (e.g., if it has a non-positive end along a logarithmic axis, or if
+  //       its two ends are the same), while its two ends can be given in any order.
+
+  const duration = options.animate ? ZOOM_ANIMATION_DURATION : 0;
+  const newZoomRanges: Partial<Record<AxisKey, Range>> = {};
+  const resetAxisKeys: AxisKey[] = [];
+
+  for (const axisKey of ['x', 'y'] as AxisKey[]) {
+    const range = ranges[axisKey];
+
+    if (range === null) {
+      resetAxisKeys.push(axisKey);
+    } else if (range) {
+      const plotRange: Range = [
+        plotValue(axisKey, Math.min(range[0], range[1])),
+        plotValue(axisKey, Math.max(range[0], range[1]))
+      ];
+
+      if (isValidRange(plotRange)) {
+        newZoomRanges[axisKey] = plotRange;
+      }
+    }
+  }
+
+  if (Object.keys(newZoomRanges).length) {
+    zoomTo(newZoomRanges, duration);
+  }
+
+  if (resetAxisKeys.length) {
+    resetZoom(resetAxisKeys, duration);
+  }
+};
+
 // Note: we give the type of our methods explicitly, so that their JSDoc comments make it into our type declarations.
 
 /** The methods of the plot, which are available through a template ref. */
@@ -624,12 +693,20 @@ interface PlotMethods {
    * It is not reactive, i.e. it is meant to be polled. Mainly meant for testing and benchmarking.
    */
   pointCounts: () => PlotPointCounts;
+  /**
+   * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
+   * `PlotRangesToSet`), as if the user had done it (so, a synchronised X axis gets updated in all the plots of its
+   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted
+   * (e.g., with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
+   */
+  setRanges: (ranges: PlotRangesToSet, options?: { animate?: boolean }) => void;
 }
 
 defineExpose<PlotMethods>({
   contextMenuHidden,
   memoryUsage,
-  pointCounts
+  pointCounts,
+  setRanges
 });
 
 const mainDivRef = vue.shallowRef<HTMLElement | null>(null);
@@ -2933,9 +3010,10 @@ const zoomOut = (): void => {
   zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
 };
 
-const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
-  // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes, and
-  // animate our reset, and have the plots with which our X axis is synchronised, if any, do the same with it.
+const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANIMATION_DURATION): void => {
+  // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes,
+  // animating our reset over the given duration, and have the plots with which our X axis is synchronised, if any, do
+  // the same with it.
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
@@ -2945,11 +3023,94 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y']): void => {
     ranges[axisKey] = null;
   }
 
-  animateScales(ranges, ZOOM_ANIMATION_DURATION);
+  animateScales(ranges, duration);
 
   if (axisKeys.includes('x')) {
-    xAxisSyncer.setZoom(undefined, ZOOM_ANIMATION_DURATION);
+    xAxisSyncer.setZoom(undefined, duration);
   }
+};
+
+// Our current ranges, which we emit (see the rangesUpdated event) whenever they change. We check whether they have
+// changed whenever our plot gets drawn, which it does whenever our scales get set (see Note #2 of setScales()) or our
+// data gets updated (in which case our axes may get autoranged).
+// Note #1: we emit our ranges at most once per frame. The first time they change in a frame, we emit them in a
+//          microtask (so that they are emitted in the frame in which they changed, rather than one frame late), while
+//          any further change in that frame gets emitted in the next frame.
+// Note #2: we only emit our ranges if they (or whether our axes are zoomed) have changed since we last emitted them.
+
+let rangesUpdatePending = false;
+let rangesFrameId: number | undefined;
+let lastRanges: PlotRanges | undefined;
+let lastRangesFrameTime: number | undefined;
+
+const currentRanges = (): PlotRanges | undefined => {
+  // Return our current ranges, in actual units, if we have a plot.
+
+  const xRange = currentRange('x');
+  const yRange = currentRange('y');
+
+  if (!xRange || !yRange) {
+    return undefined;
+  }
+
+  return {
+    x: [actualValue('x', xRange[0]), actualValue('x', xRange[1])],
+    y: [actualValue('y', yRange[0]), actualValue('y', yRange[1])],
+    zoomed: { x: zoomRanges.x !== undefined, y: zoomRanges.y !== undefined }
+  };
+};
+
+const sameRanges = (firstRanges: PlotRanges, secondRanges: PlotRanges | undefined): boolean => {
+  return (
+    secondRanges !== undefined &&
+    firstRanges.x[0] === secondRanges.x[0] &&
+    firstRanges.x[1] === secondRanges.x[1] &&
+    firstRanges.y[0] === secondRanges.y[0] &&
+    firstRanges.y[1] === secondRanges.y[1] &&
+    firstRanges.zoomed.x === secondRanges.zoomed.x &&
+    firstRanges.zoomed.y === secondRanges.zoomed.y
+  );
+};
+
+const emitRanges = (): void => {
+  // Emit our current ranges, if they have changed since we last emitted them.
+
+  rangesUpdatePending = false;
+  rangesFrameId = undefined;
+
+  if (isUnmounted) {
+    return;
+  }
+
+  const ranges = currentRanges();
+
+  if (!ranges || sameRanges(ranges, lastRanges)) {
+    return;
+  }
+
+  lastRanges = ranges;
+  lastRangesFrameTime = frameTime();
+
+  emit('rangesUpdated', ranges);
+};
+
+const updateRangesAsync = (): void => {
+  // Emit our current ranges in a microtask or, if we have already emitted them in the current frame, in the next frame,
+  // coalescing multiple requests into a single one.
+
+  if (rangesUpdatePending) {
+    return;
+  }
+
+  rangesUpdatePending = true;
+
+  queueMicrotask(() => {
+    if (frameTime() === lastRangesFrameTime) {
+      rangesFrameId = common.requestFrame(emitRanges);
+    } else {
+      emitRanges();
+    }
+  });
 };
 
 // Logarithmic axis toggling (see contextMenuItems).
@@ -7009,6 +7170,7 @@ const createPlot = (width: number, height: number): void => {
             updatePlotRect(u);
             updateLivePoints(u);
             updateMarginsAsync();
+            updateRangesAsync();
 
             // Update our hover tooltip if we have one or if the mouse pointer is over our plotting area, since our plot
             // may have changed (e.g., our data got updated or we zoomed in/out), i.e. our tooltip may have to change,
@@ -7260,6 +7422,12 @@ vue.onBeforeUnmount(() => {
     common.cancelFrame(hoverRafId);
 
     hoverRafId = undefined;
+  }
+
+  if (rangesFrameId !== undefined) {
+    common.cancelFrame(rangesFrameId);
+
+    rangesFrameId = undefined;
   }
 
   stopDrag();

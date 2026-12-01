@@ -13,6 +13,7 @@
           :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
+          @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
         />
       </div>
     </main>
@@ -172,6 +173,7 @@ import OpenCORPlot, {
   type PlotCsvExportEvent,
   type PlotData,
   type PlotMemoryUsage,
+  type PlotRanges,
   type PlotTheme
 } from '../index';
 import {
@@ -524,7 +526,24 @@ const plottedPoints = vue.ref<string>('');
 const drawnPoints = vue.ref<string>('');
 const lodMemoryStatus = vue.ref<string>(''); // Memory used by the levels of detail of our instances.
 const logMemoryStatus = vue.ref<string>(''); // Memory used by the logarithm of the values of our instances.
+const xRangeStatus = vue.ref<string>(''); // X range of our first instance.
+const yRangeStatus = vue.ref<string>(''); // Y range of our first instance.
+let firstInstanceRanges: PlotRanges | undefined; // Latest ranges of our first instance (see onRangesUpdated()).
 let fpsFrameId = 0;
+
+const formatRange = (range: [number, number], zoomed: boolean): string => {
+  // Return the given range, with its ends rounded to 4 significant digits, and whether it is zoomed.
+
+  return `${Number(range[0].toPrecision(4))} to ${Number(range[1].toPrecision(4))}${zoomed ? ' (zoomed)' : ''}`;
+};
+
+const onRangesUpdated = (ranges: PlotRanges, index: number): void => {
+  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()).
+
+  if (index === 0) {
+    firstInstanceRanges = ranges;
+  }
+};
 
 const updateDrawingStatus = (): void => {
   let nbOfPoints = 0;
@@ -551,6 +570,8 @@ const updateDrawingStatus = (): void => {
   plottedPoints.value = formatNumber(nbOfPoints);
   lodMemoryStatus.value = formatBytes(memoryUsage.levelOfDetail);
   logMemoryStatus.value = formatBytes(memoryUsage.logValues);
+  xRangeStatus.value = firstInstanceRanges ? formatRange(firstInstanceRanges.x, firstInstanceRanges.zoomed.x) : '';
+  yRangeStatus.value = firstInstanceRanges ? formatRange(firstInstanceRanges.y, firstInstanceRanges.zoomed.y) : '';
   drawnPoints.value = `${formatNumber(nbOfDrawnPoints)}${nbOfPoints ? ` (${percentage(nbOfDrawnPoints / nbOfPoints)})` : ''}`;
 };
 
@@ -1069,6 +1090,8 @@ const statusRows = vue.computed(() => [
   { term: 'LOD memory', value: lodMemoryStatus.value },
   { term: 'Log memory', value: logMemoryStatus.value },
   { term: 'Live', value: liveStatus.value },
+  { term: 'X axis', value: xRangeStatus.value },
+  { term: 'Y axis', value: yRangeStatus.value },
   ...benchmarkRows.value,
   { term: 'CSV export', value: csvExportStatus.value }
 ]);

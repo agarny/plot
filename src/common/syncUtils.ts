@@ -1,6 +1,6 @@
 // Some utilities to synchronise the axes of plots, i.e. to have plots that are in the same group share the range and
-// the scale (i.e. linear or logarithmic) of an axis, so that zooming, panning, or resetting the zoom of one of them does
-// the same to the others (see the xAxisSync prop of PlotWidget.vue).
+// the scale (i.e. linear or logarithmic) of an axis, so that zooming, panning, or resetting the zoom of one of them
+// does the same to the others (see the xAxisSync prop of PlotWidget.vue).
 // Note: ranges are shared as they are plotted, i.e. as the decimal logarithm of their values along a logarithmic axis
 //       (see plotValue() in PlotWidget.vue), which is fine since the plots in a group always share their scale.
 
@@ -23,7 +23,7 @@ export interface SyncAxisState {
 /** What a plot gets told about the other plots in its group. */
 
 export interface AxisSyncerHandlers {
-  /** Another plot zoomed into the given range (or reset its zoom, if `undefined`), animating over the given duration. */
+  /** Another plot zoomed into the given range (or reset its zoom, if `undefined`), animating over the given time. */
   onZoom: (zoomRange: Range | undefined, duration: number) => void;
   /** Another plot changed the scale of the axis, which is now in the given state. */
   onLog: (state: SyncAxisState) => void;
@@ -97,9 +97,9 @@ export class AxisSyncer {
   setGroup(groupKey: PlotGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
     // Leave our current group, if any, and join the given one, if any. If it already has some plots, then return its
     // state, which our plot must adopt. Otherwise, our group gets the given state (i.e. that of our plot).
-    // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g., if
-    //       our axis is linear while the axis of our group is logarithmic), so that our plot gives it again once it has
-    //       adopted the state of our group (see naturalRange()).
+    // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g.,
+    //       if our axis is linear while the axis of our group is logarithmic), so that our plot gives it again once it
+    //       has adopted the state of our group (see naturalRange()).
 
     if (groupKey === this.groupKey) {
       return undefined;

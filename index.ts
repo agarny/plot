@@ -20,6 +20,8 @@ export type {
   PlotImageExportEvent,
   PlotMemoryUsage,
   PlotPointCounts,
+  PlotRanges,
+  PlotRangesToSet,
   PlotTrace
 } from './src/widgets/PlotWidget.vue';
 export { default, default as OpenCORPlot } from './src/widgets/PlotWidget.vue';
