@@ -154,7 +154,7 @@
         </button>
       </div>
     </div>
-    <ContextMenuWidget v-if="!customContextMenu" ref="contextMenuRef" :items="contextMenuItems" :appendTo="appendTo" :darkMode="isDarkMode" :themeStyle="overlayThemeStyle" @hide="onContextMenuHide" />
+    <ContextMenuWidget v-if="!customContextMenu" ref="contextMenuRef" :items="menuItems" :appendTo="appendTo" :darkMode="isDarkMode" :themeStyle="overlayThemeStyle" @hide="onContextMenuHide" />
     <Teleport v-if="hover" :to="appendTo ?? 'body'">
       <div ref="hoverTooltipRef" class="opencor-plot-theme hover-tooltip" :class="{ 'opencor-plot-dark-mode': isDarkMode }" :style="overlayThemeStyle">
         <div class="hover-tooltip-header">
@@ -454,6 +454,19 @@ const props = withDefaults(
      * context menu at all, set it and don't handle the `contextMenu` event.
      */
     customContextMenu?: boolean;
+    /**
+     * A function that customises the items of our context menu, i.e. that is given our items and returns the items to
+     * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
+     * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
+     * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
+     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'editAxisRange'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
+     * `'yAxisMinimum'`, and `'yAxisMaximum'`), `'logarithmicXAxis'`, `'logarithmicYAxis'`, `'copyToClipboard'`,
+     * `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`, `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`),
+     * and `'exportDataToCsv'`. It gets called whenever our items are built (e.g., when our context menu is requested),
+     * so the items that it adds can reflect the current state of the app (e.g., whether an item is checked). Its items
+     * are also those of the `contextMenu` event.
+     */
+    contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
      * Whether to only go through the points that are needed for a trace to look the same when drawing it, and to only
      * draw as many segments as are needed for it to look the same (`true` by default). Hovering a trace whose X values
@@ -765,8 +778,8 @@ const marginsAligners: Record<AxisKey, MarginsAligner> = {
   y: new MarginsAligner('y', onSharedMarginsChanged)
 };
 
-// Whether our axes are logarithmic, which can be changed using our context menu (see contextMenuItems and Logarithmic
-// axes below).
+// Whether our axes are logarithmic, which can be changed using our context menu (see menuItems and Logarithmic axes
+// below).
 
 const logAxes = vue.ref<Record<AxisKey, boolean>>({ x: false, y: false });
 
@@ -1502,6 +1515,7 @@ const legendTraceMenuItem = (key: string, index: number): ContextMenuItem => {
   //       still exists) and to the visibility of our traces at that time.
 
   return {
+    id: 'traceVisibility',
     icon: 'eye',
     label: legendTraceAction(traceVisibilities.value, props.data.traces.length, index).label,
     command: () => {
@@ -1525,111 +1539,135 @@ const legendTraceMenuHeader = (index: number): ContextMenuItem[] => {
   return name ? [{ header: name }] : [];
 };
 
-const contextMenuItems = vue.computed<ContextMenuItem[]>(() => [
-  ...(contextMenuLegendKey.value === null || contextMenuLegendTraceIndex.value === -1
-    ? []
-    : [
-        ...legendTraceMenuHeader(contextMenuLegendTraceIndex.value),
-        legendTraceMenuItem(contextMenuLegendKey.value, contextMenuLegendTraceIndex.value),
+const menuItems = vue.computed<ContextMenuItem[]>(() => {
+  // Our items, customised by the app, if needed (see the contextMenuItems prop).
+  // Note: the app gets a new array of items each time, so that it can modify it.
+
+  const items: ContextMenuItem[] = [
+    ...(contextMenuLegendKey.value === null || contextMenuLegendTraceIndex.value === -1
+      ? []
+      : [
+          ...legendTraceMenuHeader(contextMenuLegendTraceIndex.value),
+          legendTraceMenuItem(contextMenuLegendKey.value, contextMenuLegendTraceIndex.value),
+          {
+            separator: true as const
+          }
+        ]),
+    {
+      id: 'zoomIn',
+      icon: 'search-plus',
+      label: 'Zoom In',
+      command: () => zoomIn()
+    },
+    {
+      id: 'zoomOut',
+      icon: 'search-minus',
+      label: 'Zoom Out',
+      command: () => zoomOut()
+    },
+    {
+      id: 'resetZoom',
+      icon: 'refresh',
+      label: 'Reset Zoom',
+      command: () => resetZoom()
+    },
+    {
+      id: 'editAxisRange',
+      icon: 'pencil',
+      label: 'Edit Axis Range',
+      items: [
         {
-          separator: true as const
+          id: 'xAxisMinimum',
+          label: 'X Axis Minimum',
+          command: () => openRangeEditor('w')
+        },
+        {
+          id: 'xAxisMaximum',
+          label: 'X Axis Maximum',
+          command: () => openRangeEditor('e')
+        },
+        {
+          id: 'yAxisMinimum',
+          label: 'Y Axis Minimum',
+          command: () => openRangeEditor('s')
+        },
+        {
+          id: 'yAxisMaximum',
+          label: 'Y Axis Maximum',
+          command: () => openRangeEditor('n')
         }
-      ]),
-  {
-    icon: 'search-plus',
-    label: 'Zoom In',
-    command: () => zoomIn()
-  },
-  {
-    icon: 'search-minus',
-    label: 'Zoom Out',
-    command: () => zoomOut()
-  },
-  {
-    icon: 'refresh',
-    label: 'Reset Zoom',
-    command: () => resetZoom()
-  },
-  {
-    icon: 'pencil',
-    label: 'Edit Axis Range',
-    items: [
-      {
-        label: 'X Axis Minimum',
-        command: () => openRangeEditor('w')
-      },
-      {
-        label: 'X Axis Maximum',
-        command: () => openRangeEditor('e')
-      },
-      {
-        label: 'Y Axis Minimum',
-        command: () => openRangeEditor('s')
-      },
-      {
-        label: 'Y Axis Maximum',
-        command: () => openRangeEditor('n')
-      }
-    ]
-  },
-  {
-    separator: true
-  },
-  {
-    icon: 'arrows-h',
-    label: 'Logarithmic X Axis',
-    checked: logAxes.value.x,
-    command: () => toggleLogAxis('x')
-  },
-  {
-    icon: 'arrows-v',
-    label: 'Logarithmic Y Axis',
-    checked: logAxes.value.y,
-    command: () => toggleLogAxis('y')
-  },
-  {
-    separator: true
-  },
-  {
-    icon: 'copy',
-    label: 'Copy to Clipboard',
-    command: () => copyToClipboard()
-  },
-  {
-    icon: 'chart-line',
-    label: 'Export Plot',
-    items: [
-      {
-        icon: 'image',
-        label: 'JPEG',
-        command: () => exportToImage('jpeg')
-      },
-      {
-        icon: 'image',
-        label: 'PNG',
-        command: () => exportToImage('png')
-      },
-      {
-        icon: 'image',
-        label: 'SVG',
-        command: () => exportToImage('svg')
-      },
-      {
-        icon: 'image',
-        label: 'WebP',
-        command: () => exportToImage('webp')
-      }
-    ]
-  },
-  {
-    separator: true
-  },
-  {
-    label: 'Export Data to CSV',
-    icon: 'download',
-    command: () => exportToCsv()
-  }
-]);
+      ]
+    },
+    {
+      separator: true
+    },
+    {
+      id: 'logarithmicXAxis',
+      icon: 'arrows-h',
+      label: 'Logarithmic X Axis',
+      checked: logAxes.value.x,
+      command: () => toggleLogAxis('x')
+    },
+    {
+      id: 'logarithmicYAxis',
+      icon: 'arrows-v',
+      label: 'Logarithmic Y Axis',
+      checked: logAxes.value.y,
+      command: () => toggleLogAxis('y')
+    },
+    {
+      separator: true
+    },
+    {
+      id: 'copyToClipboard',
+      icon: 'copy',
+      label: 'Copy to Clipboard',
+      command: () => copyToClipboard()
+    },
+    {
+      id: 'exportPlot',
+      icon: 'chart-line',
+      label: 'Export Plot',
+      items: [
+        {
+          id: 'exportPlotAsJpeg',
+          icon: 'image',
+          label: 'JPEG',
+          command: () => exportToImage('jpeg')
+        },
+        {
+          id: 'exportPlotAsPng',
+          icon: 'image',
+          label: 'PNG',
+          command: () => exportToImage('png')
+        },
+        {
+          id: 'exportPlotAsSvg',
+          icon: 'image',
+          label: 'SVG',
+          command: () => exportToImage('svg')
+        },
+        {
+          id: 'exportPlotAsWebp',
+          icon: 'image',
+          label: 'WebP',
+          command: () => exportToImage('webp')
+        }
+      ]
+    },
+    {
+      separator: true
+    },
+    {
+      id: 'exportDataToCsv',
+      icon: 'download',
+      label: 'Export Data to CSV',
+      command: () => exportToCsv()
+    }
+  ];
+
+  return props.contextMenuItems ? props.contextMenuItems(items) : items;
+});
 
 let contextMenuShownUsingKeyboard = false;
 let contextMenuFocusTarget: HTMLElement | null = null;
@@ -1643,11 +1681,11 @@ const showContextMenu = (event: MouseEvent): void => {
       clientX: event.clientX,
       clientY: event.clientY,
       usingKeyboard: contextMenuShownUsingKeyboard,
-      items: contextMenuItems.value
+      items: menuItems.value
     });
   } else {
     // Note: our context menu items may just have changed (e.g., if our context menu is requested from a legend item,
-    //       see contextMenuItems), so we wait for our context menu to have been updated before showing it.
+    //       see menuItems), so we wait for our context menu to have been updated before showing it.
 
     const usingKeyboard = contextMenuShownUsingKeyboard;
 
@@ -1707,8 +1745,8 @@ const requestContextMenu = (event: MouseEvent, target: EventTarget | null = even
 
   contextMenuShownUsingKeyboard = false;
 
-  // Keep track of whether our context menu was requested from a legend item (see contextMenuItems), and of where the
-  // keyboard focus should go once our context menu has been hidden (see onContextMenuHide()).
+  // Keep track of whether our context menu was requested from a legend item (see menuItems), and of where the keyboard
+  // focus should go once our context menu has been hidden (see onContextMenuHide()).
 
   const legendItemElement = target instanceof Element ? target.closest<HTMLElement>('[data-legend-index]') : null;
 
@@ -3140,7 +3178,7 @@ const updateRangesAsync = (): void => {
   });
 };
 
-// Logarithmic axis toggling (see contextMenuItems).
+// Logarithmic axis toggling (see menuItems).
 
 const toggleLogAxis = (axisKey: AxisKey): void => {
   // Toggle whether the given axis is logarithmic, keeping its zoom range, if any and if possible (i.e. unless it has a
@@ -4548,7 +4586,7 @@ const closeRangeEditor = (apply: boolean): void => {
   // Note: if our range editor has the keyboard focus (e.g., it was closed using Enter or Escape, rather than by giving
   //       the keyboard focus to something else), then we give it to our plot (since our range editor is about to be
   //       removed and the keyboard focus would otherwise be lost), e.g., so that our range editor can be opened and
-  //       closed using the keyboard (see contextMenuItems).
+  //       closed using the keyboard (see menuItems).
 
   const text = rangeEditorRef.value?.textContent ?? '';
   const hadFocus = !!rangeEditorRef.value?.contains(document.activeElement);

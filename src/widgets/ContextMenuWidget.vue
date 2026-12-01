@@ -77,6 +77,11 @@ import IconWidget from './IconWidget.vue';
 /** An action of a context menu. */
 
 export interface ContextMenuAction {
+  /**
+   * The ID of the action, if any, so that it can be found (e.g., `'logarithmicXAxis'` for one of the actions of a plot,
+   * see the `contextMenuItems` prop of `OpenCORPlot`).
+   */
+  id?: string;
   /** The label of the action. */
   label: string;
   /** The icon of the action, if any. */
