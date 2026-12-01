@@ -5992,7 +5992,7 @@ const linearPath = (
 //          often, so that we still find out whether it has become smooth (e.g., once zoomed in, see TraceSmoothness in
 //          simplifiedPathUtils.ts).
 // Note #9: the level of our path level of detail that we need (see Note #7) costs O(number of points) to build the
-//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g. about 0.1 s for a trace of
+//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g., about 0.1 s for a trace of
 //          10,000,000 points, i.e. about 1 s for ten such traces, which would freeze our plot (e.g., the first time
 //          that we pan it, or when zooming in needs a finer level). So, we build it in the background, bit by bit (see
 //          buildPathLevels()), and keep using our (column) level of detail until it is built. We stop building it if

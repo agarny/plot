@@ -29,8 +29,8 @@ const X_MAX = 10; // Last X value of our sorted data (whose first X value is 0),
 const NB_OF_PERIODS = 5; // Number of periods of our curves, whatever our number of points.
 const GAP_PERIOD = 0.1; // Fraction of our points between the start of two consecutive gaps.
 const GAP_LENGTH = 0.01; // Fraction of our points that each gap spans.
-const LARGE_X_OFFSET = 1e9; // First X value of our large-offset data, e.g. a number of seconds since 1970.
-const LARGE_X_STEP = 1e-3; // Step between two X values of our large-offset data, e.g. one millisecond.
+const LARGE_X_OFFSET = 1e9; // First X value of our large-offset data, e.g., a number of seconds since 1970.
+const LARGE_X_STEP = 1e-3; // Step between two X values of our large-offset data, e.g., one millisecond.
 const LARGE_Y_OFFSET = 1e6; // Value around which the Y values of our large-offset data oscillate.
 const NB_OF_SCALES = 4; // Number of scales of the Y values of our instances, i.e. 1, 10, 100, and 1,000.
 
