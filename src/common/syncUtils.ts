@@ -164,7 +164,7 @@ export class AxisSyncer {
   }
 
   groupHover(): SyncHover | undefined {
-    // Return where another plot of our group is hovered, if any, e.g. so that our plot can show its hover guide and
+    // Return where another plot of our group is hovered, if any, e.g., so that our plot can show its hover guide and
     // tooltip there too when it joins a group while another plot of that group is hovered.
 
     const group = this.group();

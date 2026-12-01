@@ -9,6 +9,7 @@
           :live="liveRunning"
           :showLegend="showLegend"
           :customContextMenu="customContextMenu"
+          :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
           :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
           :yAxisAlign="alignedYAxes ? ALIGN_GROUP : undefined"
@@ -527,6 +528,39 @@ const ALIGN_GROUP = Symbol('demo');
 // panning, or resetting the zoom of an axis of one of them does the same to the others.
 
 const SYNC_GROUP = Symbol('demo');
+
+// Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
+// synchronised from there too, right before the items that make their axes logarithmic (and separated from them).
+
+const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
+  const index = items.findIndex((item: ContextMenuItem) => 'id' in item && item.id === 'logarithmicXAxis');
+
+  items.splice(
+    index,
+    0,
+    {
+      icon: 'arrows-h',
+      label: 'Linked X Axes',
+      checked: linkedXAxes.value,
+      command: () => {
+        linkedXAxes.value = !linkedXAxes.value;
+      }
+    },
+    {
+      icon: 'arrows-v',
+      label: 'Linked Y Axes',
+      checked: linkedYAxes.value,
+      command: () => {
+        linkedYAxes.value = !linkedYAxes.value;
+      }
+    },
+    {
+      separator: true
+    }
+  );
+
+  return items;
+};
 
 // Our frame rate, and the number of points that our instances actually draw compared to their number of points (i.e.
 // without level of detail), which we update twice a second (rather than reactively, which would be costly with many
