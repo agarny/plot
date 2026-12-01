@@ -4,14 +4,8 @@
 // Note: ranges are shared as they are plotted, i.e. as the decimal logarithm of their values along a logarithmic axis
 //       (see plotValue() in PlotWidget.vue), which is fine since the plots in a group always share their scale.
 
+import type { PlotGroup } from './common';
 import type { Range } from './rangeUtils';
-
-/**
- * A group of plots, i.e. a string or a symbol (which is unique, so that unrelated parts of a page that use the same
- * description for their group can't end up in the same group).
- */
-
-export type SyncGroup = string | symbol;
 
 /** An axis that can be synchronised. */
 
@@ -67,9 +61,9 @@ interface Group {
 //          without the X axis of a plot being synchronised with the Y axis of another.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
 
-const groups: Record<SyncAxis, Map<SyncGroup, Group>> = {
-  x: new Map<SyncGroup, Group>(),
-  y: new Map<SyncGroup, Group>()
+const groups: Record<SyncAxis, Map<PlotGroup, Group>> = {
+  x: new Map<PlotGroup, Group>(),
+  y: new Map<PlotGroup, Group>()
 };
 
 export class AxisSyncer {
@@ -80,7 +74,7 @@ export class AxisSyncer {
   // their axis to the same range.
   // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
 
-  private groupKey: SyncGroup | undefined;
+  private groupKey: PlotGroup | undefined;
   private natural: Range | undefined;
 
   constructor(
@@ -100,7 +94,7 @@ export class AxisSyncer {
     return this.groupKey !== undefined;
   }
 
-  setGroup(groupKey: SyncGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
+  setGroup(groupKey: PlotGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
     // Leave our current group, if any, and join the given one, if any. If it already has some plots, then return its
     // state, which our plot must adopt. Otherwise, our group gets the given state (i.e. that of our plot).
     // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g., if
@@ -117,7 +111,7 @@ export class AxisSyncer {
       oldGroup.members.delete(this);
 
       if (oldGroup.members.size === 0) {
-        groups[this.axis].delete(this.groupKey as SyncGroup);
+        groups[this.axis].delete(this.groupKey as PlotGroup);
       } else {
         AxisSyncer.updateNaturalRange(oldGroup, []);
       }

@@ -1,12 +1,7 @@
 // Some utilities to align plots, i.e. to have plots that are in the same group share their margins, so that their
 // plotting areas line up (see the xAxisAlign prop of PlotWidget.vue).
 
-/**
- * A group of plots, i.e. a string or a symbol (which is unique, so that unrelated parts of a page that use the same
- * description for their group can't end up in the same group).
- */
-
-export type AlignGroup = string | symbol;
+import type { PlotGroup } from './common';
 
 /** The left and right margins (in pixels) of a plot, i.e. the space taken by its Y axis and its legend. */
 
@@ -28,7 +23,7 @@ export const sameMargins = (firstMargins: Margins | undefined, secondMargins: Ma
 // Our groups, i.e. the aligners (i.e. plots) that are in each of them.
 // Note: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
 
-const groups = new Map<AlignGroup, Set<MarginsAligner>>();
+const groups = new Map<PlotGroup, Set<MarginsAligner>>();
 
 export class MarginsAligner {
   // The aligner of a plot, which keeps track of its natural margins (i.e. the margins that it needs) and gives it some
@@ -37,7 +32,7 @@ export class MarginsAligner {
   // Note: the natural margins of a plot must not depend on its shared margins, or the plots in a group could keep
   //       adjusting to each other's margins (see updateMarginsAsync() in PlotWidget.vue).
 
-  private group: AlignGroup | undefined;
+  private group: PlotGroup | undefined;
   private natural: Margins | undefined;
   private shared: Margins | undefined;
 
@@ -49,7 +44,7 @@ export class MarginsAligner {
     return this.shared;
   }
 
-  setGroup(group: AlignGroup | undefined): void {
+  setGroup(group: PlotGroup | undefined): void {
     // Leave our current group, if any, and join the given one, if any.
 
     if (group === this.group) {

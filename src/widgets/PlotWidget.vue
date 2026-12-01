@@ -181,14 +181,15 @@ import * as vue from 'vue';
 
 import 'uplot/dist/uPlot.min.css';
 
-import { type AlignGroup, MarginsAligner } from '../common/alignUtils';
+import { MarginsAligner } from '../common/alignUtils';
 import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
+import type { PlotGroup } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
 import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
-import { AxisSyncer, type SyncAxisState, type SyncGroup, sameRange } from '../common/syncUtils';
+import { AxisSyncer, type SyncAxisState, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
 import {
   type LogValues,
@@ -382,7 +383,7 @@ const props = withDefaults(
      * have the same left and right edges as ours (e.g., when they are stacked). A symbol is unique, so that unrelated
      * parts of a page can't end up in the same group by using the same string.
      */
-    xAxisAlign?: AlignGroup;
+    xAxisAlign?: PlotGroup;
     /**
      * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the range
      * and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the
@@ -390,7 +391,7 @@ const props = withDefaults(
      * of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated parts of a page
      * can't end up in the same group by using the same string.
      */
-    xAxisSync?: SyncGroup;
+    xAxisSync?: PlotGroup;
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
@@ -3092,7 +3093,7 @@ const xAxisSyncer = new AxisSyncer('x', {
   }
 });
 
-const joinXAxisSyncGroup = (group: SyncGroup | undefined): void => {
+const joinXAxisSyncGroup = (group: PlotGroup | undefined): void => {
   // Leave our current X axis synchronisation group, if any, and join the given one, if any, adopting the state of its X
   // axis if it already has some plots (or giving it ours otherwise).
 
@@ -7302,7 +7303,7 @@ vue.watch(
 
 vue.watch(
   () => props.xAxisAlign,
-  (xAxisAlign: AlignGroup | undefined) => {
+  (xAxisAlign: PlotGroup | undefined) => {
     marginsAligner.setGroup(xAxisAlign);
   },
   { immediate: true }
@@ -7312,7 +7313,7 @@ vue.watch(
 
 vue.watch(
   () => props.xAxisSync,
-  (xAxisSync: SyncGroup | undefined) => {
+  (xAxisSync: PlotGroup | undefined) => {
     joinXAxisSyncGroup(xAxisSync);
   },
   { immediate: true }

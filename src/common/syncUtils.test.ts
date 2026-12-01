@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
+import type { PlotGroup } from './common';
 import type { Range } from './rangeUtils';
 import { AxisSyncer, type AxisSyncerHandlers, type SyncAxis, type SyncAxisState, sameRange } from './syncUtils';
 
@@ -26,7 +27,7 @@ interface TestSyncer {
 const LINEAR: SyncAxisState = { zoomRange: undefined, log: false };
 
 const testSyncer = (
-  group?: string | symbol,
+  group?: PlotGroup,
   state: SyncAxisState = LINEAR,
   axis: SyncAxis = 'x',
   onNaturalRangeChanged?: () => void

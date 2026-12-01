@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { type AlignGroup, type Margins, MarginsAligner, sameMargins } from './alignUtils';
+import { type Margins, MarginsAligner, sameMargins } from './alignUtils';
+import type { PlotGroup } from './common';
 
 // Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and
 //       all our aligners leave their group once a test is done.
@@ -20,7 +21,7 @@ interface TestAligner {
   nbOfCalls: () => number;
 }
 
-const testAligner = (group?: AlignGroup, naturalMargins?: Margins): TestAligner => {
+const testAligner = (group?: PlotGroup, naturalMargins?: Margins): TestAligner => {
   // Return an aligner that counts how many times its shared margins have changed, after having given it the given
   // natural margins, if any, and having had it join the given group, if any.
 
