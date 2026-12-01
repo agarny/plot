@@ -1,6 +1,6 @@
 // Some utilities to synchronise the axes of plots, i.e. to have plots that are in the same group share the range and
 // the scale (i.e. linear or logarithmic) of an axis, so that zooming, panning, or resetting the zoom of one of them
-// does the same to the others (see the xAxisSync prop of PlotWidget.vue).
+// does the same to the others (see the xAxisSync and yAxisSync props of PlotWidget.vue).
 // Note: ranges are shared as they are plotted, i.e. as the decimal logarithm of their values along a logarithmic axis
 //       (see plotValue() in PlotWidget.vue), which is fine since the plots in a group always share their scale.
 

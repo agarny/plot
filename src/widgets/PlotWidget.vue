@@ -657,7 +657,7 @@ const memoryUsage = (): PlotMemoryUsage => {
 
 const setRanges = (ranges: PlotRangesToSet, options: { animate?: boolean } = {}): void => {
   // Zoom our axes into the given ranges (which are in actual units) and/or reset their zoom (see PlotRangesToSet), as
-  // if the user had done it, so that the plots with which our X axis is synchronised, if any, do the same with it.
+  // if the user had done it, so that the plots with which an axis is synchronised, if any, do the same with it.
   // Note: a range is ignored if it can't be plotted (e.g., if it has a non-positive end along a logarithmic axis, or if
   //       its two ends are the same), while its two ends can be given in any order.
 
@@ -713,7 +713,7 @@ interface PlotMethods {
   pointCounts: () => PlotPointCounts;
   /**
    * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
-   * `PlotRangesToSet`), as if the user had done it (so, a synchronised X axis gets updated in all the plots of its
+   * `PlotRangesToSet`), as if the user had done it (so, a synchronised axis gets updated in all the plots of its
    * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.,
    * with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
    */
