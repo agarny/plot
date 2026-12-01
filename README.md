@@ -2,6 +2,8 @@
 
 `@opencor/plot` is a [Vue 3](https://vuejs.org/) component for plotting data. It is used by [OpenCOR](https://opencor.ws/), but it can be used by any Vue 3 application.
 
+Try it out in our [demo app](https://opencor.github.io/plot/), e.g. with millions of points, live data, or several plots whose axes are aligned and synchronised.
+
 Key characteristics:
 - Built as a [Vue 3](https://vuejs.org/) component using the [Composition API](https://vuejs.org/guide/extras/composition-api-faq).
 - Uses [uPlot](https://github.com/leeoniya/uPlot) under the hood, and draws traces using Canvas 2D.
@@ -315,6 +317,8 @@ bun benchmark            # Benchmark the plot (see below).
 bun dependencies:update  # Check for and update outdated dependencies.
 bun version:new          # Bump the version number.
 ```
+
+Our [demo app](https://opencor.github.io/plot/) gets deployed to GitHub Pages whenever `main` gets updated (see our [demo workflow](.github/workflows/demo.yml)).
 
 ### Benchmarking
 

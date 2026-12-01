@@ -1,0 +1,50 @@
+name: Demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only deploy one version of our demo app at a time, letting a deployment that has started finish, since cancelling it
+# could leave GitHub Pages in an inconsistent state.
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.repository == 'opencor/plot' }}
+    name: Build
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out OpenCOR Plot
+        uses: actions/checkout@v7
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+      - name: OpenCOR Plot dependencies
+        run: bun install --frozen-lockfile
+      - name: Build OpenCOR Plot's demo app
+        run: bun build:demo
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+      - name: Upload OpenCOR Plot's demo app
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: demo/dist
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-26.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy OpenCOR Plot's demo app to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
