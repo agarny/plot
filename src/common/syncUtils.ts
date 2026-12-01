@@ -21,8 +21,8 @@ export interface SyncAxisState {
 }
 
 /**
- * Where a plot of a group is hovered, so that the other plots in the group can show their hover guide and tooltip
- * there too.
+ * Where a plot of a group is hovered, so that the other plots in the group can show their hover guide and tooltip there
+ * too.
  */
 
 export interface SyncHover {

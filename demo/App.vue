@@ -516,9 +516,9 @@ const gridStyle = vue.computed(() => {
   };
 });
 
-// The alignment group of our instances (if their X and/or Y axes are to line up), so that their plotting areas have
-// the same left and right edges (e.g., when they are stacked) and/or the same top and bottom edges (e.g., when they
-// are side by side).
+// The alignment group of our instances (if their X and/or Y axes are to line up), so that their plotting areas have the
+// same left and right edges (e.g., when they are stacked) and/or the same top and bottom edges (e.g., when they are
+// side by side).
 // Note: we use a symbol rather than a string, so that no other part of the page could end up in our group.
 
 const ALIGN_GROUP = Symbol('demo');

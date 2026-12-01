@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { type AlignAxis, type Margins, MarginsAligner, sameMargins } from './alignUtils';
 import type { PlotGroup } from './common';
 
-// Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and
-//       all our aligners leave their group once a test is done.
+// Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and all
+//       our aligners leave their group once a test is done.
 
 const aligners: MarginsAligner[] = [];
 
@@ -218,8 +218,8 @@ describe('MarginsAligner', () => {
   });
 
   it('forgets about a group once it is empty', () => {
-    // Our first plot leaves our group, which becomes empty, so our second plot only gets its own margins when joining
-    // a group with the same name.
+    // Our first plot leaves our group, which becomes empty, so our second plot only gets its own margins when joining a
+    // group with the same name.
 
     const plot1 = testAligner('alignUtils.test.empty', { start: 30, end: 40 });
 

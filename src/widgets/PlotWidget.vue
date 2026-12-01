@@ -714,8 +714,8 @@ interface PlotMethods {
   /**
    * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
    * `PlotRangesToSet`), as if the user had done it (so, a synchronised X axis gets updated in all the plots of its
-   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted
-   * (e.g., with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
+   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.,
+   * with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
    */
   setRanges: (ranges: PlotRangesToSet, options?: { animate?: boolean }) => void;
 }
@@ -1341,8 +1341,8 @@ const onLegendPointerDown = (event: PointerEvent, index: number): void => {
 };
 
 const onLegendPressMove = (event: PointerEvent): void => {
-  // Keep track of how far our pointer has moved, in case it can't become a long press anymore or, if it already has,
-  // in case it has moved far enough for its long press to be cancelled (e.g., to back out of showing our context menu),
+  // Keep track of how far our pointer has moved, in case it can't become a long press anymore or, if it already has, in
+  // case it has moved far enough for its long press to be cancelled (e.g., to back out of showing our context menu),
   // since, unlike on our plotting area and axes, a drag doesn't mean anything else on a legend item.
   // Note: the click that may follow the release of our pointer still gets swallowed (see onLongPress()), so that it
   //       doesn't toggle the visibility of a trace (or do anything else).
@@ -4799,8 +4799,8 @@ const onLongPress = (pointerId: number, clientX: number, clientY: number): void 
     top: clientY - (mainDivRect?.top ?? 0)
   };
 
-  // Swallow the click and ignore the context menu that may follow the release of our finger (or pen), whether or not
-  // it then shows our context menu (e.g., not if it has been dragged or backed out of), since the browser may still
+  // Swallow the click and ignore the context menu that may follow the release of our finger (or pen), whether or not it
+  // then shows our context menu (e.g., not if it has been dragged or backed out of), since the browser may still
   // emulate a right-click once a pointer that was held has been released (e.g., with a pen on Windows). So, keep track
   // of when our finger (or pen) gets released (see Note #4 above).
   // Note: we can't use swallowClick to ignore that context menu since it gets reset by the click that may follow the

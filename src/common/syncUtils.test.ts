@@ -11,8 +11,8 @@ import {
   sameRange
 } from './syncUtils';
 
-// Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and
-//       all our syncers leave their group once a test is done.
+// Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and all
+//       our syncers leave their group once a test is done.
 
 const syncers: AxisSyncer[] = [];
 
