@@ -417,11 +417,12 @@ const props = withDefaults(
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
-     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. For a
-     * trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the
-     * mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is
-     * close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using
-     * the same string.
+     * guide and tooltip of the others at the same X value (or, for a plot that has no point there, at its closest
+     * point, as when it is hovered itself), so that the values of all of them can be read at once. For a trace whose X
+     * values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer
+     * would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is close enough
+     * to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same
+     * string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -6606,8 +6607,11 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
 //          that the values of all of our plots can be read at once. We then do as if the mouse pointer was at that X
 //          value and at the same relative height as the mouse pointer (or finger) in the hovered plot, i.e. our tooltip
-//          is next to our guide line at that height. So, for a trace which X values are not sorted (see Note #1), we
-//          use its point that is closest to that position, if any is close enough to it.
+//          is next to our guide line at that height. So, like when we are hovered ourselves, our guide line is at the X
+//          value of our point that is the closest to that X value (which may not be that X value if our X values are
+//          not the same as those of the hovered plot), so that it goes through our highlighted points and our tooltip
+//          shows the X value of its values. Also, for a trace which X values are not sorted (see Note #1), we use its
+//          point that is closest to that position, if any is close enough to it.
 
 interface HoverPoint {
   seriesIndex: number;
