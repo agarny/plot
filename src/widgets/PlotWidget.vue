@@ -417,8 +417,11 @@ const props = withDefaults(
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
-     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. A
-     * symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string.
+     * guide and tooltip of the others at the same X value, so that the values of all of them can be read at once. For a
+     * trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the
+     * mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is
+     * close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using
+     * the same string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -6531,9 +6534,10 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
 // Note #2: if our X axis is synchronised with other plots (see xAxisSyncer), then we show our hover guide and tooltip
 //          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
-//          that the values of all of our plots can be read at once. Our tooltip is then next to our guide line, at the
-//          same relative height as the mouse pointer (or finger) in the hovered plot, and only lists the traces which X
-//          values are sorted (see Note #1).
+//          that the values of all of our plots can be read at once. We then do as if the mouse pointer was at that X
+//          value and at the same relative height as the mouse pointer (or finger) in the hovered plot, i.e. our tooltip
+//          is next to our guide line at that height. So, for a trace which X values are not sorted (see Note #1), we
+//          use its point that is closest to that position, if any is close enough to it.
 
 interface HoverPoint {
   seriesIndex: number;
@@ -6606,14 +6610,12 @@ const hoveredIndex = (
   left: number,
   top: number,
   radius: number,
-  area: PathArea,
-  sortedOnly: boolean
+  area: PathArea
 ): number => {
   // Return the index of the point of the given trace that gets hovered, if any, i.e. the finite point which X value is
   // the closest to the mouse pointer (within HOVER_DISTANCE pixels) if the X values of its finite points are sorted
   // (see Note #7 of levelOfDetailUtils.ts), or its finite point that is the closest to the mouse pointer (within
-  // HOVER_DISTANCE pixels) otherwise, unless we only want a trace which X values are sorted (see Note #2 of the hover
-  // functionality section above).
+  // HOVER_DISTANCE pixels) otherwise.
   // Note: like Plotly (see its scatter hoverPoints() and Fx.getClosest()), the distance between the mouse pointer and a
   //       point is reduced by the "radius" of the point (i.e. the radius of its marker, if any, or HOVER_LINE_RADIUS
   //       pixels otherwise), with points within that radius being at a distance of zero. Also, in case of a tie, the
@@ -6646,10 +6648,6 @@ const hoveredIndex = (
     }
 
     return res;
-  }
-
-  if (sortedOnly) {
-    return -1;
   }
 
   // Look at all the points of our trace or, if we can carry on from our previous search (see HoverSearch), only at its
@@ -6786,7 +6784,7 @@ const updateHover = (): void => {
     // Determine the point of our series that gets hovered, if any.
 
     const radius = seriesHasMarkers(u, seriesIndex) ? 0.5 * MARKER_SIZE : HOVER_LINE_RADIUS;
-    const index = hoveredIndex(seriesIndex - 1, xValues, yValues, left, top, radius, cssArea, !local);
+    const index = hoveredIndex(seriesIndex - 1, xValues, yValues, left, top, radius, cssArea);
 
     if (index !== -1) {
       const x = xValues[index] as number;
