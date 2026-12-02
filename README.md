@@ -281,31 +281,28 @@ Hovering shows the value of each visible trace at the X value under the mouse po
 
 With synchronised axes (see [Several plots](#several-plots)), zooming, panning, resetting the zoom, editing the range of an axis, and making an axis logarithmic (or not) apply to all the plots of the group of that axis, be it done with the mouse, by touch, with the keyboard, or from the context menu.
 
-The context menu can zoom in and out, reset the zoom, edit the range of an axis, show or hide the grid lines along an axis, make an axis logarithmic, copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
+The context menu can zoom in and out, reset the zoom, edit the range of an axis, show or hide its grid lines, and make it logarithmic (from the submenu of that axis), copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
 
 Copied and exported images always use the light colours (white background, dark text), whatever the current theme, since they are typically used in light documents.
 
 ### Context menu items
 
-The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, right before the items that make an axis logarithmic (and separated from them):
+The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items):
 
 ```ts
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const index = items.findIndex((item) => 'id' in item && item.id === 'logarithmicXAxis');
+  const xAxisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis');
 
-  items.splice(
-    index,
-    0,
+  xAxisItem?.items?.push(
     {
-      icon: 'arrows-h',
-      label: 'Linked X Axes',
+      separator: true
+    },
+    {
+      label: 'Linked',
       checked: linkedXAxes.value,
       command: () => {
         linkedXAxes.value = !linkedXAxes.value;
       }
-    },
-    {
-      separator: true
     }
   );
 
@@ -320,7 +317,8 @@ The plot's actions have an `id`, so that they can be found whatever their label:
 | `traceVisibility` | Show only a trace (or all the traces again), or show or hide it if it is the only trace (only when the context menu is requested from a legend item, after a header with the name of its trace). |
 | `zoomIn`, `zoomOut` | Zoom in and out. |
 | `resetZoom` | Reset the zoom. |
-| `editAxisRange` | Edit the range of an axis, with `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, and `yAxisMaximum` in its submenu. |
+| `xAxis`, `yAxis` | The submenu of an axis, with the items below. |
+| `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, `yAxisMaximum` | Edit the minimum or maximum of an axis. |
 | `xGridLines`, `yGridLines` | Show or hide the grid lines along an axis. |
 | `logarithmicXAxis`, `logarithmicYAxis` | Make an axis logarithmic (or not). |
 | `copyToClipboard` | Copy the plot to the clipboard. |

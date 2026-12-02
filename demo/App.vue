@@ -207,6 +207,7 @@
 import * as vue from 'vue';
 
 import OpenCORPlot, {
+  type ContextMenuAction,
   type ContextMenuItem,
   type PlotAxesSettings,
   type PlotAxisSettings,
@@ -648,34 +649,27 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, right before the items that make their axes logarithmic (and separated from them).
+// synchronised from there too, at the end of the submenu of each axis (and separated from its other items).
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const index = items.findIndex((item: ContextMenuItem) => 'id' in item && item.id === 'xGridLines');
+  const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
 
-  items.splice(
-    index,
-    0,
-    {
-      icon: 'arrows-h',
-      label: 'Linked X Axes',
-      checked: linkedXAxes.value,
-      command: () => {
-        linkedXAxes.value = !linkedXAxes.value;
+  for (const [id, linked] of Object.entries(linkedAxes)) {
+    const axisItem = items.find((item: ContextMenuItem): item is ContextMenuAction => 'id' in item && item.id === id);
+
+    axisItem?.items?.push(
+      {
+        separator: true
+      },
+      {
+        label: 'Linked',
+        checked: linked.value,
+        command: () => {
+          linked.value = !linked.value;
+        }
       }
-    },
-    {
-      icon: 'arrows-v',
-      label: 'Linked Y Axes',
-      checked: linkedYAxes.value,
-      command: () => {
-        linkedYAxes.value = !linkedYAxes.value;
-      }
-    },
-    {
-      separator: true
-    }
-  );
+    );
+  }
 
   return items;
 };

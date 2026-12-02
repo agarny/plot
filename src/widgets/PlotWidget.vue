@@ -516,9 +516,9 @@ const props = withDefaults(
      * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
-     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'editAxisRange'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
-     * `'yAxisMinimum'`, and `'yAxisMaximum'`), `'xGridLines'`, `'yGridLines'`, `'logarithmicXAxis'`,
-     * `'logarithmicYAxis'`, `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
+     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`, `'xGridLines'`, and
+     * `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and
+     * `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
      * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
      * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
      * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
@@ -1645,6 +1645,47 @@ const legendTraceMenuHeader = (index: number): ContextMenuItem[] => {
   return name ? [{ header: name }] : [];
 };
 
+const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
+  // Return the item of our context menu for the given axis, i.e. a submenu to edit the range of that axis, and to show
+  // or hide its grid lines and make it logarithmic (or not).
+
+  const axisName = axisKey.toUpperCase();
+  const isXAxis = axisKey === 'x';
+
+  return {
+    id: `${axisKey}Axis`,
+    icon: isXAxis ? 'arrows-h' : 'arrows-v',
+    label: `${axisName} Axis`,
+    items: [
+      {
+        id: `${axisKey}AxisMinimum`,
+        label: 'Edit Minimum',
+        command: () => openRangeEditor(isXAxis ? 'w' : 's')
+      },
+      {
+        id: `${axisKey}AxisMaximum`,
+        label: 'Edit Maximum',
+        command: () => openRangeEditor(isXAxis ? 'e' : 'n')
+      },
+      {
+        separator: true
+      },
+      {
+        id: `${axisKey}GridLines`,
+        label: 'Grid Lines',
+        checked: gridAxes.value[axisKey],
+        command: () => toggleGridAxis(axisKey)
+      },
+      {
+        id: `logarithmic${axisName}Axis`,
+        label: 'Logarithmic',
+        checked: logAxes.value[axisKey],
+        command: () => toggleLogAxis(axisKey)
+      }
+    ]
+  };
+};
+
 const menuItems = vue.computed<ContextMenuItem[]>(() => {
   // Our items, customised by the app, if needed (see the contextMenuItems prop).
   // Note: the app gets a new array of items each time, so that it can modify it.
@@ -1678,66 +1719,10 @@ const menuItems = vue.computed<ContextMenuItem[]>(() => {
       command: () => resetZoom()
     },
     {
-      id: 'editAxisRange',
-      icon: 'pencil',
-      label: 'Edit Axis Range',
-      items: [
-        {
-          id: 'xAxisMinimum',
-          label: 'X Axis Minimum',
-          command: () => openRangeEditor('w')
-        },
-        {
-          id: 'xAxisMaximum',
-          label: 'X Axis Maximum',
-          command: () => openRangeEditor('e')
-        },
-        {
-          id: 'yAxisMinimum',
-          label: 'Y Axis Minimum',
-          command: () => openRangeEditor('s')
-        },
-        {
-          id: 'yAxisMaximum',
-          label: 'Y Axis Maximum',
-          command: () => openRangeEditor('n')
-        }
-      ]
-    },
-    {
       separator: true
     },
-    {
-      id: 'xGridLines',
-      icon: 'arrows-h',
-      label: 'X Grid Lines',
-      checked: gridAxes.value.x,
-      command: () => toggleGridAxis('x')
-    },
-    {
-      id: 'yGridLines',
-      icon: 'arrows-v',
-      label: 'Y Grid Lines',
-      checked: gridAxes.value.y,
-      command: () => toggleGridAxis('y')
-    },
-    {
-      separator: true
-    },
-    {
-      id: 'logarithmicXAxis',
-      icon: 'arrows-h',
-      label: 'Logarithmic X Axis',
-      checked: logAxes.value.x,
-      command: () => toggleLogAxis('x')
-    },
-    {
-      id: 'logarithmicYAxis',
-      icon: 'arrows-v',
-      label: 'Logarithmic Y Axis',
-      checked: logAxes.value.y,
-      command: () => toggleLogAxis('y')
-    },
+    axisMenuItem('x'),
+    axisMenuItem('y'),
     {
       separator: true
     },
