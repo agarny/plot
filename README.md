@@ -77,11 +77,13 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Type | Definition | Description |
 |---|---|---|
 | `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
-| `PlotAxis` | `{ title?, range?, log? }` | An axis of the plot (see [Data](#data)). |
+| `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
 | `PlotTrace` | `{ name, x, y, xValue, yValue, color, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
 | `PlotGroup` | `string \| symbol` | A group of plots, i.e. the value of the [`xAxisAlign`](#props), [`xAxisSync`](#props), [`yAxisAlign`](#props), and [`yAxisSync`](#props) props. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. |
-| `PlotRanges` | `{ x: [number, number]; y: [number, number]; zoomed: { x: boolean; y: boolean }; log: { x: boolean; y: boolean } }` | The payload of the [`rangesUpdated`](#events) event, i.e. the current ranges of the axes (in actual units, even along a logarithmic axis), whether each axis is zoomed (rather than autoranged), and whether each axis is logarithmic (e.g., so that the data can say so too, if the user made an axis logarithmic, or not, using the context menu, see [`PlotAxis`](#types)). To restore the ranges later, give `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to [`setRanges()`](#methods), so that an autoranged axis stays autoranged. |
+| `PlotAxesSettings` | `{ x: PlotAxisSettings; y: PlotAxisSettings }` | The payload of the [`axesUpdated`](#events) event, i.e. the current settings of the axes, which the user can change using the context menu, so that the data can say the same (see [`PlotAxis`](#types)). |
+| `PlotAxisSettings` | `{ grid: boolean; log: boolean }` | The settings of an axis: whether its grid lines are shown and whether it is logarithmic. |
+| `PlotRanges` | `{ x: [number, number]; y: [number, number]; zoomed: { x: boolean; y: boolean } }` | The payload of the [`rangesUpdated`](#events) event, i.e. the current ranges of the axes (in actual units, even along a logarithmic axis) and whether each axis is zoomed (rather than autoranged). To restore them later, give `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to [`setRanges()`](#methods), so that an autoranged axis stays autoranged. |
 | `PlotRangesToSet` | `{ x?: [number, number] \| null; y?: [number, number] \| null }` | The ranges to give to [`setRanges()`](#methods), i.e. the range (in actual units, even along a logarithmic axis) into which to zoom an axis, `null` to reset the zoom of an axis, or nothing to leave an axis as it is. |
 | `PlotCsvExportEvent` | `PlotCsvExportStartedEvent \| PlotCsvExportProgressEvent \| PlotCsvExportFinishedEvent` | The payload of the [`csvExport`](#events) event. Use its `type` to tell which one it is. |
 | `PlotCsvExportStartedEvent` | `{ type: 'started' }` | An export to CSV has started. |
@@ -112,7 +114,8 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 |---|---|---|
 | `title` | `string` | The title of the axis. |
 | `range` | `[number \| null, number \| null]` | The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept (e.g., `[0, null]` for an axis that starts at 0). If there is no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it, whichever is bigger. |
-| `log` | `boolean` | Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a [synchronisation group](#several-plots) that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not, using the context menu, even while the data gets updated (handle the [`rangesUpdated`](#events) event to keep the data in sync, see [`PlotRanges`](#types)). By default, the axis is linear. |
+| `grid` | `boolean` | Whether to show the grid lines along the axis, i.e. the vertical grid lines for the X axis and the horizontal grid lines for the Y axis. It is used when the plot is created and whenever it changes. In between, the user can still show or hide the grid lines using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the grid lines are shown. The zero line of the axis, if any, is always shown. |
+| `log` | `boolean` | Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a [synchronisation group](#several-plots) that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not, using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the axis is linear. |
 
 [`PlotTrace`](#types):
 
@@ -246,9 +249,10 @@ To draw traces without our level of detail, use `:levelOfDetail="false"`. Our pa
 
 | Event | Payload | Description |
 |---|---|---|
+| `axesUpdated` | [`PlotAxesSettings`](#types) | Whether an axis has its grid lines shown or is logarithmic has changed, e.g., because the user changed it using the context menu, or because the plot joined a [synchronisation group](#several-plots) whose axis has another scale. It is not emitted when the plot is created. Handle it to keep the data in sync (see [`PlotAxis`](#types)). |
 | `csvExport` | [`PlotCsvExportEvent`](#types) | An export to CSV has `'started'`, made `'progress'` (with a `percent`), or `'finished'` (with whether it was a `success`), so that its progress can be shown. |
 | `imageExport` | [`PlotImageExportEvent`](#types) | The plot has been copied to the clipboard or exported to an image (or has failed to be), so that the user can be told about it. |
-| `rangesUpdated` | [`PlotRanges`](#types) | The range of an axis has changed, or whether it is zoomed or logarithmic has. It is emitted at most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated. |
+| `rangesUpdated` | [`PlotRanges`](#types) | The range of an axis has changed, or whether it is zoomed has. It is emitted at most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated. |
 | `contextMenu` | [`PlotContextMenuEvent`](#types) | Only with [`customContextMenu`](#props): the context menu was requested at `clientX`/`clientY`, with the `items` that our context menu would have shown. If `usingKeyboard` is true, the custom menu should take the keyboard focus. The custom menu should call the `command` of the chosen item while handling the click (or tap, or key press) that chose it, and it shouldn't move the keyboard focus afterwards (calling [`contextMenuHidden()`](#methods) instead), since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that closes when it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If it calls that `command` while handling a key press (e.g., Enter or Space), it should also prevent that key's default action (using `preventDefault()`), since the key would otherwise also be typed into such an editor, replacing its selected value. |
 
 ### Methods
@@ -277,7 +281,7 @@ Hovering shows the value of each visible trace at the X value under the mouse po
 
 With synchronised axes (see [Several plots](#several-plots)), zooming, panning, resetting the zoom, editing the range of an axis, and making an axis logarithmic (or not) apply to all the plots of the group of that axis, be it done with the mouse, by touch, with the keyboard, or from the context menu.
 
-The context menu can zoom in and out, reset the zoom, edit the range of an axis, make an axis logarithmic, copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
+The context menu can zoom in and out, reset the zoom, edit the range of an axis, show or hide the grid lines along an axis, make an axis logarithmic, copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
 
 Copied and exported images always use the light colours (white background, dark text), whatever the current theme, since they are typically used in light documents.
 
@@ -317,6 +321,7 @@ The plot's actions have an `id`, so that they can be found whatever their label:
 | `zoomIn`, `zoomOut` | Zoom in and out. |
 | `resetZoom` | Reset the zoom. |
 | `editAxisRange` | Edit the range of an axis, with `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, and `yAxisMaximum` in its submenu. |
+| `xGridLines`, `yGridLines` | Show or hide the grid lines along an axis. |
 | `logarithmicXAxis`, `logarithmicYAxis` | Make an axis logarithmic (or not). |
 | `copyToClipboard` | Copy the plot to the clipboard. |
 | `exportPlot` | Export the plot, with `exportPlotAsJpeg`, `exportPlotAsPng`, `exportPlotAsSvg`, and `exportPlotAsWebp` in its submenu. |

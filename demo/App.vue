@@ -16,6 +16,7 @@
           :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
+          @axesUpdated="(settings) => onAxesUpdated(settings, index)"
           @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
         />
       </div>
@@ -118,11 +119,19 @@
           </select>
         </label>
         <label class="demo-check">
-          <input type="checkbox" :checked="allLog('x')" :indeterminate="mixedLog('x')" @change="onLogChange('x', $event)" />
+          <input type="checkbox" :checked="allSet('x', 'grid')" :indeterminate="someSet('x', 'grid')" @change="onSettingChange('x', 'grid', $event)" />
+          X grid lines
+        </label>
+        <label class="demo-check">
+          <input type="checkbox" :checked="allSet('y', 'grid')" :indeterminate="someSet('y', 'grid')" @change="onSettingChange('y', 'grid', $event)" />
+          Y grid lines
+        </label>
+        <label class="demo-check">
+          <input type="checkbox" :checked="allSet('x', 'log')" :indeterminate="someSet('x', 'log')" @change="onSettingChange('x', 'log', $event)" />
           Logarithmic X axis
         </label>
         <label class="demo-check">
-          <input type="checkbox" :checked="allLog('y')" :indeterminate="mixedLog('y')" @change="onLogChange('y', $event)" />
+          <input type="checkbox" :checked="allSet('y', 'log')" :indeterminate="someSet('y', 'log')" @change="onSettingChange('y', 'log', $event)" />
           Logarithmic Y axis
         </label>
       </section>
@@ -199,6 +208,8 @@ import * as vue from 'vue';
 
 import OpenCORPlot, {
   type ContextMenuItem,
+  type PlotAxesSettings,
+  type PlotAxisSettings,
   type PlotContextMenuEvent,
   type PlotCsvExportEvent,
   type PlotData,
@@ -217,7 +228,6 @@ import {
 import { DATA_KINDS, type DataKind, plotData } from './data';
 
 type PlotInstance = InstanceType<typeof OpenCORPlot>;
-type AxisLogs = { x: boolean; y: boolean };
 
 // Our options.
 
@@ -243,8 +253,11 @@ const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
 const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one end of our Y axes is set to 0.
-const defaultLogs = vue.ref<AxisLogs>({ x: false, y: false }); // Whether a new instance has logarithmic axes.
-const instanceLogs = vue.ref<AxisLogs[]>([]); // Whether the axes of each of our instances are logarithmic.
+const defaultSettings = vue.ref<PlotAxesSettings>({
+  x: { log: false, grid: true },
+  y: { log: false, grid: true }
+}); // Settings of the axes of a new instance, i.e. the settings that were last changed.
+const instanceSettings = vue.ref<PlotAxesSettings[]>([]); // Settings of the axes of each of our instances.
 
 const formatNumber = (value: number): string => {
   return value.toLocaleString('en');
@@ -515,44 +528,66 @@ vue.watch([live, nbOfPointsPerSecond, xRange], () => {
   }
 });
 
-// Whether the axes of our instances are logarithmic, which our data says (see plottedDatasets) and which we keep in
-// sync with our instances, since the user can also make an axis of an instance logarithmic (or not) using its context
-// menu (see onRangesUpdated()), like a consumer would do to keep track of it.
-// Note: a checkbox is checked if the axis of all of our instances is logarithmic, and is indeterminate if it is only
-//       logarithmic for some of them (e.g., if our axes are not linked and the user made one of them logarithmic).
+// The settings of the axes of our instances (i.e. whether they are logarithmic and whether their grid lines are shown),
+// which our data says (see plottedDatasets) and which we keep in sync with our instances, since the user can also
+// change them using the context menu of an instance (see onAxesUpdated()), like a consumer would do to keep track of
+// them.
+// Note #1: a checkbox is checked if a setting is set for all of our instances, and is indeterminate if it is only set
+//          for some of them (e.g., if our axes are not linked and the user made one of them logarithmic).
+// Note #2: a new instance gets the settings that were last changed, whether using a checkbox or the context menu of an
+//          instance, so that it looks like the instances that were last changed.
 
-const instanceLog = (index: number): AxisLogs => {
-  return instanceLogs.value[index] ?? defaultLogs.value;
+type AxisKey = keyof PlotAxesSettings;
+type AxisSetting = keyof PlotAxisSettings;
+
+const instanceAxesSettings = (index: number): PlotAxesSettings => {
+  return instanceSettings.value[index] ?? defaultSettings.value;
 };
 
-const allLog = (axisKey: 'x' | 'y'): boolean => {
-  return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLog(index)[axisKey]);
+const allSet = (axisKey: AxisKey, setting: AxisSetting): boolean => {
+  return (
+    datasets.value.length > 0 && datasets.value.every((_data, index) => instanceAxesSettings(index)[axisKey][setting])
+  );
 };
 
-const mixedLog = (axisKey: 'x' | 'y'): boolean => {
-  return !allLog(axisKey) && datasets.value.some((_data, index) => instanceLog(index)[axisKey]);
+const someSet = (axisKey: AxisKey, setting: AxisSetting): boolean => {
+  return (
+    !allSet(axisKey, setting) && datasets.value.some((_data, index) => instanceAxesSettings(index)[axisKey][setting])
+  );
 };
 
-const onLogChange = (axisKey: 'x' | 'y', event: Event): void => {
-  const log = (event.target as HTMLInputElement).checked;
-
-  defaultLogs.value = { ...defaultLogs.value, [axisKey]: log };
-  instanceLogs.value = datasets.value.map((_data, index) => ({ ...instanceLog(index), [axisKey]: log }));
+const withSetting = (
+  axesSettings: PlotAxesSettings,
+  axisKey: AxisKey,
+  setting: AxisSetting,
+  value: boolean
+): PlotAxesSettings => {
+  return { ...axesSettings, [axisKey]: { ...axesSettings[axisKey], [setting]: value } };
 };
 
-const updateInstanceLog = (index: number, log: AxisLogs): void => {
-  const currentLog = instanceLog(index);
+const onSettingChange = (axisKey: AxisKey, setting: AxisSetting, event: Event): void => {
+  const value = (event.target as HTMLInputElement).checked;
 
-  if (log.x !== currentLog.x || log.y !== currentLog.y) {
-    const logs = [...instanceLogs.value];
+  defaultSettings.value = withSetting(defaultSettings.value, axisKey, setting, value);
+  instanceSettings.value = datasets.value.map((_data, index) =>
+    withSetting(instanceAxesSettings(index), axisKey, setting, value)
+  );
+};
 
-    for (let i = logs.length; i < index; ++i) {
-      logs[i] = instanceLog(i);
-    }
+const onAxesUpdated = (axesSettings: PlotAxesSettings, index: number): void => {
+  // Keep track of the settings of the axes of the given instance, which are also those of a new instance (see Note #2
+  // above).
 
-    logs[index] = { ...log };
-    instanceLogs.value = logs;
+  const newSettings = [...instanceSettings.value];
+
+  for (let i = newSettings.length; i < index; ++i) {
+    newSettings[i] = instanceAxesSettings(i);
   }
+
+  newSettings[index] = axesSettings;
+
+  instanceSettings.value = newSettings;
+  defaultSettings.value = axesSettings;
 };
 
 // Our data, as given to our instances, i.e. with our axis options applied to it.
@@ -570,8 +605,8 @@ const plottedDatasets = vue.computed<PlotData[]>(() => {
 
   return datasets.value.map((data, index) => ({
     ...data,
-    xAxis: { ...data.xAxis, log: instanceLog(index).x },
-    yAxis: { ...data.yAxis, range, log: instanceLog(index).y }
+    xAxis: { ...data.xAxis, ...instanceAxesSettings(index).x },
+    yAxis: { ...data.yAxis, range, ...instanceAxesSettings(index).y }
   }));
 });
 
@@ -616,7 +651,7 @@ const SYNC_GROUP = Symbol('demo');
 // synchronised from there too, right before the items that make their axes logarithmic (and separated from them).
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const index = items.findIndex((item: ContextMenuItem) => 'id' in item && item.id === 'logarithmicXAxis');
+  const index = items.findIndex((item: ContextMenuItem) => 'id' in item && item.id === 'xGridLines');
 
   items.splice(
     index,
@@ -668,14 +703,11 @@ const formatRange = (range: [number, number], zoomed: boolean): string => {
 };
 
 const onRangesUpdated = (ranges: PlotRanges, index: number): void => {
-  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()), and of
-  // whether the axes of the given instance are logarithmic (see instanceLogs).
+  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()).
 
   if (index === 0) {
     firstInstanceRanges = ranges;
   }
-
-  updateInstanceLog(index, ranges.log);
 };
 
 const updateDrawingStatus = (): void => {
