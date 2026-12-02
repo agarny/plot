@@ -111,7 +111,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `title` | `string` | The title of the axis. |
-| `range` | `[number, number]` | The range of the axis when the zoom is reset. By default, it fits the data. |
+| `range` | `[number \| null, number \| null]` | The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept (e.g., `[0, null]` for an axis that starts at 0). If there is no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it, whichever is bigger. |
 
 [`PlotTrace`](#types):
 

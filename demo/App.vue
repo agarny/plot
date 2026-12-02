@@ -1,7 +1,7 @@
 <template>
   <div class="demo">
     <main class="demo-main" :style="gridStyle">
-      <div v-for="(data, index) in datasets" :key="index" class="demo-plot">
+      <div v-for="(data, index) in plottedDatasets" :key="index" class="demo-plot">
         <OpenCORPlot :ref="(plot) => setPlotRef(plot, index)"
           :data="data"
           :theme="instanceTheme(index)"
@@ -104,6 +104,17 @@
           <select v-model="xRange" :disabled="!live">
             <option value="fixed">Fixed</option>
             <option value="growing">Growing</option>
+          </select>
+        </label>
+      </section>
+      <section>
+        <h2>Axes</h2>
+        <label class="demo-field">
+          <span>Y range</span>
+          <select v-model="yRange">
+            <option value="auto">Automatic</option>
+            <option value="fromZero">From 0</option>
+            <option value="upToZero">Up to 0</option>
           </select>
         </label>
       </section>
@@ -222,6 +233,7 @@ const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instan
 const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
+const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one end of our Y axes is set to 0.
 
 const formatNumber = (value: number): string => {
   return value.toLocaleString('en');
@@ -490,6 +502,22 @@ vue.watch([live, nbOfPointsPerSecond, xRange], () => {
   if (generatedDatasets.length) {
     showData();
   }
+});
+
+// Our data, as given to our instances, i.e. with our axis options applied to it.
+// Note: we only create new data objects when our data or our axis options change, since giving new data to our
+//       instances makes them update their plot.
+
+const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | undefined> = {
+  auto: undefined,
+  fromZero: [0, null],
+  upToZero: [null, 0]
+};
+
+const plottedDatasets = vue.computed<PlotData[]>(() => {
+  const range = Y_RANGES[yRange.value];
+
+  return range ? datasets.value.map((data) => ({ ...data, yAxis: { ...data.yAxis, range } })) : datasets.value;
 });
 
 // Our instances, laid out in a grid that is as square as possible.

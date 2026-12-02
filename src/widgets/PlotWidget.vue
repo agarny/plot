@@ -187,7 +187,16 @@ import * as common from '../common/common';
 import type { PlotGroup } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
-import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
+import {
+  type Extremum,
+  isValidRange,
+  type PartialRange,
+  paddedRange,
+  partialRange,
+  pinchedRange,
+  type Range,
+  scaledRange
+} from '../common/rangeUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
 import { AxisSyncer, type SyncAxisState, type SyncHover, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
@@ -258,8 +267,13 @@ export interface PlotTrace {
 export interface PlotAxis {
   /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
   title?: string;
-  /** The range of the axis when the zoom is reset. By default, it fits the data. */
-  range?: [number, number];
+  /**
+   * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
+   * plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
+   * no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it,
+   * whichever is bigger.
+   */
+  range?: [number | null, number | null];
 }
 
 /**
@@ -2610,67 +2624,55 @@ const finiteDataRange = (u: uPlot, axisKey: AxisKey, seriesIndex?: number): Rang
   return min <= max ? [min, max] : undefined;
 };
 
-interface Extremum {
-  value: number;
-  padding: number; // In CSS pixels.
-}
-
-const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number): Range => {
+const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRange: PartialRange): Range => {
   // Autorange the given axis like Plotly, i.e. our X axis is tight while our Y axis is padded by 5% of its length on
   // both ends, and the points of a trace with markers are padded by 5% of the length of both axes plus some padding for
   // the markers themselves. This means that we have a minimum and a maximum extremum for our traces and for each trace
   // with markers, each extremum with its own padding. The range that we want is the one that fits all of those extrema,
-  // i.e. the one that needs the most value per pixel.
-  // Note: the minimum and maximum extrema of a trace with markers are also within the range of our traces, but they get
-  //       padded more, so we consider them separately.
+  // i.e. the one that needs the most value per pixel (see paddedRange()).
+  // Note #1: the minimum and maximum extrema of a trace with markers are also within the range of our traces, but they
+  //          get padded more, so we consider them separately.
+  // Note #2: an end of the axis that is given (see ownNaturalRange()) is the only extremum at that end, without any
+  //          padding, so that the other end gets padded for the range that actually gets shown.
+
+  const [givenMin, givenMax] = givenRange;
 
   // Make sure that our range is not zero-width since uPlot can't handle it.
 
-  if (min === max) {
+  if (min === max && givenMin === undefined && givenMax === undefined) {
     return [min - 1, max + 1];
   }
 
-  // Determine the extrema of our traces and of our traces with markers, each with its own padding.
+  // Determine the extrema of our traces and of our traces with markers, each with its own padding (in CSS pixels).
 
   const length = (axisKey === 'x' ? u.bbox.width : u.bbox.height) / uPlot.pxRatio;
   const padding = axisKey === 'y' ? AUTORANGE_PADDING * length : 0;
   const markersPadding = AUTORANGE_PADDING * length + MARKER_PADDING;
-  const minExtrema: Extremum[] = [{ value: min, padding }];
-  const maxExtrema: Extremum[] = [{ value: max, padding }];
+  const minExtrema: Extremum[] = [givenMin === undefined ? { value: min, padding } : { value: givenMin, padding: 0 }];
+  const maxExtrema: Extremum[] = [givenMax === undefined ? { value: max, padding } : { value: givenMax, padding: 0 }];
 
   for (let i = 1; i < u.series.length; ++i) {
     if (u.series[i]?.show && seriesHasMarkers(u, i)) {
       const traceRange = finiteDataRange(u, axisKey, i);
 
       if (traceRange) {
-        minExtrema.push({ value: traceRange[0], padding: markersPadding });
-        maxExtrema.push({ value: traceRange[1], padding: markersPadding });
+        if (givenMin === undefined) {
+          minExtrema.push({ value: traceRange[0], padding: markersPadding });
+        }
+
+        if (givenMax === undefined) {
+          maxExtrema.push({ value: traceRange[1], padding: markersPadding });
+        }
       }
     }
   }
 
   // Determine the range that fits all of our extrema, falling back to a tight range if there is not enough room for our
   // padding (e.g., if our axis is really short).
+  // Note: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in which
+  //       case it gets fixed by our caller (see partialRange()).
 
-  let res: Range = [min, max];
-  let maxValuePerPixel = 0;
-
-  for (const minExtremum of minExtrema) {
-    for (const maxExtremum of maxExtrema) {
-      const valueRange = maxExtremum.value - minExtremum.value;
-      const pixelRange = length - minExtremum.padding - maxExtremum.padding;
-
-      if (valueRange > 0 && pixelRange > 0 && valueRange / pixelRange > maxValuePerPixel) {
-        maxValuePerPixel = valueRange / pixelRange;
-        res = [
-          minExtremum.value - maxValuePerPixel * minExtremum.padding,
-          maxExtremum.value + maxValuePerPixel * maxExtremum.padding
-        ];
-      }
-    }
-  }
-
-  return res;
+  return paddedRange(minExtrema, maxExtrema, length) ?? [givenMin ?? min, givenMax ?? max];
 };
 
 const lastAutoRanges: Partial<Record<AxisKey, Range>> = {};
@@ -2682,34 +2684,44 @@ let zoomTitles: string | undefined;
 //       along that axis gets reset) or when our axis titles change (i.e. when we are plotting something else, see
 //       updatePlot()), unless that axis is synchronised with other plots (see axisSyncers).
 
+const defaultRange = (axisKey: AxisKey): Range => {
+  // Return Plotly's default range for the given axis.
+
+  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+};
+
+const givenRange = (axisKey: AxisKey): PartialRange => {
+  // Return the range that was given for the given axis, if any, in the values that we plot (see plotValue()), with an
+  // end that is not given or that can't be plotted (i.e. that is not finite or, for a logarithmic axis, not positive)
+  // being undefined.
+
+  const range = (axisKey === 'x' ? props.data.xAxis : props.data.yAxis)?.range;
+  const end = (value: number | null | undefined): number | undefined => {
+    const res = value == null ? Number.NaN : plotValue(axisKey, value);
+
+    return Number.isFinite(res) ? res : undefined;
+  };
+
+  return [end(range?.[0]), end(range?.[1])];
+};
+
 const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
-  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, or the autorange of our
-  // data otherwise, or undefined if we have nothing to autorange to (e.g., if we have no data).
+  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, with any end that is
+  // not given being autoranged to our data, or undefined if there is no given end and nothing to autorange to (e.g., if
+  // we have no data).
 
-  // If a range was given for the axis and it can be plotted (i.e. it is finite and, for a logarithmic axis, positive,
-  // see plotValue()), then we use it.
+  // If both ends of the range of the axis were given (and can be plotted), then we use them.
+  // Note: partialRange() makes sure that the given range is in increasing order (e.g., if our ending point is before
+  //       our starting point) and has a non-zero width (e.g., if our starting and ending points are the same) since
+  //       uPlot can handle neither.
 
-  const givenRange = (axisKey === 'x' ? props.data.xAxis : props.data.yAxis)?.range;
-  const range: Range | undefined = givenRange && [plotValue(axisKey, givenRange[0]), plotValue(axisKey, givenRange[1])];
+  const range = givenRange(axisKey);
 
-  if (range && Number.isFinite(range[0]) && Number.isFinite(range[1])) {
-    // Make sure that the given range is in increasing order (e.g., if our ending point is before our starting point)
-    // and has a non-zero width (e.g., if our starting and ending points are the same) since uPlot can handle neither.
-    // Note: like Plotly, we widen a zero-width range by 1 or 1ppm, whichever is bigger.
-
-    const min = Math.min(range[0], range[1]);
-    const max = Math.max(range[0], range[1]);
-
-    if (min === max) {
-      const delta = Math.max(1, 1e-6 * Math.abs(min));
-
-      return [min - delta, max + delta];
-    }
-
-    return [min, max];
+  if (range[0] !== undefined && range[1] !== undefined) {
+    return partialRange(range, undefined);
   }
 
-  // No range was given, so we use the range of our data.
+  // At least one end of the range of the axis was not given, so we autorange it to our data.
   // Note: we determine the range of our data ourselves, from the statistics of our values (see plotValues()), rather
   //       than let uPlot determine it (see the auto property of our series in createPlot()). Indeed, uPlot would go
   //       through all of our values whenever our data gets updated, and its range may not be finite (e.g., if a trace
@@ -2720,15 +2732,15 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   if (!finiteRange) {
     // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
     // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
-    // nothing to autorange to.
+    // nothing to autorange to, so we only use the end that was given, if any (see partialRange()).
 
     const lastAutoRange = lastAutoRanges[axisKey];
 
     if (lastAutoRange && u.series.some((series: uPlot.Series, index: number) => index > 0 && !series.show)) {
-      return [...lastAutoRange];
+      return partialRange(range, lastAutoRange);
     }
 
-    return undefined;
+    return partialRange(range, undefined);
   }
 
   const [min, max] = finiteRange;
@@ -2737,7 +2749,8 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   // Note: we keep track of it here rather than rely on uPlot's scales since our plot may get recreated (e.g., when the
   //       theme changes) while all our traces are hidden.
 
-  const res = autoRange(u, axisKey, min, max);
+  const dataRange = autoRange(u, axisKey, min, max, range);
+  const res = partialRange(range, dataRange) ?? dataRange;
 
   lastAutoRanges[axisKey] = res;
 
@@ -2758,7 +2771,7 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
     return range;
   }
 
-  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+  return defaultRange(axisKey);
 };
 
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {

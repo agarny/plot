@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 
 import { randomGenerator } from '../../test.utils';
-import { isValidRange, pinchedRange, type Range, scaledRange } from './rangeUtils';
+import {
+  type Extremum,
+  isValidRange,
+  paddedRange,
+  partialRange,
+  pinchedRange,
+  type Range,
+  scaledRange
+} from './rangeUtils';
 
 // Some helpers.
 
@@ -111,5 +119,116 @@ describe('pinchedRange()', () => {
       expect(newRange[1] - newRange[0]).toBeCloseTo((range[1] - range[0]) * factor, 9);
       expect(newRange[0] + (newRange[1] - newRange[0]) * fraction).toBeCloseTo(value, 9);
     }
+  });
+});
+
+// partialRange().
+
+describe('partialRange()', () => {
+  it('uses both ends if they are given, in increasing order', () => {
+    expect(partialRange([0, 10], undefined)).toEqual([0, 10]);
+    expect(partialRange([10, 0], undefined)).toEqual([0, 10]);
+    expect(partialRange([0, 10], [-5, 5])).toEqual([0, 10]);
+  });
+
+  it('widens a zero-width range by 1 or 1ppm, whichever is bigger', () => {
+    expect(partialRange([3, 3], undefined)).toEqual([2, 4]);
+    expect(partialRange([0, 0], [-5, 5])).toEqual([-1, 1]);
+    expect(partialRange([-1e9, -1e9], undefined)).toEqual([-1e9 - 1000, -1e9 + 1000]);
+  });
+
+  it('uses the autorange if no end is given', () => {
+    expect(partialRange([undefined, undefined], [-5, 5])).toEqual([-5, 5]);
+    expect(partialRange([undefined, undefined], undefined)).toBeUndefined();
+  });
+
+  it('returns a copy of the autorange', () => {
+    const autoRange: Range = [-5, 5];
+    const range = partialRange([undefined, undefined], autoRange);
+
+    expect(range).toEqual(autoRange);
+    expect(range).not.toBe(autoRange);
+  });
+
+  it('takes the missing end from the autorange', () => {
+    expect(partialRange([0, undefined], [-5, 5])).toEqual([0, 5]);
+    expect(partialRange([undefined, 0], [-5, 5])).toEqual([-5, 0]);
+    expect(partialRange([-10, undefined], [-5, 5])).toEqual([-10, 5]);
+    expect(partialRange([undefined, 10], [-5, 5])).toEqual([-5, 10]);
+  });
+
+  it('extends from the given end if the autorange is on the wrong side of it or if there is no autorange', () => {
+    expect(partialRange([10, undefined], [-5, 5])).toEqual([10, 11]);
+    expect(partialRange([5, undefined], [-5, 5])).toEqual([5, 6]);
+    expect(partialRange([undefined, -10], [-5, 5])).toEqual([-11, -10]);
+    expect(partialRange([undefined, -5], [-5, 5])).toEqual([-6, -5]);
+    expect(partialRange([0, undefined], undefined)).toEqual([0, 1]);
+    expect(partialRange([undefined, 1e9], undefined)).toEqual([1e9 - 1000, 1e9]);
+  });
+});
+
+// paddedRange().
+
+describe('paddedRange()', () => {
+  it('returns a tight range without any padding', () => {
+    expect(paddedRange([{ value: 0, padding: 0 }], [{ value: 10, padding: 0 }], 100)).toEqual([0, 10]);
+  });
+
+  it('pads both ends so that the extrema are their padding away from the ends of the axis', () => {
+    // Note: 10 units over 100 - 2 * 10 = 80 pixels, i.e. 0.125 unit per pixel, so 10 pixels is 1.25 units.
+
+    expect(paddedRange([{ value: 0, padding: 10 }], [{ value: 10, padding: 10 }], 100)).toEqual([-1.25, 11.25]);
+  });
+
+  it('pads only the end that has some padding (e.g., when the other end is given)', () => {
+    // Note: 10 units over 100 - 20 = 80 pixels, i.e. 0.125 unit per pixel, so 20 pixels is 2.5 units.
+
+    expect(paddedRange([{ value: 0, padding: 0 }], [{ value: 10, padding: 20 }], 100)).toEqual([0, 12.5]);
+    expect(paddedRange([{ value: 0, padding: 20 }], [{ value: 10, padding: 0 }], 100)).toEqual([-2.5, 10]);
+  });
+
+  it('fits all the extrema, each with its own padding', () => {
+    const minExtrema: Extremum[] = [
+      { value: 0, padding: 5 },
+      { value: 2, padding: 30 }
+    ];
+    const maxExtrema: Extremum[] = [
+      { value: 10, padding: 5 },
+      { value: 8, padding: 30 }
+    ];
+    const range = paddedRange(minExtrema, maxExtrema, 100);
+
+    expect(range).toBeDefined();
+
+    if (range) {
+      const valuePerPixel = (range[1] - range[0]) / 100;
+
+      for (const extremum of minExtrema) {
+        expect(extremum.value - range[0]).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
+      }
+
+      for (const extremum of maxExtrema) {
+        expect(range[1] - extremum.value).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
+      }
+    }
+  });
+
+  it('ignores the maximum extrema that are not above a minimum extremum', () => {
+    expect(
+      paddedRange(
+        [{ value: 0, padding: 0 }],
+        [
+          { value: 10, padding: 0 },
+          { value: -5, padding: 50 }
+        ],
+        100
+      )
+    ).toEqual([0, 10]);
+  });
+
+  it('returns undefined if there is no room for the padding or no valid pair of extrema', () => {
+    expect(paddedRange([{ value: 0, padding: 60 }], [{ value: 10, padding: 60 }], 100)).toBeUndefined();
+    expect(paddedRange([{ value: 10, padding: 0 }], [{ value: 0, padding: 0 }], 100)).toBeUndefined();
+    expect(paddedRange([{ value: 5, padding: 0 }], [{ value: 5, padding: 0 }], 100)).toBeUndefined();
   });
 });
