@@ -7,7 +7,7 @@
           :theme="instanceTheme(index)"
           :levelOfDetail="levelOfDetail"
           :live="liveRunning"
-          :showLegend="showLegend"
+          :showLegend="instanceLegend(index)"
           :customContextMenu="customContextMenu"
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
@@ -18,6 +18,7 @@
           @csvExport="onCsvExport"
           @axesUpdated="(settings) => onAxesUpdated(settings, index)"
           @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
+          @update:showLegend="(shown) => onLegendUpdated(shown, index)"
         />
       </div>
     </main>
@@ -174,7 +175,7 @@
           Level of detail
         </label>
         <label class="demo-check">
-          <input v-model="showLegend" type="checkbox" />
+          <input type="checkbox" :checked="allLegends()" :indeterminate="someLegends()" @change="onLegendChange" />
           Legend
         </label>
         <label class="demo-check">
@@ -243,7 +244,6 @@ const nbOfPoints = vue.ref<number>(1000);
 const nbOfInstances = vue.ref<number>(1);
 const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
-const showLegend = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
@@ -259,6 +259,8 @@ const defaultSettings = vue.ref<PlotAxesSettings>({
   y: { log: false, grid: true }
 }); // Settings of the axes of a new instance, i.e. the settings that were last changed.
 const instanceSettings = vue.ref<PlotAxesSettings[]>([]); // Settings of the axes of each of our instances.
+const defaultLegend = vue.ref<boolean>(true); // Whether a new instance shows its legend, i.e. what was last changed.
+const instanceLegends = vue.ref<boolean[]>([]); // Whether each of our instances shows its legend.
 
 const formatNumber = (value: number): string => {
   return value.toLocaleString('en');
@@ -589,6 +591,44 @@ const onAxesUpdated = (axesSettings: PlotAxesSettings, index: number): void => {
 
   instanceSettings.value = newSettings;
   defaultSettings.value = axesSettings;
+};
+
+// Whether our instances show their legend, which we keep in sync with our instances, since the user can also show or
+// hide the legend of an instance using its context menu (see onLegendUpdated()), like for the settings of their axes
+// (see Note #1 and Note #2 above).
+
+const instanceLegend = (index: number): boolean => {
+  return instanceLegends.value[index] ?? defaultLegend.value;
+};
+
+const allLegends = (): boolean => {
+  return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLegend(index));
+};
+
+const someLegends = (): boolean => {
+  return !allLegends() && datasets.value.some((_data, index) => instanceLegend(index));
+};
+
+const onLegendChange = (event: Event): void => {
+  const value = (event.target as HTMLInputElement).checked;
+
+  defaultLegend.value = value;
+  instanceLegends.value = datasets.value.map(() => value);
+};
+
+const onLegendUpdated = (shown: boolean, index: number): void => {
+  // Keep track of whether the given instance shows its legend, which is also whether a new instance does.
+
+  const newLegends = [...instanceLegends.value];
+
+  for (let i = newLegends.length; i < index; ++i) {
+    newLegends[i] = instanceLegend(i);
+  }
+
+  newLegends[index] = shown;
+
+  instanceLegends.value = newLegends;
+  defaultLegend.value = shown;
 };
 
 // Our data, as given to our instances, i.e. with our axis options applied to it.

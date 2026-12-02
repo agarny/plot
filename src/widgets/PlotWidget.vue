@@ -499,7 +499,9 @@ const props = withDefaults(
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
-     * if the plot is too narrow for it to be useful.
+     * if the plot is too narrow for it to be useful. It is used when the plot is created and whenever it changes. In
+     * between, the user can still show or hide the legend using the context menu (use `v-model:showLegend` to keep it
+     * in sync).
      */
     showLegend?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -516,9 +518,9 @@ const props = withDefaults(
      * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
-     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`, `'xGridLines'`, and
-     * `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and
-     * `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
+     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
+     * `'xGridLines'`, and `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`,
+     * and `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
      * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
      * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
      * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
@@ -572,6 +574,11 @@ const emit = defineEmits<{
    * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
    */
   rangesUpdated: [ranges: PlotRanges];
+  /**
+   * The user has shown or hidden the legend using the context menu, so that the `showLegend` prop can say the same
+   * (e.g., using `v-model:showLegend`).
+   */
+  'update:showLegend': [shown: boolean];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -1220,6 +1227,31 @@ const updatePlotRect = (u: uPlot): void => {
   }
 };
 
+// Whether our legend is to be shown (if it has items and there is room for it, see legendShown), i.e. what our
+// showLegend prop says, unless the user has since shown or hidden our legend using our context menu.
+// Note: we tell our parent when the user shows or hides our legend, so that our showLegend prop can say the same (e.g.,
+//       using v-model:showLegend), but only if our showLegend prop doesn't already say it (e.g., because it has just
+//       changed).
+
+const legendEnabled = vue.ref<boolean>(props.showLegend);
+
+const toggleLegend = (): void => {
+  legendEnabled.value = !legendEnabled.value;
+};
+
+vue.watch(
+  () => props.showLegend,
+  (showLegend: boolean) => {
+    legendEnabled.value = showLegend;
+  }
+);
+
+vue.watch(legendEnabled, (enabled: boolean) => {
+  if (enabled !== props.showLegend) {
+    emit('update:showLegend', enabled);
+  }
+});
+
 // The position and width of our legend.
 // Note: our legend is at most LEGEND_MAX_WIDTH_RATIO times as wide as our container (with the names of our traces
 //       truncated if needed, see onLegendPointerEnter()), so that it doesn't take most of the width of a narrow plot
@@ -1233,7 +1265,7 @@ const legendMaxWidth = vue.computed<number>(() => Math.floor(LEGEND_MAX_WIDTH_RA
 
 const legendShown = vue.computed<boolean>(
   () =>
-    props.showLegend &&
+    legendEnabled.value &&
     legendItems.value.length > 0 &&
     (containerWidth.value === 0 || legendMaxWidth.value >= LEGEND_MIN_WIDTH)
 );
@@ -1253,7 +1285,7 @@ const measureLegendWidth = (): number => {
   // Note: we round up its exact width rather than use its offsetWidth, which is rounded to the nearest integer (and
   //       could therefore be smaller than its exact width, in which case our legend would overflow our container).
 
-  return props.showLegend ? Math.ceil(legendRef.value?.getBoundingClientRect().width ?? 0) : 0;
+  return legendEnabled.value ? Math.ceil(legendRef.value?.getBoundingClientRect().width ?? 0) : 0;
 };
 
 const syncLegendWidth = (): void => {
@@ -1721,6 +1753,16 @@ const menuItems = vue.computed<ContextMenuItem[]>(() => {
     {
       separator: true
     },
+    {
+      id: 'legend',
+      icon: 'list',
+      label: 'Legend',
+      checked: legendEnabled.value,
+      command: () => toggleLegend()
+    },
+    {
+      separator: true
+    },
     axisMenuItem('x'),
     axisMenuItem('y'),
     {
@@ -2103,7 +2145,7 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
   const legend = legendRef.value;
 
-  if (!props.showLegend || !legend) {
+  if (!legendEnabled.value || !legend) {
     return '';
   }
 
@@ -7901,8 +7943,8 @@ vue.watch(
   }
 );
 
-// Update the layout of our plot when our legend gets shown or hidden, whether because of our showLegend property or of
-// the width of our container (see legendShown).
+// Update the layout of our plot when our legend gets shown or hidden, whether because of our showLegend property, of
+// our context menu, or of the width of our container (see legendShown).
 // Note: our legend's size observer doesn't get told when our legend gets removed, so we need to do it ourselves.
 
 vue.watch(
