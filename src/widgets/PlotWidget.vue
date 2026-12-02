@@ -274,6 +274,15 @@ export interface PlotAxis {
    * whichever is bigger.
    */
   range?: [number | null, number | null];
+  /**
+   * Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a synchronisation group
+   * that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which
+   * case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis
+   * logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not,
+   * using the context menu, even while the data gets updated (see `PlotRanges.log` to keep the data in sync). By
+   * default, the axis is linear.
+   */
+  log?: boolean;
 }
 
 /**
@@ -335,9 +344,10 @@ export interface PlotImageExportEvent {
 
 /**
  * The payload of the `rangesUpdated` event, i.e. the current ranges of the axes (in actual units, even along a
- * logarithmic axis) and whether each axis is zoomed (rather than autoranged). To restore them later, give
- * `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to the `setRanges()` method, so that an autoranged axis stays
- * autoranged.
+ * logarithmic axis), whether each axis is zoomed (rather than autoranged), and whether each axis is logarithmic (e.g.,
+ * so that the data can say so too, if the user made an axis logarithmic, or not, using the context menu). To restore
+ * the ranges later, give `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to the `setRanges()` method, so that an
+ * autoranged axis stays autoranged.
  */
 
 export interface PlotRanges {
@@ -347,6 +357,8 @@ export interface PlotRanges {
   y: [number, number];
   /** Whether each axis is zoomed, i.e. whether it has been zoomed or panned rather than autoranged. */
   zoomed: { x: boolean; y: boolean };
+  /** Whether each axis is logarithmic. */
+  log: { x: boolean; y: boolean };
 }
 
 /**
@@ -524,8 +536,9 @@ const emit = defineEmits<{
    */
   imageExport: [event: PlotImageExportEvent];
   /**
-   * The range of an axis has changed, or whether it is zoomed has (see `PlotRanges`). It is emitted at most once per
-   * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
+   * The range of an axis has changed, or whether it is zoomed or logarithmic has (see `PlotRanges`). It is emitted at
+   * most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets
+   * updated.
    */
   rangesUpdated: [ranges: PlotRanges];
 }>();
@@ -797,10 +810,23 @@ const marginsAligners: Record<AxisKey, MarginsAligner> = {
   y: new MarginsAligner('y', onSharedMarginsChanged)
 };
 
-// Whether our axes are logarithmic, which can be changed using our context menu (see menuItems and Logarithmic axes
-// below).
+// Whether our axes are logarithmic, which is initially what our data says, if anything, and which can be changed using
+// our context menu (see menuItems and Logarithmic axes below) or our data (see the watcher of our data below).
+// Note #1: we keep track of what our data last said, so that it only changes whether an axis is logarithmic when it
+//          says something else (rather than whenever our data gets updated, e.g., while a simulation is running), i.e.
+//          so that it doesn't undo what the user did using our context menu.
+// Note #2: our axes are made logarithmic before our synchronisation groups get joined (see the watchers of our
+//          xAxisSync and yAxisSync properties below), so that a plot that joins a group that already has some plots
+//          takes on the scale of that group, while a plot that is the first one of a group gives it ours.
 
-const logAxes = vue.ref<Record<AxisKey, boolean>>({ x: false, y: false });
+const dataLog = (axisKey: AxisKey): boolean | undefined => {
+  // Return whether our data says that the given axis is logarithmic, if it says anything.
+
+  return (axisKey === 'x' ? props.data.xAxis : props.data.yAxis)?.log;
+};
+
+const dataLogs: Record<AxisKey, boolean | undefined> = { x: dataLog('x'), y: dataLog('y') };
+const logAxes = vue.ref<Record<AxisKey, boolean>>({ x: dataLogs.x ?? false, y: dataLogs.y ?? false });
 
 // Whether we use dark mode, i.e. whether our theme is dark or our theme is system and the system uses dark mode.
 // Note: we only access window if it exists, so that we can be imported without it (e.g., when rendering on a server).
@@ -3119,7 +3145,8 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANI
 // Note #1: we emit our ranges at most once per frame. The first time they change in a frame, we emit them in a
 //          microtask (so that they are emitted in the frame in which they changed, rather than one frame late), while
 //          any further change in that frame gets emitted in the next frame.
-// Note #2: we only emit our ranges if they (or whether our axes are zoomed) have changed since we last emitted them.
+// Note #2: we only emit our ranges if they (or whether our axes are zoomed or logarithmic) have changed since we last
+//          emitted them.
 
 let rangesUpdatePending = false;
 let rangesFrameId: number | undefined;
@@ -3139,7 +3166,8 @@ const currentRanges = (): PlotRanges | undefined => {
   return {
     x: [actualValue('x', xRange[0]), actualValue('x', xRange[1])],
     y: [actualValue('y', yRange[0]), actualValue('y', yRange[1])],
-    zoomed: { x: zoomRanges.x !== undefined, y: zoomRanges.y !== undefined }
+    zoomed: { x: zoomRanges.x !== undefined, y: zoomRanges.y !== undefined },
+    log: { ...logAxes.value }
   };
 };
 
@@ -3151,7 +3179,9 @@ const sameRanges = (firstRanges: PlotRanges, secondRanges: PlotRanges | undefine
     firstRanges.y[0] === secondRanges.y[0] &&
     firstRanges.y[1] === secondRanges.y[1] &&
     firstRanges.zoomed.x === secondRanges.zoomed.x &&
-    firstRanges.zoomed.y === secondRanges.zoomed.y
+    firstRanges.zoomed.y === secondRanges.zoomed.y &&
+    firstRanges.log.x === secondRanges.log.x &&
+    firstRanges.log.y === secondRanges.log.y
   );
 };
 
@@ -7666,6 +7696,27 @@ vue.watch(
     });
   },
   { immediate: true }
+);
+
+// Make an axis logarithmic (or not) when our data says something else about it than it last did (see logAxes), as if
+// the user had done it using our context menu (so that the plots of the synchronisation group of that axis, if any, do
+// the same).
+
+vue.watch(
+  () => props.data,
+  () => {
+    for (const axisKey of ['x', 'y'] as AxisKey[]) {
+      const log = dataLog(axisKey);
+
+      if (log !== dataLogs[axisKey]) {
+        dataLogs[axisKey] = log;
+
+        if (log !== undefined && log !== logAxes.value[axisKey]) {
+          toggleLogAxis(axisKey);
+        }
+      }
+    }
+  }
 );
 
 // Join the alignment group of our axes, if any, and leave their previous one, if any, when it changes.

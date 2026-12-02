@@ -117,6 +117,14 @@
             <option value="upToZero">Up to 0</option>
           </select>
         </label>
+        <label class="demo-check">
+          <input type="checkbox" :checked="allLog('x')" :indeterminate="mixedLog('x')" @change="onLogChange('x', $event)" />
+          Logarithmic X axis
+        </label>
+        <label class="demo-check">
+          <input type="checkbox" :checked="allLog('y')" :indeterminate="mixedLog('y')" @change="onLogChange('y', $event)" />
+          Logarithmic Y axis
+        </label>
       </section>
       <section>
         <h2>Plot</h2>
@@ -209,6 +217,7 @@ import {
 import { DATA_KINDS, type DataKind, plotData } from './data';
 
 type PlotInstance = InstanceType<typeof OpenCORPlot>;
+type AxisLogs = { x: boolean; y: boolean };
 
 // Our options.
 
@@ -234,6 +243,8 @@ const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
 const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one end of our Y axes is set to 0.
+const defaultLogs = vue.ref<AxisLogs>({ x: false, y: false }); // Whether a new instance has logarithmic axes.
+const instanceLogs = vue.ref<AxisLogs[]>([]); // Whether the axes of each of our instances are logarithmic.
 
 const formatNumber = (value: number): string => {
   return value.toLocaleString('en');
@@ -504,6 +515,46 @@ vue.watch([live, nbOfPointsPerSecond, xRange], () => {
   }
 });
 
+// Whether the axes of our instances are logarithmic, which our data says (see plottedDatasets) and which we keep in
+// sync with our instances, since the user can also make an axis of an instance logarithmic (or not) using its context
+// menu (see onRangesUpdated()), like a consumer would do to keep track of it.
+// Note: a checkbox is checked if the axis of all of our instances is logarithmic, and is indeterminate if it is only
+//       logarithmic for some of them (e.g., if our axes are not linked and the user made one of them logarithmic).
+
+const instanceLog = (index: number): AxisLogs => {
+  return instanceLogs.value[index] ?? defaultLogs.value;
+};
+
+const allLog = (axisKey: 'x' | 'y'): boolean => {
+  return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLog(index)[axisKey]);
+};
+
+const mixedLog = (axisKey: 'x' | 'y'): boolean => {
+  return !allLog(axisKey) && datasets.value.some((_data, index) => instanceLog(index)[axisKey]);
+};
+
+const onLogChange = (axisKey: 'x' | 'y', event: Event): void => {
+  const log = (event.target as HTMLInputElement).checked;
+
+  defaultLogs.value = { ...defaultLogs.value, [axisKey]: log };
+  instanceLogs.value = datasets.value.map((_data, index) => ({ ...instanceLog(index), [axisKey]: log }));
+};
+
+const updateInstanceLog = (index: number, log: AxisLogs): void => {
+  const currentLog = instanceLog(index);
+
+  if (log.x !== currentLog.x || log.y !== currentLog.y) {
+    const logs = [...instanceLogs.value];
+
+    for (let i = logs.length; i < index; ++i) {
+      logs[i] = instanceLog(i);
+    }
+
+    logs[index] = { ...log };
+    instanceLogs.value = logs;
+  }
+};
+
 // Our data, as given to our instances, i.e. with our axis options applied to it.
 // Note: we only create new data objects when our data or our axis options change, since giving new data to our
 //       instances makes them update their plot.
@@ -517,7 +568,11 @@ const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | und
 const plottedDatasets = vue.computed<PlotData[]>(() => {
   const range = Y_RANGES[yRange.value];
 
-  return range ? datasets.value.map((data) => ({ ...data, yAxis: { ...data.yAxis, range } })) : datasets.value;
+  return datasets.value.map((data, index) => ({
+    ...data,
+    xAxis: { ...data.xAxis, log: instanceLog(index).x },
+    yAxis: { ...data.yAxis, range, log: instanceLog(index).y }
+  }));
 });
 
 // Our instances, laid out in a grid that is as square as possible.
@@ -613,11 +668,14 @@ const formatRange = (range: [number, number], zoomed: boolean): string => {
 };
 
 const onRangesUpdated = (ranges: PlotRanges, index: number): void => {
-  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()).
+  // Keep track of the ranges of our first instance, which we show in our status (see updateDrawingStatus()), and of
+  // whether the axes of the given instance are logarithmic (see instanceLogs).
 
   if (index === 0) {
     firstInstanceRanges = ranges;
   }
+
+  updateInstanceLog(index, ranges.log);
 };
 
 const updateDrawingStatus = (): void => {
