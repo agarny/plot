@@ -12,6 +12,7 @@ import {
   type LineType,
   legendLine,
   type ResolvedLineStyle,
+  resetColorContext,
   resolvedLineStyle
 } from './lineStyleUtils';
 
@@ -32,6 +33,8 @@ describe('defaultLineColor()', () => {
 
 describe('isValidColor()', () => {
   it('accepts any non-empty colour when there is no canvas', () => {
+    resetColorContext();
+
     expect(isValidColor('red')).toBe(true);
     expect(isValidColor('blu')).toBe(true);
 
@@ -40,9 +43,41 @@ describe('isValidColor()', () => {
     }
   });
 
+  it('tries to create its canvas context only once', () => {
+    // Use a fake offscreen canvas that has no 2D context, and check that we don't try to create another one.
+
+    let nbOfCanvases = 0;
+
+    class FakeOffscreenCanvas {
+      constructor() {
+        ++nbOfCanvases;
+      }
+
+      getContext(): null {
+        return null;
+      }
+    }
+
+    const globals = globalThis as { OffscreenCanvas?: unknown };
+    const offscreenCanvas = globals.OffscreenCanvas;
+
+    globals.OffscreenCanvas = FakeOffscreenCanvas;
+
+    resetColorContext();
+
+    try {
+      expect(isValidColor('blu')).toBe(true);
+      expect(isValidColor('red')).toBe(true);
+      expect(nbOfCanvases).toBe(1);
+    } finally {
+      globals.OffscreenCanvas = offscreenCanvas;
+
+      resetColorContext();
+    }
+  });
+
   it('only accepts a colour that a canvas understands when there is one', () => {
     // Use a fake canvas, which, like a real one, ignores a colour that it doesn't understand.
-    // Note: our canvas context then gets reused by later tests, so our fake canvas only ignores the colours below.
 
     const unknownColors = new Set(['blu', 'inherit', 'var(--color)']);
 
@@ -68,6 +103,8 @@ describe('isValidColor()', () => {
 
     globals.OffscreenCanvas = FakeOffscreenCanvas;
 
+    resetColorContext();
+
     try {
       for (const color of ['red', '#4e79a7', 'rgba(0, 0, 0, 0.5)', 'transparent', '#000000', '#ffffff']) {
         expect(isValidColor(color)).toBe(true);
@@ -79,6 +116,8 @@ describe('isValidColor()', () => {
       }
     } finally {
       globals.OffscreenCanvas = offscreenCanvas;
+
+      resetColorContext();
     }
   });
 });

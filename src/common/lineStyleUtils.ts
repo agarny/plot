@@ -60,21 +60,28 @@ const DASH_PATTERNS: Record<LineType, readonly number[]> = {
   dashDotDot: [DASH, SPACE, DOT, SPACE, DOT, SPACE]
 };
 
-let colorContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
+let colorContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
 
 const canvasColorContext = (): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
-  // Return a canvas context with which to check colours (see isValidColor()), if we can create one (i.e. not when we
-  // are not in a browser, e.g., when testing).
+  // Return a canvas context with which to check colours (see isValidColor()), if we can create one, using an offscreen
+  // canvas or, if we can't (e.g., if offscreen canvases have no 2D context, like in some older browsers), a canvas
+  // element.
+  // Note: we only try to create our canvas context once, so that we don't keep trying when we can't (e.g., when we are
+  //       not in a browser, like when testing).
 
-  if (!colorContext) {
-    if (typeof OffscreenCanvas !== 'undefined') {
-      colorContext = new OffscreenCanvas(1, 1).getContext('2d');
-    } else if (typeof document !== 'undefined') {
-      colorContext = document.createElement('canvas').getContext('2d');
-    }
+  if (colorContext === undefined) {
+    colorContext =
+      (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : null) ??
+      (typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null);
   }
 
   return colorContext;
+};
+
+export const resetColorContext = (): void => {
+  // Forget about our canvas context, so that we try to create it again (e.g., when testing with a fake canvas).
+
+  colorContext = undefined;
 };
 
 export const isValidColor = (value: unknown): value is string => {
