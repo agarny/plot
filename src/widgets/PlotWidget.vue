@@ -6844,8 +6844,14 @@ const drawnMarkerPoints: number[] = [];
 //          which is many times slower (e.g., 630 ms rather than 20 ms per frame). To prevent this, we fill a
 //          transparent pixel for each path that we fill or stroke, which Firefox counts as a draw that needs no new GPU
 //          data, while it draws nothing.
+// Note #3: Firefox caches the GPU data of a path regardless of where it gets drawn, only of its offset from its bounds
+//          (quantised to 1/16 of a pixel, see HashPath() and PathCacheEntry::MatchesPath() in DrawTargetWebgl.cpp). So,
+//          the markers of a trace, which all have the same path (see MarkerDrawer), only need new GPU data for the
+//          first few of them, i.e. we only fill a transparent pixel for at most FIREFOX_MAX_MARKER_CACHE_MISSES markers
+//          of a trace. Otherwise, a dense trace with markers (e.g., 100,000 markers) would need as many extra draws.
 
 const FIREFOX_MAX_PATH_POINTS = 2000; // See Note #1 above.
+const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 offsets of 1/16 of a pixel.
 
 const isFirefox = typeof navigator !== 'undefined' && navigator.userAgent.includes('Firefox/');
 
@@ -7175,7 +7181,9 @@ const markerPaths: uPlot.Series.Points.PathBuilder = (u: uPlot, seriesIndex: num
 
     drawer = positions.length ? new MarkerDrawer(u.ctx, drawing, positions) : null;
     nbOfDrawnPoints = nbOfPoints;
-    nbOfDrawnPaths += 0.5 * positions.length * (Number(!!drawing.fill) + Number(!!drawing.stroke));
+    nbOfDrawnPaths +=
+      Math.min(0.5 * positions.length, FIREFOX_MAX_MARKER_CACHE_MISSES) *
+      (Number(!!drawing.fill) + Number(!!drawing.stroke)); // See Note #3 of Firefox's accelerated Canvas 2D.
   }
 
   drawnMarkerPoints[seriesIndex - 1] = nbOfDrawnPoints;
