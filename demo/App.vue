@@ -579,17 +579,9 @@ const onSettingChange = (axisKey: AxisKey, setting: AxisSetting, event: Event): 
 
 const onAxesUpdated = (axesSettings: PlotAxesSettings, index: number): void => {
   // Keep track of the settings of the axes of the given instance, which are also those of a new instance (see Note #2
-  // above).
+  // above), making sure that our other instances keep theirs (rather than get our new default settings).
 
-  const newSettings = [...instanceSettings.value];
-
-  for (let i = newSettings.length; i < index; ++i) {
-    newSettings[i] = instanceAxesSettings(i);
-  }
-
-  newSettings[index] = axesSettings;
-
-  instanceSettings.value = newSettings;
+  instanceSettings.value = datasets.value.map((_data, i) => (i === index ? axesSettings : instanceAxesSettings(i)));
   defaultSettings.value = axesSettings;
 };
 
@@ -617,19 +609,22 @@ const onLegendChange = (event: Event): void => {
 };
 
 const onLegendUpdated = (shown: boolean, index: number): void => {
-  // Keep track of whether the given instance shows its legend, which is also whether a new instance does.
+  // Keep track of whether the given instance shows its legend, which is also whether a new instance does, making sure
+  // that our other instances keep showing (or hiding) theirs (rather than do what a new instance would do).
 
-  const newLegends = [...instanceLegends.value];
-
-  for (let i = newLegends.length; i < index; ++i) {
-    newLegends[i] = instanceLegend(i);
-  }
-
-  newLegends[index] = shown;
-
-  instanceLegends.value = newLegends;
+  instanceLegends.value = datasets.value.map((_data, i) => (i === index ? shown : instanceLegend(i)));
   defaultLegend.value = shown;
 };
+
+// Forget about the settings of the instances that we no longer have, so that an instance that we get again is a new
+// instance (see Note #2 above).
+// Note: we do this when our number of instances changes rather than when our datasets do, since we have no datasets
+//       while we generate new ones (see generateData()).
+
+vue.watch(nbOfInstances, (newNbOfInstances: number) => {
+  instanceSettings.value = instanceSettings.value.slice(0, newNbOfInstances);
+  instanceLegends.value = instanceLegends.value.slice(0, newNbOfInstances);
+});
 
 // Our data, as given to our instances, i.e. with our axis options applied to it.
 // Note: we only create new data objects when our data or our axis options change, since giving new data to our
