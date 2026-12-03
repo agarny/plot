@@ -52,7 +52,8 @@
       </details>
       <details class="demo-section" v-bind="sectionBindings('benchmark')">
         <summary><h2>Benchmark</h2></summary>
-        <button type="button" :disabled="benchmarking || !datasets.length" @click="runBenchmark">Run benchmark</button>
+        <button v-if="benchmarking" type="button" @click="cancelBenchmark">Stop benchmark</button>
+        <button v-else type="button" :disabled="!datasets.length" @click="runBenchmark">Run benchmark</button>
         <!--
         Note: like our status (see above), our benchmark results have a fixed number of rows, each of which is a single
               line, and a result is highlighted while it is in progress and briefly once it has changed.
@@ -1061,9 +1062,13 @@ const benchmarkResults = vue.shallowRef<Record<string, BenchmarkResult>>({}); //
 let benchmarkRun = 0; // Number of the current run of our benchmark, so that a stopped run can tell that it was stopped.
 let benchmarkFrameStartId = 0; // Id of our next onFrameStart() callback.
 let benchmarkFrameEndId = 0; // Id of our next onFrameEnd() callback.
+let benchmarkWaitStopper: (() => void) | undefined; // Stops what our benchmark is waiting for, if anything.
+let benchmarkReplacedData = false; // Whether our benchmark replaced our data (see our live interaction).
 
 const stopBenchmark = (): void => {
   // Stop our benchmark, if it is running.
+  // Note: we stop what our benchmark is waiting for (e.g., an interaction or a delay), so that it can tell that it got
+  //       stopped and return (rather than wait forever, since we cancel the animation frames that it is waiting for).
 
   cancelAnimationFrame(benchmarkFrameStartId);
   cancelAnimationFrame(benchmarkFrameEndId);
@@ -1075,6 +1080,36 @@ const stopBenchmark = (): void => {
   benchmarking.value = false;
   benchmarkInteraction.value = '';
   benchmarkResizeScale.value = 1;
+  benchmarkReplacedData = false;
+
+  benchmarkWaitStopper?.();
+
+  benchmarkWaitStopper = undefined;
+};
+
+const showDataAgain = (): void => {
+  // Show our data as it was before our benchmark replaced it (see our live interaction), i.e. all at once or live.
+
+  if (live.value) {
+    startLive();
+  } else {
+    datasets.value = generatedDatasets;
+    liveRunning.value = false;
+  }
+};
+
+const cancelBenchmark = (): void => {
+  // Stop our benchmark at the user's request, and leave our instances as they were before it got run, i.e. not zoomed
+  // in and showing our data as it was (while the results of the interactions that were run are kept).
+
+  const replacedData = benchmarkReplacedData;
+
+  stopBenchmark();
+  sendKeyPress('0');
+
+  if (replacedData) {
+    showDataAgain();
+  }
 };
 
 const percentile = (values: number[], fraction: number): number => {
@@ -1170,6 +1205,11 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
       benchmarkFrameStartId = requestAnimationFrame(onFrameStart);
     };
 
+    benchmarkWaitStopper = (): void => {
+      frameEndChannel.port1.close();
+      resolve(undefined);
+    };
+
     const onFrameEnd = (): void => {
       // Interact with our instances, and get to know when our frame has been rendered.
 
@@ -1185,15 +1225,27 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
   });
 };
 
-const nextFrame = (): Promise<number> => {
+const nextFrame = (): Promise<void> => {
+  // Wait for our next frame, unless our benchmark gets stopped (see stopBenchmark()).
+
   return new Promise((resolve) => {
-    benchmarkFrameStartId = requestAnimationFrame(resolve);
+    benchmarkWaitStopper = resolve;
+    benchmarkFrameStartId = requestAnimationFrame(() => {
+      resolve();
+    });
   });
 };
 
 const delay = (duration: number): Promise<void> => {
+  // Wait for the given duration, unless our benchmark gets stopped (see stopBenchmark()).
+
   return new Promise((resolve) => {
-    setTimeout(resolve, duration);
+    const timeoutId = setTimeout(resolve, duration);
+
+    benchmarkWaitStopper = (): void => {
+      clearTimeout(timeoutId);
+      resolve();
+    };
   });
 };
 
@@ -1206,7 +1258,12 @@ const runBenchmark = async (): Promise<void> => {
   const run = benchmarkRun;
   const isStopped = (): boolean => run !== benchmarkRun;
   const record = (name: string, result: BenchmarkResult | undefined): boolean => {
-    // Record the result of the given interaction, reset the zoom of our instances, and return whether we can carry on.
+    // Record the result of the given interaction, reset the zoom of our instances, and return whether we can carry on,
+    // i.e. unless we got stopped (in which case our instances must be left alone, see cancelBenchmark()).
+
+    if (isStopped()) {
+      return false;
+    }
 
     sendKeyPress('0');
 
@@ -1252,6 +1309,10 @@ const runBenchmark = async (): Promise<void> => {
     benchmarkInteraction.value = `pan${zoom}`;
 
     await delay(BENCHMARK_RESET_DELAY);
+
+    if (isStopped()) {
+      return;
+    }
 
     // Zoom our instances in along their X axis only (i.e. using their X axis dragger), and wait for them to be done
     // animating.
@@ -1313,6 +1374,8 @@ const runBenchmark = async (): Promise<void> => {
 
   stopLive();
 
+  benchmarkReplacedData = true;
+
   const totalNbOfPoints = nbOfPoints.value;
   const nbOfPointsPerFrame = Math.max(1, Math.ceil(totalNbOfPoints / BENCHMARK_LIVE_FRAMES));
   const xAxisRanges = generatedDatasets.map((data) => xAxisRange(data));
@@ -1324,12 +1387,9 @@ const runBenchmark = async (): Promise<void> => {
   });
 
   if (!isStopped()) {
-    if (live.value) {
-      startLive();
-    } else {
-      datasets.value = generatedDatasets;
-      liveRunning.value = false;
-    }
+    benchmarkReplacedData = false;
+
+    showDataAgain();
   }
 
   if (!record('live', liveResult)) {
