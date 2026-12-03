@@ -1515,8 +1515,8 @@ const onLegendClick = (event: MouseEvent, index: number): void => {
 };
 
 const onLegendDoubleClick = (index: number): void => {
-  // Like Plotly, isolate the double-clicked trace (i.e. hide all the other traces) or, if it is already the only
-  // visible trace, show all the traces again.
+  // Like Plotly, isolate the double-clicked trace (i.e. hide all the other displayed traces) or, if it is already the
+  // only visible displayed trace, show all the displayed traces again (see isTraceDisplayed()).
   // Note: the first click of this double-click has already toggled the visibility of the clicked trace (see
   //       onLegendClick()), so we use the visibility that it had before that click. Otherwise, double-clicking the only
   //       visible trace would isolate it again rather than show all the traces again.
@@ -1717,9 +1717,9 @@ const stopLegendPress = (): void => {
 // Context menu.
 
 // Note #1: when requested from a legend item, our context menu starts with an item to isolate the trace of that legend
-//          item (or to show all our traces again), which is also how a trace can be isolated using the keyboard. If
-//          there is only one trace, then isolating it makes no sense, so that item shows or hides that trace instead
-//          (see legendTraceAction()).
+//          item (or to show all our displayed traces again), which is also how a trace can be isolated using the
+//          keyboard. If there is only one displayed trace (i.e. only one legend item, see isTraceDisplayed()), then
+//          isolating it makes no sense, so that item shows or hides that trace instead (see legendTraceAction()).
 // Note #2: our range editor is opened straight away, i.e. while the item that opens it is being chosen, since iOS only
 //          shows its virtual keyboard if our range editor gets the keyboard focus while handling a user interaction
 //          (e.g., a tap). Our range editor gets the keyboard focus once it has been rendered, which is after our
