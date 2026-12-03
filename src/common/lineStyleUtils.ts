@@ -78,10 +78,19 @@ const canvasColorContext = (): CanvasRenderingContext2D | OffscreenCanvasRenderi
   return colorContext;
 };
 
+const MAX_COLOR_VALIDITIES = 1000; // So that our cache doesn't keep growing (e.g., if colours keep changing).
+
+const colorValidities = new Map<string, boolean>();
+// Note: we cache whether a colour is valid, since our line and marker styles get resolved every time our data gets
+//       updated (e.g., every frame while a simulation is running), while their colours rarely change.
+
 export const resetColorContext = (): void => {
-  // Forget about our canvas context, so that we try to create it again (e.g., when testing with a fake canvas).
+  // Forget about our canvas context and the colours that we have checked with it, so that we try to create it again
+  // (e.g., when testing with a fake canvas).
 
   colorContext = undefined;
+
+  colorValidities.clear();
 };
 
 export const isValidColor = (value: unknown): value is string => {
@@ -98,6 +107,12 @@ export const isValidColor = (value: unknown): value is string => {
     return false;
   }
 
+  const cachedRes = colorValidities.get(value);
+
+  if (cachedRes !== undefined) {
+    return cachedRes;
+  }
+
   const context = canvasColorContext();
 
   if (!context) {
@@ -112,7 +127,15 @@ export const isValidColor = (value: unknown): value is string => {
   context.fillStyle = '#ffffff';
   context.fillStyle = value;
 
-  return context.fillStyle === color;
+  const res = context.fillStyle === color;
+
+  if (colorValidities.size >= MAX_COLOR_VALIDITIES) {
+    colorValidities.clear();
+  }
+
+  colorValidities.set(value, res);
+
+  return res;
 };
 
 export const resolvedLineStyle = (style: LineStyle | undefined, index: number): ResolvedLineStyle => {

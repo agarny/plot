@@ -114,6 +114,12 @@ describe('isValidColor()', () => {
         expect(isValidColor(color)).toBe(false);
         expect(resolvedLineStyle({ color }, 2).color).toBe('#e15759');
       }
+
+      // Check that we cache whether a colour is valid, i.e. that we don't check it again with our canvas.
+
+      unknownColors.delete('blu');
+
+      expect(isValidColor('blu')).toBe(false);
     } finally {
       globals.OffscreenCanvas = offscreenCanvas;
 
