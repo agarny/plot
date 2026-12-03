@@ -3456,6 +3456,29 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
   }
 };
 
+const scaledRanges = (
+  factors: Partial<Record<AxisKey, number>>,
+  centerFractions: Partial<Record<AxisKey, number>>
+): Partial<Record<AxisKey, Range>> => {
+  // Return the range of the given axes scaled by their given factor around the given fractions of their range (or their
+  // middle for an axis without a fraction), see zoomBy().
+
+  const res: Partial<Record<AxisKey, Range>> = {};
+
+  for (const [axisKey, factor] of Object.entries(factors) as [AxisKey, number][]) {
+    const range = currentRange(axisKey);
+    const target = targetRange(axisKey);
+
+    if (range && target) {
+      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
+
+      res[axisKey] = scaledRange(target, center, factor);
+    }
+  }
+
+  return res;
+};
+
 const zoomBy = (
   factor: number,
   axisKeys: AxisKey[],
@@ -3468,20 +3491,13 @@ const zoomBy = (
   //       that zooming several times in a row (e.g., using the mouse wheel) is not affected by our animation. However,
   //       we zoom around what is currently under the mouse pointer.
 
-  const ranges: Partial<Record<AxisKey, Range>> = {};
-
-  for (const axisKey of axisKeys) {
-    const range = currentRange(axisKey);
-    const target = targetRange(axisKey);
-
-    if (range && target) {
-      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
-
-      ranges[axisKey] = scaledRange(target, center, factor);
-    }
-  }
-
-  zoomTo(ranges, duration);
+  zoomTo(
+    scaledRanges(
+      Object.fromEntries(axisKeys.map((axisKey: AxisKey) => [axisKey, factor])) as Partial<Record<AxisKey, number>>,
+      centerFractions
+    ),
+    duration
+  );
 };
 
 let contextMenuCenterFractions: Partial<Record<AxisKey, number>> = {};
@@ -4037,8 +4053,8 @@ interface Drag {
 }
 
 interface WheelZoom {
-  factor: number;
-  axisKeys: AxisKey[];
+  factors: Partial<Record<AxisKey, number>>; // The zoom factor of each axis that we are to zoom.
+  axisKeys: AxisKey[]; // The axes of our last wheel event, so that we know whether to coalesce the next one with it.
   centerFractions: Record<AxisKey, number>;
 }
 
@@ -5078,10 +5094,17 @@ const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
     return;
   }
 
-  const remainingAxisKeys = pendingWheelZoom.axisKeys.filter((axisKey: AxisKey) => !axisKeys.includes(axisKey));
+  // Note: we keep the axes of our last wheel event, so that our next wheel event still gets coalesced with our pending
+  //       wheel zoom (see onWheel()), in which case the given axes start again from a factor of one.
 
-  if (remainingAxisKeys.length) {
-    pendingWheelZoom = { ...pendingWheelZoom, axisKeys: remainingAxisKeys };
+  const factors = { ...pendingWheelZoom.factors };
+
+  for (const axisKey of axisKeys) {
+    delete factors[axisKey];
+  }
+
+  if (Object.keys(factors).length) {
+    pendingWheelZoom = { ...pendingWheelZoom, factors };
 
     return;
   }
@@ -5102,11 +5125,11 @@ const applyWheelZoom = (): void => {
     return;
   }
 
-  const { factor, axisKeys, centerFractions } = pendingWheelZoom;
+  const { factors, centerFractions } = pendingWheelZoom;
 
   pendingWheelZoom = undefined;
 
-  zoomBy(factor, axisKeys, centerFractions, WHEEL_ZOOM_ANIMATION_DURATION);
+  zoomTo(scaledRanges(factors, centerFractions), WHEEL_ZOOM_ANIMATION_DURATION);
 };
 
 const onWheel = (event: WheelEvent, type: DragType): void => {
@@ -5143,9 +5166,13 @@ const onWheel = (event: WheelEvent, type: DragType): void => {
   const factor = Math.exp(Math.min(Math.max(wheelDelta, -20), 20) / 200);
   const axisKeys = draggedAxes(type);
 
+  const previousFactors =
+    pendingWheelZoom && pendingWheelZoom.axisKeys.join() === axisKeys.join() ? pendingWheelZoom.factors : {};
+
   pendingWheelZoom = {
-    factor:
-      (pendingWheelZoom && pendingWheelZoom.axisKeys.join() === axisKeys.join() ? pendingWheelZoom.factor : 1) * factor,
+    factors: Object.fromEntries(
+      axisKeys.map((axisKey: AxisKey) => [axisKey, (previousFactors[axisKey] ?? 1) * factor])
+    ) as Partial<Record<AxisKey, number>>,
     axisKeys,
     centerFractions: {
       x: position.x / rect.width,
