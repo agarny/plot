@@ -89,8 +89,7 @@ export const dashPattern = (type: LineType, thickness: number, scale: number = 1
 // Our legend swatches (see Note #2 above).
 
 export const LEGEND_SWATCH_WIDTH = 30; // Like Plotly, long enough for a dash-dot-dot line.
-export const LEGEND_SWATCH_HEIGHT = 7; // Enough for our thickest line and for a marker.
-export const LEGEND_MARKER_RADIUS = 3.5;
+export const LEGEND_SWATCH_HEIGHT = 10; // Enough for our thickest line and for a marker (see markerStyleUtils.ts).
 
 const LEGEND_LINE_THICKNESS_RATIO = 1.5; // How much bolder the line of a legend swatch is than the line of its trace.
 const LEGEND_LINE_MAX_THICKNESS = 3.5; // So that the dashes of a dash-dot-dot line are about twice as long as its dots.

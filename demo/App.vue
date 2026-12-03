@@ -158,6 +158,34 @@
         </label>
       </section>
       <section>
+        <h2>Markers</h2>
+        <label class="demo-field">
+          <span>Type</span>
+          <select v-model="markerType">
+            <option v-for="(name, value) in MARKER_TYPES" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Size</span>
+          <select v-model.number="markerSize" :disabled="!markerStyled">
+            <option v-for="value in MARKER_SIZES" :key="value" :value="value">{{ value }} px</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Fill</span>
+          <select v-model="markerFill" :disabled="!markerStyled">
+            <option v-for="(name, value) in MARKER_FILLS" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Outline</span>
+          <select v-model.number="markerLineThickness" :disabled="!markerStyled">
+            <option value="default">Default</option>
+            <option v-for="value in MARKER_LINE_THICKNESSES" :key="value" :value="value">{{ value }} px</option>
+          </select>
+        </label>
+      </section>
+      <section>
         <h2>Plot</h2>
         <label class="demo-field">
           <span>Layout</span>
@@ -237,6 +265,7 @@ import OpenCORPlot, {
   type PlotCsvExportEvent,
   type PlotData,
   type PlotLineType,
+  type PlotMarkerType,
   type PlotMemoryUsage,
   type PlotRanges,
   type PlotTheme
@@ -279,6 +308,10 @@ const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one
 const lineType = vue.ref<PlotLineType | 'mixed'>('mixed'); // The type of the line of our traces (see LINE_TYPES).
 const lineThickness = vue.ref<number>(2); // The thickness of the line of our traces (in pixels).
 const lineOpacity = vue.ref<number>(1); // The opacity of the line of our traces, and therefore of their markers.
+const markerType = vue.ref<PlotMarkerType | 'default' | 'mixed'>('default'); // Type of our markers (see MARKER_TYPES).
+const markerSize = vue.ref<number>(6); // The size of our markers (in pixels).
+const markerFill = vue.ref<'line' | 'white' | 'transparent'>('line'); // The fill of our markers (see MARKER_FILLS).
+const markerLineThickness = vue.ref<number | 'default'>('default'); // Thickness of the outline of our markers (in px).
 const defaultSettings = vue.ref<PlotAxesSettings>({
   x: { log: false, grid: true },
   y: { log: false, grid: true }
@@ -651,11 +684,13 @@ vue.watch(nbOfInstances, (newNbOfInstances: number) => {
   instanceLegends.value = instanceLegends.value.slice(0, newNbOfInstances);
 });
 
-// Our data, as given to our instances, i.e. with our axis and line options applied to it.
+// Our data, as given to our instances, i.e. with our axis, line, and marker options applied to it.
 // Note #1: we only create new data objects when our data or our options change, since giving new data to our instances
 //          makes them update their plot.
-// Note #2: with mixed lines, each of our traces has another type of line (other than none), so that they can be told
-//          apart and compared.
+// Note #2: with mixed lines (or markers), each of our traces has another type of line (or marker) other than none, so
+//          that they can be told apart and compared.
+// Note #3: with default markers, our traces have no marker style, i.e. they only have markers if they have fewer than
+//          20 points, so our other marker options don't apply.
 
 const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | undefined> = {
   auto: undefined,
@@ -675,6 +710,46 @@ const LINE_TYPES: Record<typeof lineType.value, string> = {
 const MIXED_LINE_TYPES: PlotLineType[] = ['solid', 'dash', 'dot', 'dashDot', 'dashDotDot'];
 const LINE_THICKNESSES = [0.5, 1, 2, 3, 5];
 const LINE_OPACITIES = [1, 0.5, 0.25];
+const MARKER_TYPES: Record<typeof markerType.value, string> = {
+  default: 'Default',
+  circle: 'Circle',
+  square: 'Square',
+  diamond: 'Diamond',
+  triangleUp: 'Triangle up',
+  triangleDown: 'Triangle down',
+  triangleLeft: 'Triangle left',
+  triangleRight: 'Triangle right',
+  xCross: 'X cross',
+  plus: 'Plus',
+  star: 'Star',
+  hDash: 'Horizontal dash',
+  vDash: 'Vertical dash',
+  none: 'None',
+  mixed: 'Mixed'
+};
+const MIXED_MARKER_TYPES: PlotMarkerType[] = [
+  'circle',
+  'square',
+  'diamond',
+  'triangleUp',
+  'triangleDown',
+  'triangleLeft',
+  'triangleRight',
+  'xCross',
+  'plus',
+  'star',
+  'hDash',
+  'vDash'
+];
+const MARKER_SIZES = [3, 6, 10, 15];
+const MARKER_FILLS: Record<typeof markerFill.value, string> = {
+  line: 'Line colour',
+  white: 'White',
+  transparent: 'None'
+};
+const MARKER_LINE_THICKNESSES = [0, 1, 2, 3];
+
+const markerStyled = vue.computed<boolean>(() => markerType.value !== 'default' && markerType.value !== 'none');
 
 const transparentColor = (color: string, opacity: number): string => {
   // Return the given colour (i.e. a #RRGGBB or an hsl() colour, see traceColor() in data.ts) with the given opacity.
@@ -707,7 +782,19 @@ const plottedDatasets = vue.computed<PlotData[]>(() => {
             : lineType.value,
         color: trace.line?.color && transparentColor(trace.line.color, lineOpacity.value),
         thickness: lineThickness.value
-      }
+      },
+      marker:
+        markerType.value === 'default'
+          ? undefined
+          : {
+              type:
+                markerType.value === 'mixed'
+                  ? (MIXED_MARKER_TYPES[traceIndex % MIXED_MARKER_TYPES.length] ?? 'circle')
+                  : markerType.value,
+              size: markerSize.value,
+              fill: markerFill.value === 'line' ? undefined : markerFill.value === 'white' ? '#ffffff' : 'transparent',
+              lineThickness: markerLineThickness.value === 'default' ? undefined : markerLineThickness.value
+            }
     }))
   }));
 });

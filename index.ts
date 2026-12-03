@@ -23,6 +23,8 @@ export type {
   PlotImageExportEvent,
   PlotLineStyle,
   PlotLineType,
+  PlotMarkerStyle,
+  PlotMarkerType,
   PlotMemoryUsage,
   PlotPointCounts,
   PlotRanges,

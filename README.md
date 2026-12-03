@@ -77,9 +77,11 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 |---|---|---|
 | `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
 | `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
-| `PlotTrace` | `{ name, x, y, xValue, yValue, line?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotTrace` | `{ name, x, y, xValue, yValue, line?, marker?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
 | `PlotLineStyle` | `{ type?, color?, thickness? }` | The style of the line of a trace (see [Data](#data)). |
 | `PlotLineType` | `'none' \| 'solid' \| 'dash' \| 'dot' \| 'dashDot' \| 'dashDotDot'` | The type of the line of a trace (see [Data](#data)). |
+| `PlotMarkerStyle` | `{ type?, size?, fill?, lineColor?, lineThickness? }` | The style of the markers of a trace (see [Data](#data)). |
+| `PlotMarkerType` | `'none' \| 'square' \| 'circle' \| 'diamond' \| 'xCross' \| 'plus' \| 'star' \| 'triangleUp' \| 'triangleDown' \| 'triangleLeft' \| 'triangleRight' \| 'hDash' \| 'vDash'` | The type of the markers of a trace (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
 | `PlotGroup` | `string \| symbol` | A group of plots, i.e. the value of the [`xAxisAlign`](#props), [`xAxisSync`](#props), [`yAxisAlign`](#props), and [`yAxisSync`](#props) props. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. |
 | `PlotAxesSettings` | `{ x: PlotAxisSettings; y: PlotAxisSettings }` | The payload of the [`axesUpdated`](#events) event, i.e. the current settings of the axes, which the user can change using the context menu, so that the data can say the same (see [`PlotAxis`](#types)). |
@@ -125,7 +127,8 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `name` | `string` | The name of the trace, as shown in the legend, the hover tooltip, and the CSV export. |
 | `x`, `y` | `Float64Array` | The X and Y values of the trace. |
 | `xValue`, `yValue` | `string` | What the X and Y values are (e.g., the name of a model variable), used in the CSV export. |
-| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace, which also gives the colour of its markers (see below). |
+| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace, which also gives the default colour of its markers (see below). |
+| `marker` | [`PlotMarkerStyle`](#types) | The optional style of the markers of the trace (see below). Without it, the trace has circle markers if it has fewer than 20 points, and no markers otherwise. |
 | `traceId` | `string` | An optional identifier that keeps the visibility of the trace when the data is updated. Otherwise, the trace is identified by its `name`, `xValue`, `yValue`, and `runLabel` (and, among traces that have the same ones, by their order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`. |
 | `legendRank` | `number` | The optional rank of the trace in the legend (lower ranks first, 1000 by default). |
 | `runLabel` | `string` | An optional label that tells apart the X column of the trace from those of other runs in the CSV export. |
@@ -135,7 +138,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `type` | [`PlotLineType`](#types) | The type of the line: no line at all (`'none'`), a solid line (`'solid'`, the default), or a dashed line, with dashes (`'dash'`), dots (`'dot'`), dashes and dots (`'dashDot'`), or dashes and pairs of dots (`'dashDotDot'`). The dashes, dots, and gaps of a dashed line are 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it still looks dashed). |
-| `color` | `string` | The colour of the line, and of the markers of its trace, as a CSS colour, which can be transparent (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of [Tableau 10](https://www.tableau.com/blog/colors-upgrade-tableau-10-56782)'s colours, based on the position of its trace in `traces`, i.e. `'#4e79a7'` (blue), `'#f28e2b'` (orange), `'#e15759'` (red), `'#76b7b2'` (teal), `'#59a14f'` (green), `'#edc948'` (yellow), `'#b07aa1'` (purple), `'#ff9da7'` (pink), `'#9c755f'` (brown), `'#bab0ac'` (grey), and then `'#4e79a7'` again, etc. |
+| `color` | `string` | The colour of the line (and, by default, of the markers of its trace), as a CSS colour, which can be transparent (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of [Tableau 10](https://www.tableau.com/blog/colors-upgrade-tableau-10-56782)'s colours, based on the position of its trace in `traces`, i.e. `'#4e79a7'` (blue), `'#f28e2b'` (orange), `'#e15759'` (red), `'#76b7b2'` (teal), `'#59a14f'` (green), `'#edc948'` (yellow), `'#b07aa1'` (purple), `'#ff9da7'` (pink), `'#9c755f'` (brown), `'#bab0ac'` (grey), and then `'#4e79a7'` again, etc. |
 | `thickness` | `number` | The thickness of the line, in pixels (2 by default). |
 
 For example, a dashed red line that is 3 pixels thick and half transparent:
@@ -153,12 +156,40 @@ const trace: PlotTrace = {
 
 The style of a line is used wherever its trace is drawn: the plot, its legend and hover tooltip (whose swatches show a dashed line with a dash pattern of its own, which fits in them, so that it can be told apart from others), its hover points, its live point, and its copied and exported images (including SVG, where a transparent colour uses an opacity attribute, since SVG 1.1 has no transparent colours).
 
+[`PlotMarkerStyle`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `type` | [`PlotMarkerType`](#types) | The type of the markers: no markers at all (`'none'`), a square (`'square'`), a circle (`'circle'`, the default), a diamond (`'diamond'`), an X cross (`'xCross'`), a plus (`'plus'`), a star (`'star'`, i.e. a plus and an X cross), a triangle that points up (`'triangleUp'`), down (`'triangleDown'`), left (`'triangleLeft'`), or right (`'triangleRight'`), or a horizontal (`'hDash'`) or vertical (`'vDash'`) dash. |
+| `size` | `number` | The size of the markers, in pixels (6 by default), i.e. the width and height of the square in which the shape of a marker fits, outline excluded (like Plotly). |
+| `fill` | `string` | The colour inside the markers, as a CSS colour, which can be transparent (e.g., `'transparent'` for hollow markers). By default, it is the colour of the line of the trace. An X cross, a plus, a star, and a dash have no inside, so they have no fill. |
+| `lineColor` | `string` | The colour of the outline of the markers (or of the lines of an X cross, a plus, a star, or a dash), as a CSS colour, which can be transparent. By default, it is the colour of the line of the trace. |
+| `lineThickness` | `number` | The thickness of the outline of the markers (or of the lines of an X cross, a plus, a star, or a dash), in pixels (1 by default, or 0 if the outline has the same colour as the fill, as it does by default, since it would then only make the markers look bigger). An outline is centred on the edge of the shape of a marker, so it makes it look bigger by its thickness (e.g., 7 pixels for a 6-pixel marker with a 1-pixel outline). It can be 0 for markers that only have a fill. |
+
+For example, hollow red diamonds that are 10 pixels big, without a line:
+
+```ts
+const trace: PlotTrace = {
+  name: 'Measurements',
+  xValue: 'time',
+  x,
+  yValue: 'V',
+  y,
+  line: { type: 'none' },
+  marker: { type: 'diamond', size: 10, fill: 'transparent', lineColor: '#d62728', lineThickness: 2 }
+};
+```
+
+Giving a marker style, even an empty one (i.e. `marker: {}`), means that the trace has markers whatever its number of points, and `type: 'none'` means that it has no markers at all. A marker which fill and outline have the same colour (as they do by default) and which has an outline is drawn as one filled shape, including its outline, so that it looks the same, even if that colour is transparent (rather than its outline showing over its fill). Markers are drawn one by one, so a marker covers those drawn before it, and transparent markers get darker where they overlap. A trace with many points gets at most one marker per pixel (since more markers would look the same, but would be slower to draw). The axes get padded so that the markers of the points at the end of an axis are fully shown (by an amount that depends on their size).
+
+Like the line of a trace, its markers are used wherever its trace is drawn: the plot, its legend and hover tooltip (whose swatches show its line, if any, and its marker, if any, up to 10 pixels big), its hover points (which are its marker, a third bigger, and at least 8 pixels big), and its copied and exported images (including SVG). A trace that has neither a line nor markers is not drawn at all, and it is not listed in the legend or the hover tooltip (but it is still exported to CSV).
+
 A dashed line is dashed along the path that is actually drawn, which goes through up to four points per pixel column (see [Large and live data](#large-and-live-data)). So, a dense trace (e.g., noisy data) looks solid, like a solid line would, since its pixel columns are drawn as vertical segments. Its dash pattern also starts again where the trace comes back into the plotting area (e.g., when zoomed in) or carries on after a gap.
 
 Notes:
 - Titles and trace names can contain a little HTML (`b`, `br`, `code`, `em`, `i`, `strong`, `sub`, and `sup`). Anything else is removed.
 - A trace can be a function of X (e.g., against time) or not (e.g., a phase plot). A point with a non-finite X or Y value (e.g., `NaN`) is a gap in its trace.
-- A trace with fewer than 20 points is also drawn with markers.
+- A trace with fewer than 20 points also has circle markers, unless it has a [`marker`](#data) style.
 
 ### Large and live data
 
