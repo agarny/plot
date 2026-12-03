@@ -1000,8 +1000,10 @@ vue.onBeforeUnmount(() => {
   darkModeQuery.removeEventListener('change', onDarkModeChange);
   cancelAnimationFrame(fpsFrameId);
 
-  stopLive();
+  // Note: we stop our benchmark first since it may show our data live again (see stopBenchmark()).
+
   stopBenchmark();
+  stopLive();
 });
 
 // Benchmark, i.e. we redraw all of our instances every frame for a few seconds, and then report our frame rate and how
@@ -1066,7 +1068,8 @@ let benchmarkWaitStopper: (() => void) | undefined; // Stops what our benchmark 
 let benchmarkReplacedData = false; // Whether our benchmark replaced our data (see our live interaction).
 
 const stopBenchmark = (): void => {
-  // Stop our benchmark, if it is running.
+  // Stop our benchmark, if it is running, and show our data as it was if our benchmark replaced it (see our live
+  // interaction), whatever stops our benchmark (e.g., the user, a new run of our benchmark, or our unmounting).
   // Note: we stop what our benchmark is waiting for (e.g., an interaction or a delay), so that it can tell that it got
   //       stopped and return (rather than wait forever, since we cancel the animation frames that it is waiting for).
 
@@ -1080,11 +1083,16 @@ const stopBenchmark = (): void => {
   benchmarking.value = false;
   benchmarkInteraction.value = '';
   benchmarkResizeScale.value = 1;
-  benchmarkReplacedData = false;
 
   benchmarkWaitStopper?.();
 
   benchmarkWaitStopper = undefined;
+
+  if (benchmarkReplacedData) {
+    benchmarkReplacedData = false;
+
+    showDataAgain();
+  }
 };
 
 const showDataAgain = (): void => {
@@ -1102,14 +1110,8 @@ const cancelBenchmark = (): void => {
   // Stop our benchmark at the user's request, and leave our instances as they were before it got run, i.e. not zoomed
   // in and showing our data as it was (while the results of the interactions that were run are kept).
 
-  const replacedData = benchmarkReplacedData;
-
   stopBenchmark();
   sendKeyPress('0');
-
-  if (replacedData) {
-    showDataAgain();
-  }
 };
 
 const percentile = (values: number[], fraction: number): number => {
