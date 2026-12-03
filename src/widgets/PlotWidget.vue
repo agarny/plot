@@ -1278,37 +1278,49 @@ interface LegendItem {
   marker: markerStyleUtils.LegendMarker | undefined;
   name: string;
   visible: boolean;
-  legendRank: number;
 }
+
+const legendOrder = vue.computed<number[]>(() => {
+  // Return the indices of all of our traces in the order in which our legend lists them (see Note #1 above), including
+  // those that are not displayed (and therefore not in our legend), so that our export to CSV can also use that order
+  // (see exportToCsv()).
+
+  const legendRanks = props.data.traces.map((trace: PlotTrace) => trace.legendRank ?? DEFAULT_LEGEND_RANK);
+
+  return legendRanks
+    .map((_legendRank: number, index: number) => index)
+    .sort(
+      (index1: number, index2: number) => (legendRanks[index1] ?? 0) - (legendRanks[index2] ?? 0) || index1 - index2
+    );
+});
 
 const legendItems = vue.computed<LegendItem[]>(() => {
   const visibilities = traceVisibilities.value;
   const lineStyles = traceLineStyles.value;
 
-  return props.data.traces
-    .flatMap((trace: PlotTrace, index: number) => {
-      // Make sure that our trace is displayed (see isTraceDisplayed()).
+  return legendOrder.value.flatMap((index: number) => {
+    // Make sure that our trace is displayed (see isTraceDisplayed()).
 
-      if (!isTraceDisplayed(index)) {
-        return [];
+    const trace = props.data.traces[index];
+
+    if (!trace || !isTraceDisplayed(index)) {
+      return [];
+    }
+
+    const lineStyle = lineStyles[index] ?? NO_LINE_STYLE;
+
+    return [
+      {
+        index,
+        color: traceColor(index),
+        lineColor: lineStyle.color,
+        line: lineStyleUtils.legendLine(lineStyle.type, lineStyle.thickness),
+        marker: markerStyleUtils.legendMarker(traceMarkers(index)),
+        name: trace.name,
+        visible: visibilities[index] ?? true
       }
-
-      const lineStyle = lineStyles[index] ?? NO_LINE_STYLE;
-
-      return [
-        {
-          index,
-          color: traceColor(index),
-          lineColor: lineStyle.color,
-          line: lineStyleUtils.legendLine(lineStyle.type, lineStyle.thickness),
-          marker: markerStyleUtils.legendMarker(traceMarkers(index)),
-          name: trace.name,
-          visible: visibilities[index] ?? true,
-          legendRank: trace.legendRank ?? DEFAULT_LEGEND_RANK
-        }
-      ];
-    })
-    .sort((item1: LegendItem, item2: LegendItem) => item1.legendRank - item2.legendRank || item1.index - item2.index);
+    ];
+  });
 });
 
 // Our plotting area, which we use to position our axis titles, axis draggers, zoom box, hover guide line, hover points,
@@ -2761,12 +2773,13 @@ const exportToCsv = async (): Promise<void> => {
     //          they are.
     // Note #2: we export our traces in the order in which they are listed in our legend (e.g., the live run first),
     //          rather than in the order in which they are drawn (e.g., the live run last, so that it is drawn on top of
-    //          the other runs).
+    //          the other runs). This includes the traces that are not displayed (i.e. that have neither a line nor
+    //          markers), which are not in our legend, but whose data is still part of our plot.
 
     const groups: { trace: PlotTrace; traces: PlotTrace[] }[] = [];
 
-    for (const legendItem of legendItems.value) {
-      const trace = props.data.traces[legendItem.index];
+    for (const index of legendOrder.value) {
+      const trace = props.data.traces[index];
 
       if (!trace) {
         continue;
