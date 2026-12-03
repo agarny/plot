@@ -120,6 +120,15 @@ describe('isValidColor()', () => {
       unknownColors.delete('blu');
 
       expect(isValidColor('blu')).toBe(false);
+
+      // Check that we forget whether the colours that we have checked are valid once we have checked too many of them
+      // (i.e. 1,000), i.e. that we check them again with our canvas.
+
+      for (let i = 0; i < 1000; ++i) {
+        isValidColor(`rgb(${i % 256}, ${Math.floor(i / 256)}, 0)`);
+      }
+
+      expect(isValidColor('blu')).toBe(true);
     } finally {
       globals.OffscreenCanvas = offscreenCanvas;
 
