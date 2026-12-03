@@ -9,11 +9,9 @@ import type { PlotData, PlotTrace } from '../index';
 //  - unsorted: Lissajous curves, i.e. X values that are not sorted (so neither the culling of invisible points nor the
 //    column level of detail can be used, but the path level of detail can);
 //  - unsortedNoisy: Lissajous curves with some noise, i.e. the worst case for drawing many unsorted points (since the
-//    path level of detail can hardly simplify them);
-//  - largeOffsets: sine waves with timestamp-like X values and large Y values, i.e. values that must still be drawn
-//    precisely once zoomed in a lot (which they wouldn't be using 32-bit floats).
+//    path level of detail can hardly simplify them).
 
-export type DataKind = 'smooth' | 'noisy' | 'steps' | 'gaps' | 'unsorted' | 'unsortedNoisy' | 'largeOffsets';
+export type DataKind = 'smooth' | 'noisy' | 'steps' | 'gaps' | 'unsorted' | 'unsortedNoisy';
 
 export const DATA_KINDS: Record<DataKind, string> = {
   smooth: 'Smooth',
@@ -21,17 +19,13 @@ export const DATA_KINDS: Record<DataKind, string> = {
   steps: 'Steps',
   gaps: 'Gaps',
   unsorted: 'Unsorted X',
-  unsortedNoisy: 'Unsorted X (noisy)',
-  largeOffsets: 'Large offsets'
+  unsortedNoisy: 'Unsorted X (noisy)'
 };
 
 const X_MAX = 10; // Last X value of our sorted data (whose first X value is 0), whatever our number of points.
 const NB_OF_PERIODS = 5; // Number of periods of our curves, whatever our number of points.
 const GAP_PERIOD = 0.1; // Fraction of our points between the start of two consecutive gaps.
 const GAP_LENGTH = 0.01; // Fraction of our points that each gap spans.
-const LARGE_X_OFFSET = 1e9; // First X value of our large-offset data, e.g., a number of seconds since 1970.
-const LARGE_X_STEP = 1e-3; // Step between two X values of our large-offset data, e.g., one millisecond.
-const LARGE_Y_OFFSET = 1e6; // Value around which the Y values of our large-offset data oscillate.
 const NB_OF_SCALES = 4; // Number of scales of the Y values of our instances, i.e. 1, 10, 100, and 1,000.
 
 const random = (seed: number): (() => number) => {
@@ -71,15 +65,14 @@ const traceColor = (index: number): string => {
   return TABLEAU_10[index] ?? `hsl(${Math.round((index * 137.508) % 360)} 60% 50%)`;
 };
 
-const xValues = (kind: DataKind, nbOfPoints: number): Float64Array => {
+const xValues = (nbOfPoints: number): Float64Array => {
   // Return the X values of our (sorted) data.
 
   const res = new Float64Array(nbOfPoints);
-  const step = kind === 'largeOffsets' ? LARGE_X_STEP : X_MAX / Math.max(1, nbOfPoints - 1);
-  const offset = kind === 'largeOffsets' ? LARGE_X_OFFSET : 0;
+  const step = X_MAX / Math.max(1, nbOfPoints - 1);
 
   for (let i = 0; i < nbOfPoints; ++i) {
-    res[i] = offset + i * step;
+    res[i] = i * step;
   }
 
   return res;
@@ -100,8 +93,6 @@ const yValues = (kind: DataKind, nbOfPoints: number, phase: number, seed: number
       res[i] = scale * (value + 0.3 * (nextRandom() - 0.5));
     } else if (kind === 'steps') {
       res[i] = (scale * Math.round(3 * value)) / 3;
-    } else if (kind === 'largeOffsets') {
-      res[i] = LARGE_Y_OFFSET + scale * value;
     } else {
       res[i] = scale * value;
     }
@@ -151,8 +142,7 @@ const AXIS_TITLES: Record<DataKind, [x: string, y: string]> = {
   steps: ['Time (<i>s</i>)', 'Level'],
   gaps: ['Time (<i>s</i>)', 'Signal'],
   unsorted: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)'],
-  unsortedNoisy: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)'],
-  largeOffsets: ['Time since 1970 (<i>s</i>)', 'Signal']
+  unsortedNoisy: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)']
 };
 
 export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number, instance: number): PlotData => {
@@ -162,7 +152,7 @@ export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number,
   // have different natural margins (see ALIGN_GROUP in App.vue).
   // Note: our traces share their X values, if possible, to save memory.
 
-  const x = kind === 'unsorted' || kind === 'unsortedNoisy' ? undefined : xValues(kind, nbOfPoints);
+  const x = kind === 'unsorted' || kind === 'unsortedNoisy' ? undefined : xValues(nbOfPoints);
   const scale = 10 ** (instance % NB_OF_SCALES);
   const traces: PlotTrace[] = [];
 
