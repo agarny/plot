@@ -78,6 +78,7 @@
           :style="{
             left: `${plotRect.left + 0.5 * plotRect.width}px`,
             top: `${plotRect.top + plotRect.height + X_AXIS_SIZE_WITH_TITLE}px`,
+            maxWidth: `${plotRect.width}px`,
             fontSize: `${TITLE_FONT_SIZE}px`,
             transform: 'translateX(-50%)'
           }"
@@ -85,13 +86,18 @@
         />
         <div v-if="data.yAxis?.title" ref="yAxisTitleRef" class="axis-title"
           :style="{
-            left: `${Y_AXIS_TITLE_SIZE - Y_AXIS_TITLE_GAP - TITLE_FONT_SIZE}px`,
+            left: `${plotLeftPadding + Y_AXIS_TITLE_SIZE - Y_AXIS_TITLE_GAP - TITLE_FONT_SIZE}px`,
             top: `${plotRect.top + 0.5 * plotRect.height}px`,
+            maxHeight: `${plotRect.height}px`,
             fontSize: `${TITLE_FONT_SIZE}px`,
             writingMode: 'vertical-rl',
             transform: 'translateY(-50%) rotate(180deg)'
           }"
           v-html="common.sanitiseHtml(data.yAxis?.title)"
+        />
+        <div v-if="plotTitlePosition" ref="plotTitleRef" class="axis-title"
+          :style="plotTitleStyle(plotRect, plotTitlePosition)"
+          v-html="common.sanitiseHtml(data.title)"
         />
       </template>
       <div v-if="longPressIndicator" class="long-press-indicator"
@@ -354,6 +360,15 @@ export interface PlotMarkerStyle {
   lineThickness?: number;
 }
 
+/**
+ * Where the title of the plot is, i.e. above (`'top'`) or below (`'bottom'`) the plot, centred on its plotting area, or
+ * to its left (`'left'`), centred on its plotting area and reading from bottom to top (like the title of the Y axis),
+ * or to its right (`'right'`, i.e. between its plotting area and its legend), centred on its plotting area and reading
+ * from top to bottom.
+ */
+
+export type PlotTitlePosition = 'top' | 'left' | 'right' | 'bottom';
+
 /** An axis of the plot. */
 
 export interface PlotAxis {
@@ -391,6 +406,10 @@ export interface PlotAxis {
  */
 
 export interface PlotData {
+  /** The title of the plot. It can contain a little HTML (see `PlotTrace.name`). */
+  title?: string;
+  /** Where the title of the plot is (`'top'` by default). */
+  titlePosition?: PlotTitlePosition;
   /** The X axis. */
   xAxis?: PlotAxis;
   /** The Y axis. */
@@ -696,6 +715,9 @@ const X_AXIS_SIZE_WITHOUT_TITLE = 20; // Size of our X axis if it doesn't have a
 const X_AXIS_TITLE_SIZE = 17; // Size of our X axis title.
 const Y_AXIS_TITLE_SIZE = 17; // Size of our Y axis title.
 const Y_AXIS_TITLE_GAP = 1.5; // Gap between our Y axis title and (the left edge of) our Y axis.
+const PLOT_TITLE_FONT_SIZE = 15; // Font size of our plot title.
+const PLOT_TITLE_SIZE = 24; // Size of our plot title.
+const PLOT_TITLE_GAP = 3; // Gap between our plot title and the outer edge of the space that it takes.
 const Y_AXIS_EXTRA_SIZE = 5; // Extra size of our Y axis, on top of the width of its tick labels.
 const TICK_MIN_X_SPACING = 80; // Target spacing between two consecutive ticks along the X axis.
 const TICK_MIN_Y_SPACING = 40; // Target spacing between two consecutive ticks along the Y axis.
@@ -916,6 +938,7 @@ const plotDivRef = vue.shallowRef<HTMLElement | null>(null);
 const legendRef = vue.shallowRef<HTMLElement | null>(null);
 const xAxisTitleRef = vue.shallowRef<HTMLElement | null>(null);
 const yAxisTitleRef = vue.shallowRef<HTMLElement | null>(null);
+const plotTitleRef = vue.shallowRef<HTMLElement | null>(null);
 const rangeEditorRef = vue.shallowRef<HTMLElement | null>(null);
 const hoverTooltipRef = vue.shallowRef<HTMLElement | null>(null);
 const contextMenuRef = vue.ref<InstanceType<typeof ContextMenuWidget> | null>(null);
@@ -929,9 +952,14 @@ let marginsUpdatePending = false;
 
 // Our margins aligners, which share our margins along each axis with the other plots in the alignment group of that
 // axis, if any, and let us know when our shared margins change, so that we can update our layout (see
-// updateMarginsAsync()). Along our X axis, our margins are our left and right margins (i.e. the space taken by our Y
-// axis and our legend), while along our Y axis, they are our top and bottom margins (i.e. the space taken by our X
-// axis).
+// updateMarginsAsync()). Along our X axis, our margins are our left margin (i.e. the space taken by our plot title, if
+// it is on the left, our Y axis, and its title) and our right margin (i.e. the space taken by our plot title, if it is
+// on the right, and our legend), with the space taken by our plot title on the left or right also being shared on its
+// own (as the outer part of our left margin or the inner part of our right margin), so that our Y axis titles and our
+// legends also line up. Along our Y axis, our margins are our top margin (i.e. the space taken by our plot title, if it
+// is at the top) and our bottom margin (i.e. the space taken by our X axis and our plot title, if it is at the bottom),
+// with the space taken by our X axis also being shared on its own (as the inner part of our bottom margin), so that our
+// plot titles at the bottom also line up (see Margins in alignUtils.ts).
 // Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
 //       changes (e.g., to our data).
 
@@ -1323,8 +1351,8 @@ const legendItems = vue.computed<LegendItem[]>(() => {
   });
 });
 
-// Our plotting area, which we use to position our axis titles, axis draggers, zoom box, hover guide line, hover points,
-// hover tooltip, and legend.
+// Our plotting area, which we use to position our axis titles, plot title, axis draggers, zoom box, hover guide line,
+// hover points, hover tooltip, and legend.
 
 interface PlotRect {
   left: number;
@@ -1334,9 +1362,19 @@ interface PlotRect {
 }
 
 const plotRect = vue.shallowRef<PlotRect | undefined>();
+const plotLeftPadding = vue.ref<number>(0); // The space to the left of our Y axis title (see leftPadding()).
+const plotRightTitleSpace = vue.ref<number>(0); // The space between our plotting area and our legend (see legendLeft).
+const plotXAxisSpace = vue.ref<number>(0); // The space below our plotting area for our X axis (see xAxisSpace()).
 
 const updatePlotRect = (u: uPlot): void => {
-  // Keep track of our plotting area (in CSS pixels, relative to our container).
+  // Keep track of our plotting area (in CSS pixels, relative to our container), of the space to the left of our Y axis
+  // title, of the space between our plotting area and our legend, and of the space between our plotting area and our
+  // plot title, if it is at the bottom, which may change without our plotting area changing (e.g., if a plot in our X
+  // axis alignment group gets a plot title on the left while another plot in our group has a wider Y axis than us).
+
+  plotLeftPadding.value = leftPadding();
+  plotRightTitleSpace.value = rightTitleSpace();
+  plotXAxisSpace.value = xAxisSpace();
 
   const pxRatio = uPlot.pxRatio;
   const newPlotRect = {
@@ -1402,11 +1440,12 @@ const legendShown = vue.computed<boolean>(
 );
 
 const legendLeft = vue.computed<number>(() => {
-  // Our legend is to the right of our plotting area, with a small gap in between.
+  // Our legend is to the right of our plotting area (and of our plot title, if it is on the right), with a small gap in
+  // between.
 
   const rect = plotRect.value;
 
-  return rect ? rect.left + rect.width + LEGEND_LEFT_MARGIN : 0;
+  return rect ? rect.left + rect.width + plotRightTitleSpace.value + LEGEND_LEFT_MARGIN : 0;
 });
 
 let legendWidth = 0;
@@ -2215,12 +2254,15 @@ const svgPathElement = (path: SvgPath, attributes: string): string => {
   return path.data.length ? `<path d="${path.data.join('')}" ${attributes}/>` : '';
 };
 
-const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, vertical: boolean, color: string): string => {
+type TextDirection = 'leftToRight' | 'bottomToTop' | 'topToBottom';
+
+const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, direction: TextDirection, color: string): string => {
   // Return the text of the given (rendered) element as SVG text elements (one per text node), positioned relative to
   // the given origin, using the given colour (see exportColors()).
   // Note: the client rectangle of a text node is the content area of its font, i.e. its alphabetic baseline is the
-  //       font's ascent below its top. However, if our text is vertical (i.e. our Y axis title, which reads from bottom
-  //       to top), then its baseline is the font's ascent to the right of its left.
+  //       font's ascent below its top. However, if our text reads from bottom to top (e.g., our Y axis title), then its
+  //       baseline is the font's ascent to the right of its left, while if it reads from top to bottom (e.g., our plot
+  //       title on the right), then its baseline is the font's ascent to the left of its right.
 
   // Make sure that we have a valid element.
 
@@ -2279,11 +2321,22 @@ const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, vertical: boo
     // Add an SVG text element for our text node.
 
     const ascent = fontAscent(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`);
-    const x = vertical ? rect.left - origin.left + ascent : rect.left - origin.left;
-    const y = vertical ? rect.bottom - origin.top : rect.top - origin.top + ascent;
+    const x =
+      direction === 'bottomToTop'
+        ? rect.left - origin.left + ascent
+        : direction === 'topToBottom'
+          ? rect.right - origin.left - ascent
+          : rect.left - origin.left;
+    const y =
+      direction === 'bottomToTop'
+        ? rect.bottom - origin.top
+        : direction === 'topToBottom'
+          ? rect.top - origin.top
+          : rect.top - origin.top + ascent;
+    const rotation = direction === 'bottomToTop' ? -90 : direction === 'topToBottom' ? 90 : 0;
 
     res.push(
-      `<text ${vertical ? `transform="translate(${svgNumber(x)} ${svgNumber(y)}) rotate(-90)"` : `x="${svgNumber(x)}" y="${svgNumber(y)}"`}` +
+      `<text ${rotation ? `transform="translate(${svgNumber(x)} ${svgNumber(y)}) rotate(${rotation})"` : `x="${svgNumber(x)}" y="${svgNumber(y)}"`}` +
         ` font-family="${escapeXml(style.fontFamily)}" font-size="${style.fontSize}" font-style="${style.fontStyle}"` +
         ` font-weight="${style.fontWeight}" fill="${escapeXml(color)}"` +
         (decorations.size ? ` text-decoration="${[...decorations].join(' ')}"` : '') +
@@ -2296,9 +2349,42 @@ const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, vertical: boo
   return res.join('');
 };
 
-const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string => {
+const svgTitle = (
+  element: HTMLElement | null,
+  id: string,
+  origin: DOMRect,
+  direction: TextDirection,
+  color: string
+): string => {
+  // Return the given title (i.e. one of our axis titles or our plot title), if any, as an SVG group with the given clip
+  // path id, clipped along its length like on screen (see the axis-title class).
+  // Note: unlike on screen, we don't add an ellipsis to our title if it is truncated, since the ellipsis is not part of
+  //       its text (the same goes for the name of our legend items, see svgLegend()).
+
+  // Make sure that we have a title to export.
+
+  if (!element) {
+    return '';
+  }
+
+  // Clip our title along its length, at its padding box like on screen, so that the ink of its first and last glyphs
+  // doesn't get clipped (see the axis-title class).
+
+  const rect = element.getBoundingClientRect();
+  const clipRect =
+    direction === 'leftToRight'
+      ? `x="${svgNumber(rect.left - origin.left)}" y="0" width="${svgNumber(rect.width)}" height="${svgNumber(origin.height)}"`
+      : `x="0" y="${svgNumber(rect.top - origin.top)}" width="${svgNumber(origin.width)}" height="${svgNumber(rect.height)}"`;
+
+  return (
+    `<clipPath id="${id}"><rect ${clipRect}/></clipPath>` +
+    `<g clip-path="url(#${id})">${svgHtmlText(element, origin, direction, color)}</g>`
+  );
+};
+
+const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors, idPrefix: string): string => {
   // Return our legend, if it is shown, as an SVG group, clipped to what can currently be seen of it (e.g., if it is
-  // scrollable).
+  // scrollable), using a clip path whose id starts with the given prefix (see svgDocument()).
 
   // Make sure that we have a legend to export.
 
@@ -2312,8 +2398,8 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
   const legendRect = legend.getBoundingClientRect();
   const res: string[] = [
-    `<clipPath id="legend"><rect x="${svgNumber(legendRect.left - origin.left + legend.clientLeft)}" y="${svgNumber(legendRect.top - origin.top + legend.clientTop)}" width="${legend.clientWidth}" height="${legend.clientHeight}"/></clipPath>`,
-    '<g clip-path="url(#legend)">'
+    `<clipPath id="${idPrefix}legend"><rect x="${svgNumber(legendRect.left - origin.left + legend.clientLeft)}" y="${svgNumber(legendRect.top - origin.top + legend.clientTop)}" width="${legend.clientWidth}" height="${legend.clientHeight}"/></clipPath>`,
+    `<g clip-path="url(#${idPrefix}legend)">`
   ];
 
   // Like the browser, we snap the swatch of our legend items to whole (scaled) pixels, so that it is where the browser
@@ -2366,7 +2452,10 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
     // Add the text of our legend item, which is the last child of our legend item element.
 
-    res.push(svgHtmlText(legendItemElement.lastElementChild as HTMLElement | null, origin, false, colors.text), '</g>');
+    res.push(
+      svgHtmlText(legendItemElement.lastElementChild as HTMLElement | null, origin, 'leftToRight', colors.text),
+      '</g>'
+    );
   });
 
   res.push('</g>');
@@ -2419,6 +2508,17 @@ const exportColors = (): ExportColors => {
   }
 };
 
+const svgIdPrefix = (): string => {
+  // Return a prefix for the ids of the clip paths of an SVG document, unique to that document.
+  // Note: the ids of an SVG document are global to the HTML page in which it is inlined, so if several of our SVG
+  //       documents were inlined in the same page and used the same ids, a url(#id) reference in one of them would
+  //       resolve to the clip path of the first of them (e.g., a title would get clipped to the length of another
+  //       title). So, we prefix our ids with something that is unique to each export rather than to each instance of
+  //       our component, since the same plot may be exported several times (e.g., at different sizes).
+
+  return `opencor-plot-${Math.random().toString(36).slice(2, 10)}-`;
+};
+
 const svgDocument = (scale: number = 1): SvgDocument => {
   // Return our SVG document, which is the size of our container times the given scale.
 
@@ -2451,9 +2551,10 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   const scaledWidth = Math.round(scale * mainDiv.clientWidth);
   const scaledHeight = Math.round(scale * mainDiv.clientHeight);
   const colors = exportColors();
+  const idPrefix = svgIdPrefix();
   const res: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${scaledWidth}" height="${scaledHeight}" viewBox="0 0 ${scaledWidth} ${scaledHeight}">`,
-    `<clipPath id="markers"><rect x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(height)}"/></clipPath>`,
+    `<clipPath id="${idPrefix}markers"><rect x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(height)}"/></clipPath>`,
     `<rect width="${scaledWidth}" height="${scaledHeight}" fill="${escapeXml(colors.background)}"/>`
   ];
 
@@ -2490,7 +2591,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
     let id = traceClipPaths.get(traceLineWidth);
 
     if (id === undefined) {
-      id = `traces${traceClipPaths.size || ''}`;
+      id = `${idPrefix}traces${traceClipPaths.size || ''}`;
 
       traceClipPaths.set(traceLineWidth, id);
 
@@ -2557,7 +2658,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
       if (markersPaths.length) {
         res.push(
-          `<g ${svgMarkerAttributes(drawing.fill, drawing.stroke, drawing.lineWidth)} clip-path="url(#markers)">${markersPaths.join('')}</g>`
+          `<g ${svgMarkerAttributes(drawing.fill, drawing.stroke, drawing.lineWidth)} clip-path="url(#${idPrefix}markers)">${markersPaths.join('')}</g>`
         );
       }
     }
@@ -2578,12 +2679,13 @@ const svgDocument = (scale: number = 1): SvgDocument => {
     `<g font-family="${escapeXml(fontFamily)}" font-size="${TICK_FONT_SIZE}" fill="${escapeXml(colors.tickLabel)}">${svgTickLabels.join('')}</g>`
   );
 
-  // Our axis titles and legend, which we render on top of our plot.
+  // Our axis titles, plot title, and legend, which we render on top of our plot.
 
   res.push(
-    svgHtmlText(xAxisTitleRef.value, origin, false, colors.text),
-    svgHtmlText(yAxisTitleRef.value, origin, true, colors.text),
-    svgLegend(origin, scale, colors),
+    svgTitle(xAxisTitleRef.value, `${idPrefix}xAxisTitle`, origin, 'leftToRight', colors.text),
+    svgTitle(yAxisTitleRef.value, `${idPrefix}yAxisTitle`, origin, 'bottomToTop', colors.text),
+    svgTitle(plotTitleRef.value, `${idPrefix}plotTitle`, origin, plotTitleDirection(), colors.text),
+    svgLegend(origin, scale, colors, idPrefix),
     '</g></svg>'
   );
 
@@ -5490,14 +5592,21 @@ const plotDescriptionId = `plot-description-${vue.useId()}`;
 const legendDescriptionId = `legend-description-${vue.useId()}`;
 
 const plainText = (html: string | undefined): string => {
-  // Return the text of the given HTML (e.g., "<i>I<sub>K,r</sub></i>" becomes "IK,r").
-  // Note: we parse our HTML in a separate document, so that nothing in it gets loaded or run (e.g., an image).
+  // Return the text of the given HTML, as shown on screen (e.g., "<i>I<sub>K,r</sub></i>" becomes "IK,r").
+  // Note #1: we sanitise our HTML first, like when we show it, so that we don't return some text that is never shown
+  //          (e.g., that of a script), be it to assistive technologies (see plotLabel), in a tooltip (see
+  //          onLegendPointerEnter()), or in a CSV file (see exportToCsv()).
+  // Note #2: we parse our HTML in a separate document, so that nothing in it gets loaded or run (e.g., an image).
 
-  return html ? (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').trim() : '';
+  const sanitisedHtml = common.sanitiseHtml(html);
+
+  return sanitisedHtml
+    ? (new DOMParser().parseFromString(sanitisedHtml, 'text/html').body.textContent ?? '').trim()
+    : '';
 };
 
-const plotLabel = vue.computed<string>(() => {
-  // Our plot, as described to assistive technologies, i.e. based on the titles of our axes, if any.
+const axesLabel = (): string => {
+  // Return our plot, as described by the titles of our axes, or an empty string if we don't have any.
 
   const xAxisTitle = plainText(props.data.xAxis?.title);
   const yAxisTitle = plainText(props.data.yAxis?.title);
@@ -5510,7 +5619,20 @@ const plotLabel = vue.computed<string>(() => {
     return `Plot of ${yAxisTitle}`;
   }
 
-  return xAxisTitle ? `Plot against ${xAxisTitle}` : 'Plot';
+  return xAxisTitle ? `Plot against ${xAxisTitle}` : '';
+};
+
+const plotLabel = vue.computed<string>(() => {
+  // Our plot, as described to assistive technologies, i.e. based on our plot title and the titles of our axes, if any.
+
+  const title = plainText(props.data.title);
+  const axes = axesLabel();
+
+  if (title) {
+    return axes ? `${title} (${axes})` : title;
+  }
+
+  return axes || 'Plot';
 });
 
 const panBy = (axisKey: AxisKey, direction: 1 | -1): void => {
@@ -6026,6 +6148,90 @@ const fontAscent = (font: string): number => {
   return measureContext.measureText('0').fontBoundingBoxAscent;
 };
 
+// Our plot title, which takes some space on one side of our plot (see plotTitleSize()), i.e. above our plotting area,
+// below our X axis, to the left of our Y axis, or between our plotting area and our legend.
+
+const PLOT_TITLE_POSITIONS: PlotTitlePosition[] = ['top', 'left', 'right', 'bottom'];
+
+const plotTitlePosition = vue.computed<PlotTitlePosition | undefined>(() => {
+  // Return where our plot title is, if we have one, i.e. at the top of our plot unless we are told otherwise (and
+  // validly so).
+  // Note: a title that has no text once sanitised (e.g., some whitespace or only markup that gets stripped) would show
+  //       nothing, so we don't want it to take any space.
+
+  if (!plainText(props.data.title)) {
+    return undefined;
+  }
+
+  const position = props.data.titlePosition;
+
+  return position && PLOT_TITLE_POSITIONS.includes(position) ? position : 'top';
+});
+
+const plotTitleSize = (position: PlotTitlePosition): number => {
+  // Return the size of our plot title, if it is at the given position.
+
+  return plotTitlePosition.value === position ? PLOT_TITLE_SIZE : 0;
+};
+
+const plotTitleDirection = (): TextDirection => {
+  // Return the direction in which our plot title reads, i.e. from bottom to top when it is on the left of our plot
+  // (like our Y axis title) and from top to bottom when it is on the right of our plot.
+
+  return plotTitlePosition.value === 'left'
+    ? 'bottomToTop'
+    : plotTitlePosition.value === 'right'
+      ? 'topToBottom'
+      : 'leftToRight';
+};
+
+const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleValue => {
+  // Return the style of our plot title, which is centred on our plotting area. Above our plotting area, below our X
+  // axis, or to the left of our Y axis, it is at the outer edge of the space that it takes, i.e. away from our plotting
+  // area, so that it doesn't get too close to our tick labels. Between our plotting area and our legend, it is in the
+  // middle of the space that it takes.
+  // Note: our plot title can't be longer than our plotting area, so that it doesn't run over our Y axis, our legend, or
+  //       a neighbouring plot. If it is too long, then it gets truncated with an ellipsis (see the axis-title class).
+  //       The same goes for our axis titles (see our template).
+
+  const fontSize = `${PLOT_TITLE_FONT_SIZE}px`;
+
+  if (position === 'top' || position === 'bottom') {
+    const top =
+      position === 'top'
+        ? rect.top - PLOT_TITLE_SIZE + PLOT_TITLE_GAP
+        : rect.top + rect.height + plotXAxisSpace.value + PLOT_TITLE_SIZE - PLOT_TITLE_GAP - PLOT_TITLE_FONT_SIZE;
+
+    return {
+      left: `${rect.left + 0.5 * rect.width}px`,
+      top: `${top}px`,
+      maxWidth: `${rect.width}px`,
+      fontSize,
+      transform: 'translateX(-50%)'
+    };
+  }
+
+  if (position === 'right') {
+    return {
+      left: `${rect.left + rect.width + 0.5 * (PLOT_TITLE_SIZE - PLOT_TITLE_FONT_SIZE)}px`,
+      top: `${rect.top + 0.5 * rect.height}px`,
+      maxHeight: `${rect.height}px`,
+      fontSize,
+      writingMode: 'vertical-rl',
+      transform: 'translateY(-50%)'
+    };
+  }
+
+  return {
+    left: `${PLOT_TITLE_GAP}px`,
+    top: `${rect.top + 0.5 * rect.height}px`,
+    maxHeight: `${rect.height}px`,
+    fontSize,
+    writingMode: 'vertical-rl',
+    transform: 'translateY(-50%) rotate(180deg)'
+  };
+};
+
 // Our Y axis size.
 
 let naturalYAxisSize = 0;
@@ -6052,23 +6258,51 @@ const yAxisSize = (): number => {
 
   const sharedMargins = marginsAligners.x.sharedMargins();
 
-  return sharedMargins ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize()) : naturalYAxisSize;
+  return sharedMargins
+    ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize() - leftPadding())
+    : naturalYAxisSize;
 };
 
-// Right margin, which we use to make sure that our legend and last X tick label are not cut off.
+const leftPadding = (): number => {
+  // Return the space that we need to the left of our Y axis title, i.e. for our plot title, if it is on the left, or
+  // for the plot title of the other plots in our X axis alignment group, if any of them has one on the left, so that
+  // our Y axis titles line up (see MarginsAligner).
 
-const legendRightMargin = (): number => {
-  // Return the right margin needed by our legend (if any), with a margin on both sides of it (see legendLeft).
+  return Math.max(plotTitleSize('left'), marginsAligners.x.sharedMargins()?.outerStart ?? 0);
+};
+
+// Right margin, which we use to make sure that our plot title (if it is on the right), legend, and last X tick label
+// are not cut off.
+
+const legendSize = (): number => {
+  // Return the room needed by our legend (if any), with a margin on both sides of it (see legendLeft).
+
+  return legendWidth ? Math.ceil(LEGEND_LEFT_MARGIN + legendWidth + LEGEND_RIGHT_MARGIN) : 0;
+};
+
+const naturalRightMargin = (): number => {
+  // Return the right margin needed by our plot title, if it is on the right (and therefore between our plotting area
+  // and our legend), and by our legend (if any).
   // Note: this is our natural right margin, i.e. the right margin that we share with the other plots in our X axis
   //       alignment group, if any (see updateMarginsAsync()).
 
-  return legendWidth ? Math.ceil(LEGEND_LEFT_MARGIN + legendWidth + LEGEND_RIGHT_MARGIN) : 0;
+  return plotTitleSize('right') + legendSize();
+};
+
+const rightTitleSpace = (): number => {
+  // Return the space that we need between our plotting area and our legend, i.e. for our plot title, if it is on the
+  // right, or for the plot title of the other plots in our X axis alignment group, if any of them has one on the right,
+  // so that our legends line up (see MarginsAligner).
+
+  return Math.max(plotTitleSize('right'), marginsAligners.x.sharedMargins()?.innerEnd ?? 0);
 };
 
 const rightMargin = (): number => {
   // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
   // shared right margin) and for half our last X tick label (since it is centred on its tick), with a margin on its
-  // right side.
+  // right side. Our plot title, if it is on the right (or the space that we leave for that of the other plots in our X
+  // axis alignment group, see rightTitleSpace()), is between our plotting area and our legend, so it is part of the
+  // room that our legend needs, but it doesn't affect our last X tick label, which is below it.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
@@ -6080,36 +6314,57 @@ const rightMargin = (): number => {
 
   const lastXValue = tickValues.x[tickValues.x.length - 1];
   const sharedMargins = marginsAligners.x.sharedMargins();
-  const legendSize = sharedMargins ? Math.max(legendRightMargin(), sharedMargins.end) : legendRightMargin();
+  const titleAndLegendSize = rightTitleSpace() + legendSize();
+  const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
   const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) + LEGEND_RIGHT_MARGIN : 0;
 
-  return Math.ceil(Math.max(legendSize, lastXTickLabelSize));
+  return Math.ceil(Math.max(legendMargin, lastXTickLabelSize));
 };
 
-// Top and bottom margins, i.e. the space above our plotting area (none) and below it (taken by our X axis), which we
-// share with the other plots in our Y axis alignment group, if any (see marginsAligners), so that our plotting areas
-// line up when side by side.
+// Top and bottom margins, i.e. the space above our plotting area (taken by our plot title, if it is at the top) and
+// below it (taken by our X axis and by our plot title, if it is at the bottom), which we share with the other plots in
+// our Y axis alignment group, if any (see marginsAligners), so that our plotting areas line up when side by side.
 
-const naturalBottomMargin = (): number => {
+const xAxisSize = (): number => {
   // Return the size of our X axis, including its title, if any (see the X axis in createPlot()).
 
   return props.data.xAxis?.title ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
 };
 
-const topPadding = (): number => {
-  // Return the space that we need above our plotting area for it to line up with that of the other plots in our Y axis
-  // alignment group, if any.
+const xAxisSpace = (): number => {
+  // Return the space that we need between our plotting area and our plot title, if it is at the bottom, i.e. for our X
+  // axis, or for the X axis of the other plots in our Y axis alignment group, if any of them has a taller one, so that
+  // our plot titles line up (see MarginsAligner).
 
-  return marginsAligners.y.sharedMargins()?.start ?? 0;
+  return Math.max(xAxisSize(), marginsAligners.y.sharedMargins()?.innerEnd ?? 0);
+};
+
+const naturalTopMargin = (): number => {
+  // Return the size of our plot title, if it is at the top.
+
+  return plotTitleSize('top');
+};
+
+const naturalBottomMargin = (): number => {
+  // Return the size of our X axis and of our plot title, if it is at the bottom.
+
+  return xAxisSize() + plotTitleSize('bottom');
+};
+
+const topPadding = (): number => {
+  // Return the space that we need above our plotting area, i.e. for our plot title, if it is at the top, and for our
+  // plotting area to line up with that of the other plots in our Y axis alignment group, if any.
+
+  return Math.max(naturalTopMargin(), marginsAligners.y.sharedMargins()?.start ?? 0);
 };
 
 const bottomPadding = (): number => {
-  // Return the space that we need below our X axis for our plotting area to line up with that of the other plots in our
-  // Y axis alignment group, if any.
+  // Return the space that we need below our X axis, i.e. for our plot title, if it is at the bottom, and for our
+  // plotting area to line up with that of the other plots in our Y axis alignment group, if any.
+  // Note: our plot title is below the space that we leave for our X axis (see xAxisSpace()), which may be taller than
+  //       our X axis, so that our plot title lines up with that of the other plots in our group.
 
-  const sharedMargins = marginsAligners.y.sharedMargins();
-
-  return sharedMargins ? Math.max(0, sharedMargins.end - naturalBottomMargin()) : 0;
+  return Math.max(xAxisSpace() + plotTitleSize('bottom'), marginsAligners.y.sharedMargins()?.end ?? 0) - xAxisSize();
 };
 
 // Update our margins asynchronously, i.e. after our plot has been laid out and we know how much space it needs for its
@@ -6122,9 +6377,10 @@ const bottomPadding = (): number => {
 //          each other's margins. Our natural left margin depends on our Y tick labels, i.e. on the height of our
 //          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
 //          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
-//          right margin only accounts for our legend (see legendRightMargin()) and each plot makes room for its own
-//          last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick label needs more
-//          room than our shared right margin has a narrower plotting area than the other plots in our group.
+//          right margin only accounts for our legend and plot title (see naturalRightMargin()) and each plot makes room
+//          for its own last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick
+//          label needs more room than our shared right margin has a narrower plotting area than the other plots in our
+//          group.
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
@@ -6148,15 +6404,18 @@ const updateMarginsAsync = (): void => {
     }
 
     // Give our natural margins to our margins aligners, which only do something if they have changed.
-    // Note: our natural right margin only accounts for our legend (see legendRightMargin()).
+    // Note: our natural right margin only accounts for our legend and plot title (see naturalRightMargin()).
 
     marginsAligners.x.setNaturalMargins({
-      start: naturalYAxisSize + yAxisTitleSize(),
-      end: legendRightMargin()
+      start: naturalYAxisSize + yAxisTitleSize() + plotTitleSize('left'),
+      end: naturalRightMargin(),
+      outerStart: plotTitleSize('left'),
+      innerEnd: plotTitleSize('right')
     });
     marginsAligners.y.setNaturalMargins({
-      start: 0,
-      end: naturalBottomMargin()
+      start: naturalTopMargin(),
+      end: naturalBottomMargin(),
+      innerEnd: xAxisSize()
     });
   });
 };
@@ -8025,7 +8284,7 @@ const createPlot = (width: number, height: number): void => {
       mode: 2,
       width,
       height,
-      padding: [topPadding, rightMargin, bottomPadding, 0],
+      padding: [topPadding, rightMargin, bottomPadding, leftPadding],
       legend: {
         show: false
       },
@@ -8222,7 +8481,7 @@ const updatePlot = (): void => {
   // Create or update our plot.
   // Note: we only (re)create our plot if needed since it is much cheaper to update its data.
 
-  const signature = `${props.data.traces.length}::${titles}::${isDarkMode.value}::${logAxes.value.x}::${logAxes.value.y}`;
+  const signature = `${props.data.traces.length}::${titles}::${plotTitlePosition.value ?? ''}::${isDarkMode.value}::${logAxes.value.x}::${logAxes.value.y}`;
   const newLegendWidth = measureLegendWidth();
   const legendWidthChanged = newLegendWidth !== legendWidth;
 
@@ -8401,6 +8660,18 @@ vue.watch(
   },
   { immediate: true }
 );
+
+// Update our plot when our plot title gets shown, hidden, or moved, so that it gets (or stops getting) some space.
+// Note: our data may be mutated rather than replaced (e.g., data.title = 'Foo'), in which case our template would show
+//       our plot title right away, but the above watcher wouldn't get triggered, so our plot title would overlap our
+//       plotting area or tick labels. Changing the text of our plot title, though, doesn't change the space that it
+//       takes (see plotTitleSize()), so there is nothing to do then.
+
+vue.watch(plotTitlePosition, () => {
+  void vue.nextTick().then(() => {
+    updatePlot();
+  });
+});
 
 // Make an axis logarithmic (or not) and show (or hide) its grid lines when our data says something else about them than
 // it last did (see logAxes and gridAxes), as if the user had done it using our context menu (so that, for a logarithmic
@@ -8641,9 +8912,30 @@ vue.watch(
     white-space: nowrap;
   }
 
+  /**
+   * Note #1: our axis titles and plot title can't be longer than our plotting area (see our template and
+   *          plotTitleStyle()), so if one of them is too long, then it gets truncated with an ellipsis.
+   * Note #2: we hide (rather than clip) the overflow of a title on both axes, since some browsers (e.g., Safari) don't
+   *          add an ellipsis to a vertical title (e.g., our Y axis title) if its overflow is only clipped along its
+   *          length. (We can't hide it along its length and leave it visible across, since it would then be scrollable
+   *          across, and we can't clip it along its length and hide it across, since it would then be hidden on both
+   *          axes anyway.)
+   * Note #3: a title is hidden at its padding box, so we give it some padding along its length, so that the ink of its
+   *          first and last glyphs can stick out of its content box (e.g., the overhang of italic text), and across, so
+   *          that the ink of its glyphs can stick out of its line (e.g., the descenders and accents of its glyphs,
+   *          since its line height is 1). We cancel the latter padding with a negative margin, so that our titles are
+   *          positioned as if they had no padding across. (The export of a title is clipped along its length like on
+   *          screen, but not across, see svgTitle().)
+   */
+
   .axis-title {
     position: absolute;
+    margin-block: -0.5em;
+    padding-block: 0.5em;
+    padding-inline: 3px;
+    overflow: hidden;
     line-height: 1;
+    text-overflow: ellipsis;
     white-space: nowrap;
     pointer-events: none;
     user-select: none;

@@ -29,6 +29,7 @@ export type {
   PlotPointCounts,
   PlotRanges,
   PlotRangesToSet,
+  PlotTitlePosition,
   PlotTrace
 } from './src/widgets/PlotWidget.vue';
 export { default, default as OpenCORPlot } from './src/widgets/PlotWidget.vue';

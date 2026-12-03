@@ -50,6 +50,15 @@ describe('sameMargins()', () => {
     expect(sameMargins({ start: 1, end: 2 }, { start: 1, end: 3 })).toBe(false);
   });
 
+  it('returns whether the outer part of some start margins is the same', () => {
+    expect(sameMargins({ start: 1, end: 2, outerStart: 1 }, { start: 1, end: 2, outerStart: 1 })).toBe(true);
+    expect(sameMargins({ start: 1, end: 2, outerStart: 0 }, { start: 1, end: 2 })).toBe(true);
+    expect(sameMargins({ start: 1, end: 2, outerStart: 1 }, { start: 1, end: 2 })).toBe(false);
+    expect(sameMargins({ start: 1, end: 2, innerEnd: 1 }, { start: 1, end: 2, innerEnd: 1 })).toBe(true);
+    expect(sameMargins({ start: 1, end: 2, innerEnd: 0 }, { start: 1, end: 2 })).toBe(true);
+    expect(sameMargins({ start: 1, end: 2, innerEnd: 1 }, { start: 1, end: 2 })).toBe(false);
+  });
+
   it('returns that no margins are only the same as no margins', () => {
     expect(sameMargins(undefined, undefined)).toBe(true);
     expect(sameMargins({ start: 1, end: 2 }, undefined)).toBe(false);
@@ -100,6 +109,72 @@ describe('MarginsAligner', () => {
     expect(plot1.nbOfCalls()).toBe(2);
     expect(plot2.nbOfCalls()).toBe(1);
     expect(plot3.nbOfCalls()).toBe(1);
+  });
+
+  it('shares the outer part of the start margins separately from the rest of them', () => {
+    // Our first plot has a wide Y axis, while our second plot has a narrow Y axis and a plot title on the left. So,
+    // both plots must leave room for a plot title on the left and a wide Y axis, so that their Y axis titles line up.
+
+    const group = Symbol('group');
+    const plot1 = testAligner(group, { start: 60, end: 20 });
+    const plot2 = testAligner(group, { start: 50, end: 10, outerStart: 24 });
+
+    for (const plot of [plot1, plot2]) {
+      expect(plot.aligner.sharedMargins()).toEqual({ start: 84, end: 20, outerStart: 24 });
+    }
+
+    // Our second plot no longer has a plot title on the left.
+
+    plot2.aligner.setNaturalMargins({ start: 26, end: 10 });
+
+    for (const plot of [plot1, plot2]) {
+      expect(plot.aligner.sharedMargins()).toEqual({ start: 60, end: 20 });
+    }
+
+    expect(plot1.nbOfCalls()).toBe(3);
+    expect(plot2.nbOfCalls()).toBe(2);
+  });
+
+  it('shares the inner part of the end margins separately from the rest of them', () => {
+    // Our first plot has a wide legend, while our second plot has a narrow legend and a plot title on the right
+    // (between its plotting area and its legend). So, both plots must leave room for a plot title on the right and for
+    // a wide legend, so that their legends line up.
+
+    const group = Symbol('group');
+    const plot1 = testAligner(group, { start: 10, end: 100 });
+    const plot2 = testAligner(group, { start: 10, end: 80, innerEnd: 24 });
+
+    for (const plot of [plot1, plot2]) {
+      expect(plot.aligner.sharedMargins()).toEqual({ start: 10, end: 124, innerEnd: 24 });
+    }
+
+    // Our second plot no longer has a plot title on the right.
+
+    plot2.aligner.setNaturalMargins({ start: 10, end: 56 });
+
+    for (const plot of [plot1, plot2]) {
+      expect(plot.aligner.sharedMargins()).toEqual({ start: 10, end: 100 });
+    }
+
+    expect(plot1.nbOfCalls()).toBe(3);
+    expect(plot2.nbOfCalls()).toBe(2);
+  });
+
+  it('shares the X axis part of the bottom margins separately from the rest of them', () => {
+    // Our first plot has an X axis without a title and a plot title at the bottom (below its X axis), while our second
+    // plot has an X axis with a title. So, both plots must leave room for an X axis with a title and for a plot title
+    // at the bottom, so that their plot titles line up.
+
+    const group = Symbol('group');
+    const plot1 = testAligner(group, { start: 0, end: 44, innerEnd: 20 });
+    const plot2 = testAligner(group, { start: 0, end: 37, innerEnd: 37 });
+
+    for (const plot of [plot1, plot2]) {
+      expect(plot.aligner.sharedMargins()).toEqual({ start: 0, end: 61, innerEnd: 37 });
+    }
+
+    expect(plot1.nbOfCalls()).toBe(2);
+    expect(plot2.nbOfCalls()).toBe(1);
   });
 
   it('only lets its plot know when its shared margins change', () => {
