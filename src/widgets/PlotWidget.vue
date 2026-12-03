@@ -3501,6 +3501,15 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANI
   // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes,
   // animating our reset over the given duration, and have the plots with which our axes are synchronised, if any, do
   // the same with them.
+  // Note: we drop our pending wheel zoom, if any, since it comes from wheel events that happened before our reset, so
+  //       it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel).
+
+  if (wheelRafId !== undefined) {
+    common.cancelFrame(wheelRafId);
+
+    wheelRafId = undefined;
+    pendingWheelZoom = undefined;
+  }
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
