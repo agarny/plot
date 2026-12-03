@@ -523,6 +523,7 @@ export interface PlotMemoryUsage {
  * The payload of the `contextMenu` event, which is emitted rather than showing our context menu when the
  * `customContextMenu` prop is set, so that a custom context menu can be shown instead. Once it has been hidden, call
  * the `contextMenuHidden()` method, so that the plot can get the keyboard focus back, if needed.
+ *
  * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g., a
  * click) that chose it, and it shouldn't move the keyboard focus afterwards (calling `contextMenuHidden()` instead),
  * since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that gets closed when
@@ -3501,15 +3502,8 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANI
   // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes,
   // animating our reset over the given duration, and have the plots with which our axes are synchronised, if any, do
   // the same with them.
-  // Note: we drop our pending wheel zoom, if any, since it comes from wheel events that happened before our reset, so
-  //       it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel).
 
-  if (wheelRafId !== undefined) {
-    common.cancelFrame(wheelRafId);
-
-    wheelRafId = undefined;
-    pendingWheelZoom = undefined;
-  }
+  dropPendingWheelZoom(axisKeys);
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
@@ -3684,6 +3678,8 @@ const applyGroupZoom = (axisKey: AxisKey, zoomRange: Range | undefined, duration
     zoomRanges = { ...zoomRanges, [axisKey]: zoomRange };
   } else {
     delete zoomRanges[axisKey];
+
+    dropPendingWheelZoom([axisKey]);
   }
 
   animateScales({ [axisKey]: zoomRange ?? null }, duration);
@@ -5064,6 +5060,34 @@ const onRangeEditorPointerDown = (event: PointerEvent): void => {
 
   if (!rangeEditorRef.value?.contains(event.target as Node)) {
     closeRangeEditor(true);
+  }
+};
+
+const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
+  // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
+  // because a plot with which they are synchronised is resetting it, see resetZoom() and applyGroupZoom()), and our
+  // pending wheel zoom comes from wheel events that happened before that reset, so it would otherwise get applied after
+  // it (e.g., if the user presses 0 right after using the mouse wheel). We only drop the given axes, so that our
+  // pending wheel zoom still gets applied to the axes that are not being reset, if any.
+
+  if (!pendingWheelZoom) {
+    return;
+  }
+
+  const remainingAxisKeys = pendingWheelZoom.axisKeys.filter((axisKey: AxisKey) => !axisKeys.includes(axisKey));
+
+  if (remainingAxisKeys.length) {
+    pendingWheelZoom = { ...pendingWheelZoom, axisKeys: remainingAxisKeys };
+
+    return;
+  }
+
+  pendingWheelZoom = undefined;
+
+  if (wheelRafId !== undefined) {
+    common.cancelFrame(wheelRafId);
+
+    wheelRafId = undefined;
   }
 };
 
