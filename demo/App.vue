@@ -149,6 +149,12 @@
           </select>
         </label>
         <label class="demo-field">
+          <span>Title</span>
+          <select v-model="titlePosition">
+            <option v-for="(name, value) in TITLE_POSITIONS" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
           <span>Theme</span>
           <select v-model="theme">
             <option value="system">System</option>
@@ -277,7 +283,8 @@ import OpenCORPlot, {
   type PlotMarkerType,
   type PlotMemoryUsage,
   type PlotRanges,
-  type PlotTheme
+  type PlotTheme,
+  type PlotTitlePosition
 } from '../index';
 import {
   BENCHMARK_INTERACTIONS,
@@ -305,6 +312,7 @@ const nbOfInstances = vue.ref<number>(1);
 const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
+const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
@@ -737,14 +745,25 @@ vue.watch(nbOfInstances, (newNbOfInstances: number) => {
   instanceLegends.value = instanceLegends.value.slice(0, newNbOfInstances);
 });
 
-// Our data, as given to our instances, i.e. with our axis, line, and marker options applied to it.
+// Our data, as given to our instances, i.e. with our title, axis, line, and marker options applied to it.
 // Note #1: we only create new data objects when our data or our options change, since giving new data to our instances
 //          makes them update their plot.
 // Note #2: with mixed lines (or markers), each of our traces has another type of line (or marker) other than none, so
 //          that they can be told apart and compared.
 // Note #3: with default markers, our traces have no marker style, i.e. they only have markers if they have fewer than
 //          20 points, so our other marker options don't apply.
+// Note #4: with mixed titles, each of our instances has its title at another position, so that we can check that their
+//          plotting areas still line up.
 
+const TITLE_POSITIONS: Record<typeof titlePosition.value, string> = {
+  none: 'None',
+  top: 'Top',
+  left: 'Left',
+  right: 'Right',
+  bottom: 'Bottom',
+  mixed: 'Mixed'
+};
+const MIXED_TITLE_POSITIONS: PlotTitlePosition[] = ['top', 'left', 'right', 'bottom'];
 const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | undefined> = {
   auto: undefined,
   fromZero: [0, null],
@@ -823,6 +842,13 @@ const plottedDatasets = vue.computed<PlotData[]>(() => {
 
   return datasets.value.map((data, index) => ({
     ...data,
+    title: titlePosition.value === 'none' ? undefined : `Plot <i>#${index + 1}</i>`,
+    titlePosition:
+      titlePosition.value === 'none'
+        ? undefined
+        : titlePosition.value === 'mixed'
+          ? MIXED_TITLE_POSITIONS[index % MIXED_TITLE_POSITIONS.length]
+          : titlePosition.value,
     xAxis: { ...data.xAxis, ...instanceAxesSettings(index).x },
     yAxis: { ...data.yAxis, range, ...instanceAxesSettings(index).y },
     traces: data.traces.map((trace, traceIndex) => ({
