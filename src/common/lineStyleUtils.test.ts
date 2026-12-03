@@ -35,7 +35,7 @@ describe('isValidColor()', () => {
     expect(isValidColor('red')).toBe(true);
     expect(isValidColor('blu')).toBe(true);
 
-    for (const color of ['', ' ', 255, undefined, null]) {
+    for (const color of ['', ' ', 'currentColor', ' CURRENTCOLOR ', 255, undefined, null]) {
       expect(isValidColor(color)).toBe(false);
     }
   });

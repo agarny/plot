@@ -81,11 +81,13 @@ export const isValidColor = (value: unknown): value is string => {
   // Return whether the given value is a colour that a canvas understands, i.e. that we can draw with. Otherwise, a
   // canvas would ignore it and draw with whatever colour it was using (e.g., that of the previous trace), while our SVG
   // export would use another one (e.g., black).
-  // Note: a canvas ignores a colour that it doesn't understand, so we assign our colour to a canvas that uses two
-  //       different colours. If our colour is understood, then the canvas uses it both times, otherwise it keeps using
-  //       those two different colours. If we can't create a canvas, then we accept any non-empty colour.
+  // Note #1: a canvas ignores a colour that it doesn't understand, so we assign our colour to a canvas that uses two
+  //          different colours. If our colour is understood, then the canvas uses it both times, otherwise it keeps
+  //          using those two different colours. If we can't create a canvas, then we accept any non-empty colour.
+  // Note #2: we don't accept currentColor, which a canvas that is not in a document (like ours) understands as black,
+  //          while our legend and our SVG export would understand it as the colour of our text.
 
-  if (typeof value !== 'string' || !value.trim()) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().toLowerCase() === 'currentcolor') {
     return false;
   }
 
