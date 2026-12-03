@@ -3114,10 +3114,18 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
     // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
     // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
     // nothing to autorange to, so we only use the end that was given, if any (see partialRange()).
+    // Note: we only consider the traces that were hidden using our legend, i.e. not the series of a plot with no traces
+    //       nor a trace that is not displayed (see isTraceDisplayed()), since their series are also never shown (see
+    //       createPlot()).
 
     const lastAutoRange = lastAutoRanges[axisKey];
 
-    if (lastAutoRange && u.series.some((series: uPlot.Series, index: number) => index > 0 && !series.show)) {
+    if (
+      lastAutoRange &&
+      props.data.traces.some(
+        (_trace: PlotTrace, index: number) => isTraceDisplayed(index) && !(traceVisibilities.value[index] ?? true)
+      )
+    ) {
       return partialRange(range, lastAutoRange);
     }
 
