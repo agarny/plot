@@ -1,4 +1,10 @@
-import { colorOpacity, isValidColor, LEGEND_SWATCH_HEIGHT, LEGEND_SWATCH_WIDTH } from './lineStyleUtils';
+import {
+  colorOpacity,
+  isValidColor,
+  LEGEND_SWATCH_HEIGHT,
+  LEGEND_SWATCH_WIDTH,
+  type ResolvedLineStyle
+} from './lineStyleUtils';
 
 // The style of the markers of a trace (see PlotMarkerStyle in PlotWidget.vue).
 // Note #1: like Plotly, the size of a marker is the width and height of the square in which its shape fits, outline
@@ -99,6 +105,21 @@ export const markerColor = (style: ResolvedMarkerStyle): string => {
   // no line), i.e. its fill, unless it has no fill or its fill is transparent, in which case its outline colour.
 
   return isOpenMarker(style.type) || colorOpacity(style.fill)[1] === 0 ? style.lineColor : style.fill;
+};
+
+export const traceColor = (
+  lineStyle: ResolvedLineStyle | undefined,
+  markers: ResolvedMarkerStyle | undefined
+): string => {
+  // Return the colour of a trace with the given line style and markers (e.g., for its hover points and live point),
+  // i.e. that of its line, if it can be seen (i.e. if it is not of type none and its colour is not fully transparent),
+  // or otherwise that of its markers (see markerColor()), if it has some, or that of its line (which can't be seen).
+
+  if (markers && (!lineStyle || lineStyle.type === 'none' || colorOpacity(lineStyle.color)[1] === 0)) {
+    return markerColor(markers);
+  }
+
+  return lineStyle?.color ?? 'transparent';
 };
 
 export const markerPadding = (style: ResolvedMarkerStyle): number => {

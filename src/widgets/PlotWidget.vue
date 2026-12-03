@@ -2987,12 +2987,10 @@ const isTraceShown = (index: number, visibilities: boolean[] = traceVisibilities
 };
 
 const traceColor = (index: number): string => {
-  // Return the colour of the given trace, i.e. that of its line, if it has one, or that of its markers, if it has some.
+  // Return the colour of the given trace, i.e. that of its line, if it can be seen, or that of its markers, if it has
+  // some (see traceColor() in markerStyleUtils.ts).
 
-  const lineStyle = traceLineStyles.value[index];
-  const markers = lineStyle?.type === 'none' ? traceMarkers(index) : undefined;
-
-  return markers ? markerStyleUtils.markerColor(markers) : (lineStyle?.color ?? 'transparent');
+  return markerStyleUtils.traceColor(traceLineStyles.value[index], traceMarkers(index));
 };
 
 const anyMarkers = (u: uPlot): boolean => {

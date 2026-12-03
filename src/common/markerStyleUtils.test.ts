@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { LEGEND_SWATCH_HEIGHT, LEGEND_SWATCH_WIDTH } from './lineStyleUtils';
+import { LEGEND_SWATCH_HEIGHT, LEGEND_SWATCH_WIDTH, type LineType, type ResolvedLineStyle } from './lineStyleUtils';
 import {
   addMarker,
   DEFAULT_MARKER_LINE_THICKNESS,
@@ -18,7 +18,8 @@ import {
   markerPadding,
   markerPathData,
   type ResolvedMarkerStyle,
-  resolvedMarkerStyle
+  resolvedMarkerStyle,
+  traceColor
 } from './markerStyleUtils';
 
 const RED = '#ff0000';
@@ -85,7 +86,7 @@ describe('resolvedMarkerStyle()', () => {
   });
 });
 
-// isOpenMarker() and markerColor().
+// isOpenMarker(), markerColor(), and traceColor().
 
 describe('isOpenMarker()', () => {
   it('only considers markers that are made of lines as open', () => {
@@ -103,6 +104,29 @@ describe('markerColor()', () => {
     expect(markerColor(style({ type: 'plus', fill: BLUE }))).toBe(RED);
     expect(markerColor(style({ fill: 'transparent' }))).toBe(RED);
     expect(markerColor(style({ fill: '#0000ff00', lineColor: BLUE }))).toBe(BLUE);
+  });
+});
+
+describe('traceColor()', () => {
+  const line = (type: LineType, color: string): ResolvedLineStyle => ({ type, color, thickness: 2 });
+
+  it('uses the colour of the line of a trace that can be seen', () => {
+    expect(traceColor(line('solid', BLUE), style({}))).toBe(BLUE);
+    expect(traceColor(line('dash', '#0000ff80'), style({}))).toBe('#0000ff80');
+    expect(traceColor(line('solid', BLUE), undefined)).toBe(BLUE);
+  });
+
+  it('uses the colour of the markers of a trace whose line has no type or is fully transparent', () => {
+    expect(traceColor(line('none', BLUE), style({}))).toBe(RED);
+    expect(traceColor(line('solid', '#00000000'), style({}))).toBe(RED);
+    expect(traceColor(line('solid', 'transparent'), style({ fill: 'transparent', lineColor: BLUE }))).toBe(BLUE);
+    expect(traceColor(undefined, style({}))).toBe(RED);
+  });
+
+  it('uses the colour of the line of a trace that has no markers, even if it cannot be seen', () => {
+    expect(traceColor(line('none', BLUE), undefined)).toBe(BLUE);
+    expect(traceColor(line('solid', 'transparent'), undefined)).toBe('transparent');
+    expect(traceColor(undefined, undefined)).toBe('transparent');
   });
 });
 
