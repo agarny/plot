@@ -101,10 +101,12 @@ export const markerColor = (style: ResolvedMarkerStyle): string => {
   return isOpenMarker(style.type) || colorOpacity(style.fill)[1] === 0 ? style.lineColor : style.fill;
 };
 
-export const markerPadding = (size: number): number => {
-  // Return the autorange padding (in CSS pixels) for markers of the given size, like Plotly.
+export const markerPadding = (style: ResolvedMarkerStyle): number => {
+  // Return the autorange padding (in CSS pixels) for markers of the given style, i.e., like Plotly, more than half their
+  // size, but at least 3 pixels and, unlike Plotly, at least how far they reach from their point (e.g., because of a
+  // thick outline, see markerDrawing()), so that they are fully shown.
 
-  return Math.max(size / 1.6, 3);
+  return Math.max(style.size / 1.6, 3, markerDrawing(style)?.reach ?? 0);
 };
 
 // How to draw the markers of a trace (see Note #1 and Note #2 above).

@@ -110,9 +110,16 @@ describe('markerColor()', () => {
 
 describe('markerPadding()', () => {
   it('pads by more than half the size of a marker, but by at least 3 pixels', () => {
-    expect(markerPadding(DEFAULT_MARKER_SIZE)).toBe(3.75);
-    expect(markerPadding(16)).toBe(10);
-    expect(markerPadding(2)).toBe(3);
+    expect(markerPadding(style({}))).toBe(3.75);
+    expect(markerPadding(style({ size: 16 }))).toBe(10);
+    expect(markerPadding(style({ size: 2 }))).toBe(3);
+    expect(markerPadding(style({ type: 'none', size: 16 }))).toBe(10);
+  });
+
+  it('pads by at least how far a marker reaches from its point, e.g., because of a thick outline', () => {
+    expect(markerPadding(style({ fill: 'transparent', lineThickness: 10 }))).toBe(18);
+    expect(markerPadding(style({ type: 'plus', size: 4, lineThickness: 4 }))).toBe(8);
+    expect(markerPadding(style({ lineThickness: 4 }))).toBe(9);
   });
 });
 

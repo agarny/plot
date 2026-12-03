@@ -3063,7 +3063,7 @@ const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRa
 
     if (markers) {
       const traceRange = finiteDataRange(u, axisKey, i);
-      const tracePadding = padding + markerStyleUtils.markerPadding(markers.size);
+      const tracePadding = padding + markerStyleUtils.markerPadding(markers);
 
       if (traceRange) {
         if (givenMin === undefined) {
