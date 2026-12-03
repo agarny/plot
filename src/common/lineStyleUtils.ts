@@ -60,10 +60,56 @@ const DASH_PATTERNS: Record<LineType, readonly number[]> = {
   dashDotDot: [DASH, SPACE, DOT, SPACE, DOT, SPACE]
 };
 
+let colorContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
+
+const canvasColorContext = (): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
+  // Return a canvas context with which to check colours (see isValidColor()), if we can create one (i.e. not when we
+  // are not in a browser, e.g., when testing).
+
+  if (!colorContext) {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      colorContext = new OffscreenCanvas(1, 1).getContext('2d');
+    } else if (typeof document !== 'undefined') {
+      colorContext = document.createElement('canvas').getContext('2d');
+    }
+  }
+
+  return colorContext;
+};
+
+export const isValidColor = (value: unknown): value is string => {
+  // Return whether the given value is a colour that a canvas understands, i.e. that we can draw with. Otherwise, a
+  // canvas would ignore it and draw with whatever colour it was using (e.g., that of the previous trace), while our SVG
+  // export would use another one (e.g., black).
+  // Note: a canvas ignores a colour that it doesn't understand, so we assign our colour to a canvas that uses two
+  //       different colours. If our colour is understood, then the canvas uses it both times, otherwise it keeps using
+  //       those two different colours. If we can't create a canvas, then we accept any non-empty colour.
+
+  if (typeof value !== 'string' || !value.trim()) {
+    return false;
+  }
+
+  const context = canvasColorContext();
+
+  if (!context) {
+    return true;
+  }
+
+  context.fillStyle = '#000000';
+  context.fillStyle = value;
+
+  const color = context.fillStyle;
+
+  context.fillStyle = '#ffffff';
+  context.fillStyle = value;
+
+  return context.fillStyle === color;
+};
+
 export const resolvedLineStyle = (style: LineStyle | undefined, index: number): ResolvedLineStyle => {
   // Return the given line style of the trace with the given index (in our traces), with a default type (i.e. solid),
   // colour (see defaultLineColor()), and thickness for what it doesn't specify or what it specifies but is not valid
-  // (e.g., an unknown type, an empty colour, or a non-positive thickness).
+  // (e.g., an unknown type, an empty or unknown colour, or a non-positive thickness).
 
   const type = style?.type;
   const color = style?.color;
@@ -71,7 +117,7 @@ export const resolvedLineStyle = (style: LineStyle | undefined, index: number): 
 
   return {
     type: type !== undefined && LINE_TYPES.includes(type) ? type : 'solid',
-    color: typeof color === 'string' && color.trim() ? color : defaultLineColor(index),
+    color: isValidColor(color) ? color : defaultLineColor(index),
     thickness:
       typeof thickness === 'number' && Number.isFinite(thickness) && thickness > 0 ? thickness : DEFAULT_LINE_THICKNESS
   };

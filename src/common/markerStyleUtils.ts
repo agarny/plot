@@ -1,4 +1,4 @@
-import { colorOpacity, LEGEND_SWATCH_HEIGHT, LEGEND_SWATCH_WIDTH } from './lineStyleUtils';
+import { colorOpacity, isValidColor, LEGEND_SWATCH_HEIGHT, LEGEND_SWATCH_WIDTH } from './lineStyleUtils';
 
 // The style of the markers of a trace (see PlotMarkerStyle in PlotWidget.vue).
 // Note #1: like Plotly, the size of a marker is the width and height of the square in which its shape fits, outline
@@ -68,16 +68,10 @@ const isValidNumber = (value: unknown, minimum: number): value is number => {
   return typeof value === 'number' && Number.isFinite(value) && value >= minimum;
 };
 
-const isValidColor = (value: unknown): value is string => {
-  // Return whether the given value is a (non-empty) colour.
-
-  return typeof value === 'string' && value.trim() !== '';
-};
-
 export const resolvedMarkerStyle = (style: MarkerStyle | undefined, color: string): ResolvedMarkerStyle => {
   // Return the given marker style, with a default type (i.e. circle), size, fill and outline colour (i.e. the given
   // colour, which is that of the line of the trace), and outline thickness for what it doesn't specify or what it
-  // specifies but is not valid (e.g., an unknown type or a non-positive size).
+  // specifies but is not valid (e.g., an unknown type or colour, or a non-positive size).
   // Note: the default outline thickness is 0 for a marker with a fill that has the same colour as its outline (as it
   //       does by default), since such an outline would only make the marker look bigger than its size.
 

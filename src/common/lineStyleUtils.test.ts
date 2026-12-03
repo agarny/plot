@@ -6,6 +6,7 @@ import {
   DEFAULT_LINE_THICKNESS,
   dashPattern,
   defaultLineColor,
+  isValidColor,
   LEGEND_SWATCH_WIDTH,
   LINE_TYPES,
   type LineType,
@@ -24,6 +25,61 @@ describe('defaultLineColor()', () => {
     expect(defaultLineColor(9)).toBe('#bab0ac');
     expect(defaultLineColor(10)).toBe('#4e79a7');
     expect(defaultLineColor(22)).toBe('#e15759');
+  });
+});
+
+// isValidColor().
+
+describe('isValidColor()', () => {
+  it('accepts any non-empty colour when there is no canvas', () => {
+    expect(isValidColor('red')).toBe(true);
+    expect(isValidColor('blu')).toBe(true);
+
+    for (const color of ['', ' ', 255, undefined, null]) {
+      expect(isValidColor(color)).toBe(false);
+    }
+  });
+
+  it('only accepts a colour that a canvas understands when there is one', () => {
+    // Use a fake canvas, which, like a real one, ignores a colour that it doesn't understand.
+    // Note: our canvas context then gets reused by later tests, so our fake canvas only ignores the colours below.
+
+    const unknownColors = new Set(['blu', 'inherit', 'var(--color)']);
+
+    class FakeOffscreenCanvas {
+      getContext(): unknown {
+        let fillStyle = '#000000';
+
+        return {
+          get fillStyle(): string {
+            return fillStyle;
+          },
+          set fillStyle(value: string) {
+            if (!unknownColors.has(value)) {
+              fillStyle = value;
+            }
+          }
+        };
+      }
+    }
+
+    const globals = globalThis as { OffscreenCanvas?: unknown };
+    const offscreenCanvas = globals.OffscreenCanvas;
+
+    globals.OffscreenCanvas = FakeOffscreenCanvas;
+
+    try {
+      for (const color of ['red', '#4e79a7', 'rgba(0, 0, 0, 0.5)', 'transparent', '#000000', '#ffffff']) {
+        expect(isValidColor(color)).toBe(true);
+      }
+
+      for (const color of unknownColors) {
+        expect(isValidColor(color)).toBe(false);
+        expect(resolvedLineStyle({ color }, 2).color).toBe('#e15759');
+      }
+    } finally {
+      globals.OffscreenCanvas = offscreenCanvas;
+    }
   });
 });
 
