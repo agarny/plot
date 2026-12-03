@@ -47,6 +47,53 @@ const chunkedCommands = (commands: Command[], maxNbOfPoints?: number): Command[]
   return path.paths.map((recorded) => recorded.commands);
 };
 
+const chunkedDashedCommands = (commands: Command[], maxNbOfPoints: number): [Command[][], number[]] => {
+  // Return the commands of each of the paths into which the given commands get split, keeping track of their dash
+  // offset, and their dash offsets.
+
+  const path = createChunkedPath(recordedPath, maxNbOfPoints, true);
+
+  addCommands(path, commands);
+
+  return [path.paths.map((recorded) => recorded.commands), path.dashOffsets];
+};
+
+const segmentDashPositions = (paths: Command[][], dashOffsets: number[]): Map<string, number> => {
+  // Return where each segment of the given paths starts in its dash pattern, i.e. how far along its polyline it starts,
+  // plus the dash offset of its path, knowing that the dash pattern of each polyline of a path starts again from the
+  // dash offset of that path, like with a canvas or SVG. A segment is identified by the X values of its points.
+
+  const res = new Map<string, number>();
+
+  paths.forEach((path: Command[], index: number) => {
+    let position = 0;
+    let previous: Command | undefined;
+
+    for (const command of path) {
+      const [type, x, y] = command;
+
+      if (type === 'M' || !previous) {
+        position = dashOffsets[index] ?? 0;
+      } else {
+        const key = `${previous[1]},${x}`;
+        const expected = res.get(key);
+
+        if (expected === undefined) {
+          res.set(key, position);
+        } else {
+          expect(position).toBeCloseTo(expected, 9);
+        }
+
+        position += Math.hypot(x - previous[1], y - previous[2]);
+      }
+
+      previous = command;
+    }
+  });
+
+  return res;
+};
+
 const polyline = (from: number, to: number): Command[] => {
   // Return a polyline from the given point to the given point, where point i is (i, 10 * i).
 
@@ -192,6 +239,114 @@ describe('createChunkedPath()', () => {
 
     expect(nbOfPoints(MAX_PATH_POINTS - 1)).toEqual([MAX_PATH_POINTS]);
     expect(nbOfPoints(MAX_PATH_POINTS)).toEqual([MAX_PATH_POINTS, 3]);
+  });
+
+  it('keeps track of the dash offset of each path, if requested', () => {
+    const commands: Command[] = [
+      ['M', 0, 0],
+      ['L', 3, 4],
+      ['L', 6, 8],
+      ['L', 9, 12],
+      ['L', 12, 16]
+    ];
+
+    expect(chunkedDashedCommands(commands, 3)).toEqual([
+      [
+        [
+          ['M', 0, 0],
+          ['L', 3, 4],
+          ['L', 6, 8]
+        ],
+        [
+          ['M', 3, 4],
+          ['L', 6, 8],
+          ['L', 9, 12]
+        ],
+        [
+          ['M', 6, 8],
+          ['L', 9, 12],
+          ['L', 12, 16]
+        ]
+      ],
+      [0, 5, 10]
+    ]);
+    expect(chunkedDashedCommands(commands, 5)).toEqual([[commands], [0]]);
+  });
+
+  it('has no dash offsets, unless requested', () => {
+    const path = createChunkedPath(recordedPath, 3);
+
+    addCommands(path, polyline(0, 7));
+
+    expect(path.paths.length).toBe(6);
+    expect(path.dashOffsets).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it('starts a polyline in a new path if the current path has a dash offset', () => {
+    const commands: Command[] = [
+      ['M', 0, 0],
+      ['L', 3, 4],
+      ['L', 6, 8],
+      ['L', 9, 12],
+      ['M', 20, 0],
+      ['L', 23, 4]
+    ];
+
+    expect(chunkedDashedCommands(commands, 4)).toEqual([
+      [
+        [
+          ['M', 0, 0],
+          ['L', 3, 4],
+          ['L', 6, 8],
+          ['L', 9, 12]
+        ],
+        [
+          ['M', 20, 0],
+          ['L', 23, 4]
+        ]
+      ],
+      [0, 0]
+    ]);
+    expect(chunkedDashedCommands(commands, 3)).toEqual([
+      [
+        [
+          ['M', 0, 0],
+          ['L', 3, 4],
+          ['L', 6, 8]
+        ],
+        [
+          ['M', 3, 4],
+          ['L', 6, 8],
+          ['L', 9, 12]
+        ],
+        [
+          ['M', 20, 0],
+          ['L', 23, 4]
+        ]
+      ],
+      [0, 5, 0]
+    ]);
+  });
+
+  it('draws random dashed polylines as if they were one path', () => {
+    const random = randomGenerator(7);
+
+    for (let k = 0; k < 500; ++k) {
+      const commands = randomCommands(random, 1 + Math.floor(200 * random()));
+      const maxNbOfPoints = 3 + Math.floor(20 * random());
+      const [paths, dashOffsets] = chunkedDashedCommands(commands, maxNbOfPoints);
+
+      for (const path of paths) {
+        expect(path.length).toBeLessThanOrEqual(maxNbOfPoints);
+      }
+
+      // Our paths have the same commands, once the points that they carry on from are removed, and each segment starts
+      // at the same place in its dash pattern as it would in one path.
+
+      expect(paths.length).toBe(dashOffsets.length);
+      expect(unchunkedCommands(paths)).toEqual(commands);
+      expect(segmentDashPositions(paths, dashOffsets)).toEqual(segmentDashPositions([commands], [0]));
+    }
   });
 
   it('draws random polylines as if they were one path', () => {

@@ -147,9 +147,11 @@
           @focus="onLegendFocus($event, legendItem.index)"
           @blur="highlightTrace(null)"
         >
-          <span class="legend-swatch" :style="{ backgroundColor: legendItem.visible ? legendItem.color : themeColors.hiddenTrace }">
-            <span v-if="legendItem.markers" class="legend-marker" />
-          </span>
+          <PlotSwatchWidget class="legend-swatch" :line="legendItem.line"
+            :lineColor="legendItem.visible ? legendItem.lineColor : themeColors.hiddenTrace"
+            :markers="legendItem.markers"
+            :markerColor="legendItem.visible ? legendItem.markerColor : themeColors.hiddenTrace"
+          />
           <span v-html="common.sanitiseHtml(legendItem.name)" />
         </button>
       </div>
@@ -162,7 +164,7 @@
           <span class="hover-tooltip-value">{{ hover.x }}</span>
         </div>
         <div v-for="row in hover.rows" :key="row.seriesIndex" class="hover-tooltip-row">
-          <span class="hover-tooltip-swatch" :style="{ backgroundColor: row.color }" />
+          <PlotSwatchWidget class="hover-tooltip-swatch" :line="row.legendItem.line" :lineColor="row.legendItem.lineColor" :markers="row.legendItem.markers" :markerColor="row.legendItem.markerColor" />
           <span class="hover-tooltip-name" v-html="common.sanitiseHtml(row.name)" />
           <span class="hover-tooltip-value">{{ row.value }}</span>
         </div>
@@ -186,6 +188,7 @@ import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
 import type { PlotGroup } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
+import * as lineStyleUtils from '../common/lineStyleUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
 import {
   type Extremum,
@@ -222,6 +225,7 @@ import '../assets/theme.css';
 
 import ContextMenuWidget, { type ContextMenuItem } from './ContextMenuWidget.vue';
 import PlotLivePointsWidget, { type PlotLivePoint } from './PlotLivePointsWidget.vue';
+import PlotSwatchWidget from './PlotSwatchWidget.vue';
 
 /**
  * A trace to plot, which can be a function of X (e.g., against time) or not (e.g., a phase plot). A trace with fewer
@@ -254,12 +258,40 @@ export interface PlotTrace {
    * see {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
   y: Float64Array;
-  /** The colour of the trace, as a CSS colour (e.g., `'#1f77b4'`). */
+  /**
+   * The colour of the trace, as a CSS colour (e.g., `'#1f77b4'`), which is that of its line and markers, unless its
+   * line style says otherwise (see `line`).
+   */
   color: string;
+  /** The optional style of the line of the trace (a solid line of the colour of the trace, 2 pixels thick, by default). */
+  line?: PlotLineStyle;
   /** The optional rank of the trace in the legend (lower ranks first, 1000 by default). */
   legendRank?: number;
   /** An optional label that tells apart the X column of the trace from those of other runs in the CSV export. */
   runLabel?: string;
+}
+
+/**
+ * The type of the line of a trace: no line at all, a solid line, or a dashed line (with dashes, dots, dashes and dots,
+ * or dashes and pairs of dots). The dashes, dots, and gaps of a dashed line are in proportion to its thickness, i.e.
+ * respectively 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it
+ * still looks dashed).
+ */
+
+export type PlotLineType = lineStyleUtils.LineType;
+
+/** The style of the line of a trace. */
+
+export interface PlotLineStyle {
+  /** The type of the line (`'solid'` by default). */
+  type?: PlotLineType;
+  /**
+   * The colour of the line, as a CSS colour, which can be transparent (e.g., `'#1f77b480'` or
+   * `'rgba(31, 119, 180, 0.5)'`). By default, it is the colour of the trace.
+   */
+  color?: string;
+  /** The thickness of the line, in pixels (2 by default). */
+  thickness?: number;
 }
 
 /** An axis of the plot. */
@@ -607,7 +639,6 @@ const Y_AXIS_EXTRA_SIZE = 5; // Extra size of our Y axis, on top of the width of
 const TICK_MIN_X_SPACING = 80; // Target spacing between two consecutive ticks along the X axis.
 const TICK_MIN_Y_SPACING = 40; // Target spacing between two consecutive ticks along the Y axis.
 const TICK_LABEL_MIN_SPACING = 10; // Minimum spacing between two consecutive tick labels.
-const LINE_WIDTH = 2; // Like Plotly, the width of our traces' lines (in CSS pixels).
 const MARKER_SIZE = 6; // Like Plotly, the size of our markers (in CSS pixels).
 const MARKER_PADDING = Math.max(MARKER_SIZE / 1.6, 3); // Autorange padding for markers (in CSS pixels).
 const MIN_NB_OF_POINTS_WITHOUT_MARKERS = 20; // Like Plotly, traces with fewer than 20 points also have markers.
@@ -1165,12 +1196,18 @@ vue.watch(
 
 // Our legend, which, like Plotly's, is to the right of our plotting area and lets the user toggle the visibility of a
 // trace (by clicking on it) or isolate a trace (by double-clicking on it).
-// Note: our legend lists our traces by increasing legend rank (and then in the order in which they are given), while
-//       our traces are drawn in the order in which they are given.
+// Note #1: our legend lists our traces by increasing legend rank (and then in the order in which they are given), while
+//          our traces are drawn in the order in which they are given.
+// Note #2: the swatch of a legend item (see PlotSwatchWidget.vue), which our hover tooltip also uses, shows the line of
+//          its trace, if any, and its markers, if any (in the colour of the line of its trace and in the colour of its
+//          trace, respectively).
 
 interface LegendItem {
   index: number;
   color: string;
+  lineColor: string;
+  markerColor: string;
+  line: lineStyleUtils.LegendLine | undefined;
   name: string;
   visible: boolean;
   markers: boolean;
@@ -1179,16 +1216,24 @@ interface LegendItem {
 
 const legendItems = vue.computed<LegendItem[]>(() => {
   const visibilities = traceVisibilities.value;
+  const lineStyles = traceLineStyles.value;
 
   return props.data.traces
-    .map((trace: PlotTrace, index: number) => ({
-      index,
-      color: trace.color,
-      name: trace.name,
-      visible: visibilities[index] ?? true,
-      markers: hasMarkers(trace.x, trace.y),
-      legendRank: trace.legendRank ?? DEFAULT_LEGEND_RANK
-    }))
+    .map((trace: PlotTrace, index: number) => {
+      const lineStyle = lineStyles[index] ?? NO_LINE_STYLE;
+
+      return {
+        index,
+        color: traceColor(index),
+        lineColor: lineStyle.color,
+        markerColor: trace.color,
+        line: lineStyleUtils.legendLine(lineStyle.type, lineStyle.thickness),
+        name: trace.name,
+        visible: visibilities[index] ?? true,
+        markers: hasMarkers(trace.x, trace.y),
+        legendRank: trace.legendRank ?? DEFAULT_LEGEND_RANK
+      };
+    })
     .sort((item1: LegendItem, item2: LegendItem) => item1.legendRank - item2.legendRank || item1.index - item2.index);
 });
 
@@ -2018,6 +2063,31 @@ const svgNumber = (value: number): string => {
   return String(Math.round(100 * value) / 100);
 };
 
+let colorContext: CanvasRenderingContext2D | null | undefined;
+
+const svgPaint = (attribute: 'fill' | 'stroke', color: string): string => {
+  // Return the given paint attribute (i.e. fill or stroke) for the given colour, and its opacity attribute, if it has
+  // some transparency, since SVG 1.1 has no colours with some transparency (e.g., #RRGGBBAA or rgba() colours, see
+  // colorOpacity() in lineStyleUtils.ts). We serialise our colour using a canvas, so that whatever CSS colour we are
+  // given (e.g., hsl(0 100% 50% / 0.5)) is understood by colorOpacity() (e.g., as rgba(255, 0, 0, 0.5)).
+
+  colorContext ??= document.createElement('canvas').getContext('2d');
+
+  let serialisedColor = color;
+
+  if (colorContext) {
+    colorContext.fillStyle = '#000000';
+    colorContext.fillStyle = color;
+
+    serialisedColor = String(colorContext.fillStyle);
+  }
+
+  const [opaqueColor, opacity] = lineStyleUtils.colorOpacity(serialisedColor);
+  const res = `${attribute}="${escapeXml(opaqueColor)}"`;
+
+  return opacity < 1 ? `${res} ${attribute}-opacity="${Math.round(1000 * opacity) / 1000}"` : res;
+};
+
 const escapeXml = (text: string): string => {
   // Escape the given text, so that it can be used in an SVG document (as some text or as the value of an attribute).
 
@@ -2157,8 +2227,8 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
     '<g clip-path="url(#legend)">'
   ];
 
-  // Like the browser, we snap the swatch and marker of our legend items to whole (scaled) pixels, so that they are
-  // crisp and where the browser renders them.
+  // Like the browser, we snap the swatch of our legend items to whole (scaled) pixels, so that it is where the browser
+  // renders it.
 
   const snap = (value: number): number => Math.round(scale * value) / scale;
 
@@ -2175,39 +2245,30 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
     res.push(opacity === '1' ? '<g>' : `<g opacity="${escapeXml(opacity)}">`);
 
-    // Add the swatch of our legend item, if it has one.
+    // Add the swatch of our legend item, i.e. its line and its marker, if any (see Note #2 of our legend).
+    // Note: the colour of our line and marker is that of our trace, or our hidden trace colour (in our export colours)
+    //       if our trace is hidden.
 
-    // Note: the colour of our swatch (and of its marker) is that of our trace, or our hidden trace colour (in our
-    //       export colours) if our trace is hidden.
+    const swatch = legendItemElement.querySelector('.legend-swatch')?.getBoundingClientRect();
 
-    const swatchColor = legendItem.visible ? legendItem.color : colors.hiddenTrace;
-    const swatchElement = legendItemElement.querySelector('.legend-swatch');
-    const swatch = swatchElement?.getBoundingClientRect();
-    const swatchStyle = swatchElement ? getComputedStyle(swatchElement) : undefined;
-
-    if (swatch && swatchStyle) {
+    if (swatch) {
       const swatchLeft = snap(swatch.left - origin.left);
-      const swatchTop = snap(swatch.top - origin.top);
+      const swatchMiddle = snap(swatch.top - origin.top) + 0.5 * lineStyleUtils.LEGEND_SWATCH_HEIGHT;
+      const line = legendItem.line;
 
-      res.push(
-        `<rect x="${svgNumber(swatchLeft)}" y="${svgNumber(swatchTop)}" width="${svgNumber(snap(swatch.right - origin.left) - swatchLeft)}" height="${svgNumber(snap(swatch.bottom - origin.top) - swatchTop)}" rx="${svgNumber(Number.parseFloat(swatchStyle.borderRadius) || 0)}" fill="${escapeXml(swatchColor)}"/>`
-      );
-    }
+      if (line) {
+        const dashAttributes = line.dash.length ? ` stroke-dasharray="${line.dash.map(svgNumber).join(' ')}"` : '';
 
-    // Add the marker of our legend item, if it has one.
+        res.push(
+          `<line x1="${svgNumber(swatchLeft + line.x1)}" y1="${svgNumber(swatchMiddle)}" x2="${svgNumber(swatchLeft + line.x2)}" y2="${svgNumber(swatchMiddle)}" ${svgPaint('stroke', legendItem.visible ? legendItem.lineColor : colors.hiddenTrace)} stroke-width="${svgNumber(line.thickness)}"${dashAttributes} stroke-linecap="round"/>`
+        );
+      }
 
-    const markerElement = legendItemElement.querySelector('.legend-marker');
-    const marker = markerElement?.getBoundingClientRect();
-
-    if (markerElement && marker) {
-      const markerLeft = snap(marker.left - origin.left);
-      const markerTop = snap(marker.top - origin.top);
-      const markerRight = snap(marker.right - origin.left);
-      const markerBottom = snap(marker.bottom - origin.top);
-
-      res.push(
-        `<circle cx="${svgNumber(0.5 * (markerLeft + markerRight))}" cy="${svgNumber(0.5 * (markerTop + markerBottom))}" r="${svgNumber(0.5 * (markerRight - markerLeft))}" fill="${escapeXml(swatchColor)}"/>`
-      );
+      if (legendItem.markers) {
+        res.push(
+          `<circle cx="${svgNumber(swatchLeft + 0.5 * lineStyleUtils.LEGEND_SWATCH_WIDTH)}" cy="${svgNumber(swatchMiddle)}" r="${svgNumber(lineStyleUtils.LEGEND_MARKER_RADIUS)}" ${svgPaint('fill', legendItem.visible ? legendItem.markerColor : colors.hiddenTrace)}/>`
+        );
+      }
     }
 
     // Add the text of our legend item, which is the last child of our legend item element.
@@ -2296,11 +2357,9 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   const origin = mainDiv.getBoundingClientRect();
   const scaledWidth = Math.round(scale * mainDiv.clientWidth);
   const scaledHeight = Math.round(scale * mainDiv.clientHeight);
-  const traceLineWidth = LINE_WIDTH * scale;
   const colors = exportColors();
   const res: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${scaledWidth}" height="${scaledHeight}" viewBox="0 0 ${scaledWidth} ${scaledHeight}">`,
-    `<clipPath id="traces"><rect x="${svgNumber(left - 0.5 * traceLineWidth)}" y="${svgNumber(top - 0.5 * traceLineWidth)}" width="${svgNumber(width + traceLineWidth)}" height="${svgNumber(height + traceLineWidth)}"/></clipPath>`,
     `<clipPath id="markers"><rect x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(height)}"/></clipPath>`,
     `<rect width="${scaledWidth}" height="${scaledHeight}" fill="${escapeXml(colors.background)}"/>`
   ];
@@ -2325,6 +2384,30 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   res.push(lines(colors.grid, xSplits, ySplits, false), lines(colors.zeroLine, zeroLines('x'), zeroLines('y')));
 
   // Our visible traces and their markers, if any, which uPlot draws in that order, trace by trace.
+  // Note #1: like uPlot, we clip a trace to our plotting area, give or take half its line width, so we have a clip path
+  //          for each line width.
+  // Note #2: we don't simplify our trace, so that it is exactly what we would draw without our level of detail, but we
+  //          still use a SimplifiedPath (see Note #4 of simplifiedPathUtils.ts).
+  // Note #3: a dashed trace (see PlotLineStyle) may get split into several paths (see chunkedPathUtils.ts), each with
+  //          its own dash offset, so that its dash pattern carries on from one path to the next.
+
+  const traceClipPaths = new Map<number, string>();
+
+  const traceClipPath = (traceLineWidth: number): string => {
+    let id = traceClipPaths.get(traceLineWidth);
+
+    if (id === undefined) {
+      id = `traces${traceClipPaths.size || ''}`;
+
+      traceClipPaths.set(traceLineWidth, id);
+
+      res.push(
+        `<clipPath id="${id}"><rect x="${svgNumber(left - 0.5 * traceLineWidth)}" y="${svgNumber(top - 0.5 * traceLineWidth)}" width="${svgNumber(width + traceLineWidth)}" height="${svgNumber(height + traceLineWidth)}"/></clipPath>`
+      );
+    }
+
+    return id;
+  };
 
   for (let seriesIndex = 1; seriesIndex < u.series.length; ++seriesIndex) {
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
@@ -2334,20 +2417,38 @@ const svgDocument = (scale: number = 1): SvgDocument => {
       continue;
     }
 
-    const tracePath = createChunkedPath(svgPath);
-    const traceAttributes = `stroke="${escapeXml(color)}" stroke-width="${svgNumber(traceLineWidth)}" stroke-linejoin="round" fill="none" clip-path="url(#traces)"`;
+    const lineStyle = seriesLineStyle(seriesIndex);
 
-    // Note: we don't simplify our trace, so that it is exactly what we would draw without our level of detail, but we
-    //       still use a SimplifiedPath (see Note #4 of simplifiedPathUtils.ts).
+    if (lineStyle.type !== 'none') {
+      const traceLineWidth = lineStyle.thickness * scale;
+      const dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, scale);
+      const tracePath = createChunkedPath(svgPath, MAX_PATH_POINTS, dash.length > 0);
+      const dashAttributes = dash.length ? ` stroke-dasharray="${dash.map(svgNumber).join(' ')}"` : '';
+      const traceAttributes = `${svgPaint('stroke', lineStyle.color)} stroke-width="${svgNumber(traceLineWidth)}"${dashAttributes} stroke-linejoin="round" fill="none" clip-path="url(#${traceClipPath(traceLineWidth)})"`;
+      const simplifiedPath = new SimplifiedPath(tracePath, 0);
 
-    const simplifiedPath = new SimplifiedPath(tracePath, 0);
+      linearPath(
+        simplifiedPath,
+        xValues,
+        yValues,
+        0,
+        Math.min(xValues.length, yValues.length) - 1,
+        area,
+        traceLineWidth
+      );
 
-    linearPath(simplifiedPath, xValues, yValues, 0, Math.min(xValues.length, yValues.length) - 1, area);
+      simplifiedPath.end();
 
-    simplifiedPath.end();
+      tracePath.paths.forEach((path: SvgPath, index: number) => {
+        const dashOffset = tracePath.dashOffsets[index] ?? 0;
 
-    for (const path of tracePath.paths) {
-      res.push(svgPathElement(path, traceAttributes));
+        res.push(
+          svgPathElement(
+            path,
+            dashOffset ? `${traceAttributes} stroke-dashoffset="${svgNumber(dashOffset)}"` : traceAttributes
+          )
+        );
+      });
     }
 
     if (hasMarkers(xValues, yValues)) {
@@ -2355,7 +2456,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
       markerPath(markersPath, xValues, yValues, area);
 
-      res.push(svgPathElement(markersPath, `fill="${escapeXml(color)}" clip-path="url(#markers)"`));
+      res.push(svgPathElement(markersPath, `${svgPaint('fill', color)} clip-path="url(#markers)"`));
     }
   }
 
@@ -2699,10 +2800,41 @@ const seriesData = (u: uPlot, seriesIndex: number): [Float64Array, Float64Array]
   return (u.data as unknown as [null, ...[Float64Array, Float64Array][]])[seriesIndex] ?? undefined;
 };
 
-const seriesColor = (seriesIndex: number): string => {
-  // Return the colour of the given series, i.e. that of its trace.
+// The style of the line of our traces (see PlotLineStyle), and the colour of our traces, i.e. that of their line, if
+// they have one, or their own colour otherwise (e.g., for their hover points, live points, and hover tooltip rows).
 
-  return props.data.traces[seriesIndex - 1]?.color ?? 'transparent';
+const NO_LINE_STYLE: lineStyleUtils.ResolvedLineStyle = { type: 'none', color: 'transparent', thickness: 0 };
+
+const traceLineStyles = vue.computed<lineStyleUtils.ResolvedLineStyle[]>(() =>
+  props.data.traces.map((trace: PlotTrace) => lineStyleUtils.resolvedLineStyle(trace.line, trace.color))
+);
+
+const seriesLineStyle = (seriesIndex: number): lineStyleUtils.ResolvedLineStyle => {
+  // Return the style of the line of the given series, i.e. that of its trace.
+
+  return traceLineStyles.value[seriesIndex - 1] ?? NO_LINE_STYLE;
+};
+
+const seriesLineWidth = (seriesIndex: number): number => {
+  // Return the width of the line of the given series (in CSS pixels), i.e. 0 if it has no line.
+
+  const lineStyle = seriesLineStyle(seriesIndex);
+
+  return lineStyle.type === 'none' ? 0 : lineStyle.thickness;
+};
+
+const seriesColor = (seriesIndex: number): string => {
+  // Return the colour of the line of the given series.
+
+  return seriesLineStyle(seriesIndex).color;
+};
+
+const traceColor = (index: number): string => {
+  // Return the colour of the given trace, i.e. that of its line, if it has one, or its own colour otherwise.
+
+  const lineStyle = traceLineStyles.value[index];
+
+  return lineStyle && lineStyle.type !== 'none' ? lineStyle.color : (props.data.traces[index]?.color ?? 'transparent');
 };
 
 const hasMarkers = (xValues?: Float64Array, yValues?: Float64Array): boolean => {
@@ -5941,7 +6073,8 @@ const linearPath = (
   yValues: Float64Array,
   index0: number,
   index1: number,
-  area: PathArea
+  area: PathArea,
+  lineWidth: number // In the coordinates of our path (i.e. canvas pixels for uPlot and scaled pixels for our exports).
 ): void => {
   // uPlot doesn't support unsorted X values (e.g., phase plots) and draws each (canvas) pixel column of a dense trace
   // as a vertical line, which makes the steep parts of a trace look jagged. So, we use our own linear path builder
@@ -5954,16 +6087,18 @@ const linearPath = (
   // Note #2: we only ever look at consecutive points, so this works whether or not our X values are sorted.
   // Note #3: we break our path at non-finite values, so that a gap in the data is drawn as a gap in the trace.
   // Note #4: we skip any segment that is entirely outside our plotting area (e.g., when we are zoomed in), i.e. which
-  //          two points are beyond the same edge of our plotting area (by more than our line width since our traces are
-  //          drawn with round joins and clipped to our plotting area, give or take half our line width, by uPlot and in
-  //          our exports). This means that we only draw the part of our trace that can be seen.
+  //          two points are beyond the same edge of our plotting area (by more than the given line width since our
+  //          traces are drawn with round joins and clipped to our plotting area, give or take half their line width, by
+  //          uPlot and in our exports). This means that we only draw the part of our trace that can be seen. It also
+  //          means that the dash pattern of a dashed line starts again where our trace comes back into our plotting
+  //          area (as it does after a gap, see Note #3 above).
 
   const { left, top, width, height, xMin, xMax, yMin, yMax } = area;
   const xFactor = width / (xMax - xMin);
   const yFactor = height / (yMax - yMin);
   const bottom = top + height;
   const right = left + width;
-  const margin = LINE_WIDTH * area.pxRatio;
+  const margin = lineWidth;
 
   // The edges beyond which a point is outside our plotting area (see Note #4 above).
 
@@ -6484,10 +6619,10 @@ const linearPathPoints = (
   }
 
   // Only go through our visible points, if our X values are sorted.
-  // Note: linearPath() draws the points that are within its margin (i.e. our line width) of our plotting area, since
-  //       part of what they draw can be seen, so we must go through them too.
+  // Note: linearPath() draws the points that are within its margin (i.e. the line width of our trace) of our plotting
+  //       area, since part of what they draw can be seen, so we must go through them too.
 
-  const margin = LINE_WIDTH * area.pxRatio;
+  const margin = seriesLineWidth(seriesIndex) * area.pxRatio;
   const xMargin = margin / xFactor;
   const [start, end] = levelOfDetailUtils.visibleRange(
     lod,
@@ -6601,23 +6736,58 @@ const fillTransparentPixels = (u: uPlot): void => {
   nbOfStrokedPaths = 0;
 };
 
-class SameStylePaths extends Map<string, Path2D> {
-  // Some paths that uPlot strokes one after the other, using the same style. Indeed, uPlot strokes each path of a map
-  // using its key as its style (see doStroke() in uPlot), i.e. a map would otherwise only allow one path per style.
+class StrokedPaths extends Map<string, Path2D> {
+  // Some paths that uPlot strokes one after the other, using the same style and, if they are dashed, the given dash
+  // pattern (in canvas pixels) and their own dash offset (see Note #3 of chunkedPathUtils.ts).
+  // Note #1: uPlot strokes each path of a map using its key as its style (see doStroke() in uPlot), i.e. a map would
+  //          otherwise only allow one path per style.
+  // Note #2: uPlot can only dash all the paths of a trace with the same dash offset, so we set the dash pattern and
+  //          dash offset of each of our paths ourselves, right before uPlot strokes it. uPlot caches the dash pattern
+  //          of its context, so we restore it once we are done.
 
+  private readonly context: CanvasRenderingContext2D;
   private readonly style: string;
   private readonly paths: Path2D[];
+  private readonly dash: number[];
+  private readonly dashOffsets: number[];
 
-  constructor(style: string, paths: Path2D[]) {
+  constructor(
+    context: CanvasRenderingContext2D,
+    style: string,
+    paths: Path2D[],
+    dash: number[] = [],
+    dashOffsets: number[] = []
+  ) {
     super();
 
+    this.context = context;
     this.style = style;
     this.paths = paths;
+    this.dash = dash;
+    this.dashOffsets = dashOffsets;
   }
 
   override forEach(callback: (path: Path2D, style: string, map: Map<string, Path2D>) => void): void {
-    for (const path of this.paths) {
+    const context = this.context;
+    const isDashed = this.dash.length > 0;
+    const dash = isDashed ? context.getLineDash() : [];
+    const dashOffset = context.lineDashOffset;
+
+    if (isDashed) {
+      context.setLineDash(this.dash);
+    }
+
+    this.paths.forEach((path: Path2D, index: number) => {
+      if (isDashed) {
+        context.lineDashOffset = this.dashOffsets[index] ?? 0;
+      }
+
       callback(path, this.style, this);
+    });
+
+    if (isDashed) {
+      context.setLineDash(dash);
+      context.lineDashOffset = dashOffset;
     }
   }
 }
@@ -6626,31 +6796,47 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
   // Use our linear path builder for our trace (see linearPath()), and our level of detail (see linearPathPoints()),
   // keeping track of the number of points that we go through, and simplify our path, if needed (see Note #6 of our
   // level of detail). Also, split our path into several paths, if needed (see chunkedPathUtils.ts and, for Firefox,
-  // above).
-  // Note: linearPath() draws each of the points that it goes through at most once, so our path may only have more than
-  //       a given number of points if we go through more than that.
+  // above), and dash it, if needed (see StrokedPaths).
+  // Note #1: linearPath() draws each of the points that it goes through at most once, so our path may only have more
+  //          than a given number of points if we go through more than that.
+  // Note #2: we don't build any path for a trace that has no line (see PlotLineStyle), in which case we don't go
+  //          through any of its points.
 
   const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
   const area = pathArea(u);
+  const lineStyle = seriesLineStyle(seriesIndex);
   let strokes: Path2D[] = [];
+  let dash: number[] = [];
+  let dashOffsets: number[] = [];
   let nbOfDrawnPoints = 0;
 
-  if (xValues && yValues && area) {
+  if (xValues && yValues && area && lineStyle.type !== 'none') {
     const points = linearPathPoints(seriesIndex, xValues, yValues, index0, index1, area);
     const lastIndex = Math.min(points.index1, points.xValues.length - 1, points.yValues.length - 1);
     const maxPathPoints = isFirefox ? FIREFOX_MAX_PATH_POINTS : MAX_PATH_POINTS;
 
     nbOfDrawnPoints = Math.max(0, lastIndex - points.index0 + 1);
+    dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, area.pxRatio);
 
     const stroke =
-      nbOfDrawnPoints > maxPathPoints ? createChunkedPath(() => new Path2D(), maxPathPoints) : new Path2D();
+      nbOfDrawnPoints > maxPathPoints
+        ? createChunkedPath(() => new Path2D(), maxPathPoints, dash.length > 0)
+        : new Path2D();
     const simplifiedPath = new SimplifiedPath(
       stroke,
       points.simplify ? SIMPLIFIED_PATH_TOLERANCE : 0,
       SMOOTH_TRACE_RATIO * nbOfDrawnPoints
     );
 
-    linearPath(simplifiedPath, points.xValues, points.yValues, points.index0, points.index1, area);
+    linearPath(
+      simplifiedPath,
+      points.xValues,
+      points.yValues,
+      points.index0,
+      points.index1,
+      area,
+      lineStyle.thickness * area.pxRatio
+    );
 
     simplifiedPath.end();
 
@@ -6659,6 +6845,7 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
     traceSmoothness(seriesIndex - 1).update(simplifiedPath, SMOOTH_TRACE_RATIO);
 
     strokes = stroke instanceof Path2D ? [stroke] : stroke.paths;
+    dashOffsets = stroke instanceof Path2D ? [0] : stroke.dashOffsets;
     nbOfStrokedPaths += strokes.length;
   }
 
@@ -6667,7 +6854,10 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
   // Stroke our path or paths.
 
   return {
-    stroke: strokes.length > 1 ? new SameStylePaths(seriesColor(seriesIndex), strokes) : (strokes[0] ?? null),
+    stroke:
+      strokes.length > 1 || dash.length > 0
+        ? new StrokedPaths(u.ctx, seriesColor(seriesIndex), strokes, dash, dashOffsets)
+        : (strokes[0] ?? null),
     fill: null,
     clip: null,
     flags: 0
@@ -6755,7 +6945,7 @@ const updateLivePoints = (u: uPlot | undefined): void => {
     // Make sure that our trace is visible and that it has some data.
 
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
-    const color = props.data.traces[seriesIndex - 1]?.color;
+    const color = props.data.traces[seriesIndex - 1] ? traceColor(seriesIndex - 1) : undefined;
 
     if (!u.series[seriesIndex]?.show || !xValues || !yValues || !color) {
       continue;
@@ -6826,7 +7016,7 @@ interface HoverRow {
   seriesIndex: number;
   name: string;
   value: string;
-  color: string;
+  legendItem: LegendItem; // For our swatch.
 }
 
 interface Hover {
@@ -7109,7 +7299,7 @@ const updateHover = (): void => {
       seriesIndex,
       name: legendItem.name,
       value: formatHoverValue(actualValue('y', yValues[index] as number)),
-      color: legendItem.color
+      legendItem
     });
   }
 
@@ -7367,8 +7557,8 @@ const createPlot = (width: number, height: number): void => {
     fontFamily = getComputedStyle(mainDivRef.value).fontFamily;
   }
 
-  // Create a series for each trace, using the trace's colour for the stroke, our linear path builder, and our markers
-  // path builder (for traces with markers).
+  // Create a series for each trace, using the colour and thickness of the trace's line for the stroke (see
+  // seriesLineStyle()), our linear path builder, and our markers path builder (for traces with markers).
 
   const series: uPlot.Series[] = [{}];
 
@@ -7377,7 +7567,7 @@ const createPlot = (width: number, height: number): void => {
       show: traceVisibilities.value[i] ?? true,
       alpha: seriesAlpha(i),
       stroke: (_plot: uPlot, seriesIndex: number) => seriesColor(seriesIndex),
-      width: LINE_WIDTH,
+      width: seriesLineWidth(i + 1),
       // Note: uPlot shifts the path of a trace by up to half a canvas pixel if its line width is not an even number of
       //       canvas pixels (e.g., by half a canvas pixel with a device pixel ratio of 1.5), since its own path
       //       builders round the position of points to whole canvas pixels. Our path builders don't (and neither do our
@@ -7638,9 +7828,9 @@ const updatePlot = (): void => {
 
     createPlot(width, height);
   } else {
-    // We already have a plot and its signature hasn't changed, so update the visibility of its series (since our traces
-    // may be different ones, e.g., when runs get tracked in interactive mode), its data, and its size (or layout, if
-    // the width of our legend has changed since it is part of our right margin), if needed.
+    // We already have a plot and its signature hasn't changed, so update the visibility and the line width of its
+    // series (since our traces may be different ones, e.g., when runs get tracked in interactive mode), its data, and
+    // its size (or layout, if the width of our legend has changed since it is part of our right margin), if needed.
 
     const currentPlot = plot;
 
@@ -7650,6 +7840,7 @@ const updatePlot = (): void => {
 
         if (plotSeries) {
           plotSeries.show = traceVisibilities.value[i - 1] ?? true;
+          plotSeries.width = seriesLineWidth(i);
         }
       }
 
@@ -8123,13 +8314,6 @@ vue.watch(
     align-items: center;
   }
 
-  .hover-tooltip-swatch {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
   .hover-tooltip-value {
     margin-left: auto;
     font-weight: 600;
@@ -8158,7 +8342,7 @@ vue.watch(
     width: calc(100% - 8px);
     min-height: 20px;
     margin: 0 4px;
-    padding: 0 6px 0 30px;
+    padding: 0 6px 0 42px;
     border: none;
     border-radius: var(--theme-border-radius);
     background-color: transparent;
@@ -8186,23 +8370,14 @@ vue.watch(
     color: var(--theme-muted-text-color);
   }
 
-  .legend-marker {
-    position: absolute;
-    top: -2px;
-    left: 5.5px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: inherit;
-  }
+  /**
+   * Note: our legend swatches are vertically centred on the first line of their legend item (i.e. 10px from its top).
+   */
 
   .legend-swatch {
     position: absolute;
-    top: 8.5px;
+    top: 6.5px;
     left: 6px;
-    width: 18px;
-    height: 3px;
-    border-radius: 1.5px;
   }
 
   /**
@@ -8216,7 +8391,7 @@ vue.watch(
     }
 
     .legend-swatch {
-      top: 12.5px;
+      top: 10.5px;
     }
   }
 

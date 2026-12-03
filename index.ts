@@ -21,6 +21,8 @@ export type {
   PlotCsvExportStartedEvent,
   PlotData,
   PlotImageExportEvent,
+  PlotLineStyle,
+  PlotLineType,
   PlotMemoryUsage,
   PlotPointCounts,
   PlotRanges,

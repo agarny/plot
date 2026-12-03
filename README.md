@@ -78,7 +78,9 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 |---|---|---|
 | `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
 | `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
-| `PlotTrace` | `{ name, x, y, xValue, yValue, color, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotTrace` | `{ name, x, y, xValue, yValue, color, line?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotLineStyle` | `{ type?, color?, thickness? }` | The style of the line of a trace (see [Data](#data)). |
+| `PlotLineType` | `'none' \| 'solid' \| 'dash' \| 'dot' \| 'dashDot' \| 'dashDotDot'` | The type of the line of a trace (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
 | `PlotGroup` | `string \| symbol` | A group of plots, i.e. the value of the [`xAxisAlign`](#props), [`xAxisSync`](#props), [`yAxisAlign`](#props), and [`yAxisSync`](#props) props. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. |
 | `PlotAxesSettings` | `{ x: PlotAxisSettings; y: PlotAxisSettings }` | The payload of the [`axesUpdated`](#events) event, i.e. the current settings of the axes, which the user can change using the context menu, so that the data can say the same (see [`PlotAxis`](#types)). |
@@ -124,10 +126,37 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `name` | `string` | The name of the trace, as shown in the legend, the hover tooltip, and the CSV export. |
 | `x`, `y` | `Float64Array` | The X and Y values of the trace. |
 | `xValue`, `yValue` | `string` | What the X and Y values are (e.g., the name of a model variable), used in the CSV export. |
-| `color` | `string` | The colour of the trace. |
+| `color` | `string` | The colour of the trace, which is that of its line and markers, unless its line style says otherwise. |
+| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace (see below). |
 | `traceId` | `string` | An optional identifier that keeps the visibility of the trace when the data is updated. Otherwise, the trace is identified by its `name`, `xValue`, `yValue`, and `runLabel` (and, among traces that have the same ones, by their order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`. |
 | `legendRank` | `number` | The optional rank of the trace in the legend (lower ranks first, 1000 by default). |
 | `runLabel` | `string` | An optional label that tells apart the X column of the trace from those of other runs in the CSV export. |
+
+[`PlotLineStyle`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `type` | [`PlotLineType`](#types) | The type of the line: no line at all (`'none'`), a solid line (`'solid'`, the default), or a dashed line, with dashes (`'dash'`), dots (`'dot'`), dashes and dots (`'dashDot'`), or dashes and pairs of dots (`'dashDotDot'`). The dashes, dots, and gaps of a dashed line are 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it still looks dashed). |
+| `color` | `string` | The colour of the line, as a CSS colour, which can be transparent (e.g., `'#1f77b480'` or `'rgba(31, 119, 180, 0.5)'`). By default, it is the colour of the trace. |
+| `thickness` | `number` | The thickness of the line, in pixels (2 by default). |
+
+For example, a dashed red line that is 3 pixels thick and half transparent:
+
+```ts
+const trace: PlotTrace = {
+  name: 'Membrane potential',
+  xValue: 'time',
+  x,
+  yValue: 'V',
+  y,
+  color: '#d62728',
+  line: { type: 'dash', thickness: 3, color: 'rgba(214, 39, 40, 0.5)' }
+};
+```
+
+The style of a line is used wherever its trace is drawn: the plot, its legend and hover tooltip (whose swatches show a dashed line with a dash pattern of its own, which fits in them, so that it can be told apart from others), its hover points, its live point, and its copied and exported images (including SVG, where a transparent colour uses an opacity attribute, since SVG 1.1 has no transparent colours).
+
+A dashed line is dashed along the path that is actually drawn, which goes through up to four points per pixel column (see [Large and live data](#large-and-live-data)). So, a dense trace (e.g., noisy data) looks solid, like a solid line would, since its pixel columns are drawn as vertical segments. Its dash pattern also starts again where the trace comes back into the plotting area (e.g., when zoomed in) or carries on after a gap.
 
 Notes:
 - Titles and trace names can contain a little HTML (`b`, `br`, `code`, `em`, `i`, `strong`, `sub`, and `sup`). Anything else is removed.
