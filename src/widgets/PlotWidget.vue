@@ -789,8 +789,15 @@ const pointCounts = (): PlotPointCounts => {
 
     const nbOfPoints = Math.min(xValues.length, yValues.length);
 
+    // Note: uPlot only builds the markers of a trace when it has some (see the points property of our series in
+    //       createPlot()), so we only account for the drawn points of its markers if it has some, since they would
+    //       otherwise be those of the last time that it had some.
+
+    const nbOfDrawnMarkerPoints =
+      seriesMarkers(seriesIndex) !== undefined ? (drawnMarkerPoints[seriesIndex - 1] ?? 0) : 0;
+
     res.nbOfPoints += nbOfPoints;
-    res.nbOfDrawnPoints += Math.max(drawnPoints[seriesIndex - 1] ?? 0, drawnMarkerPoints[seriesIndex - 1] ?? 0);
+    res.nbOfDrawnPoints += Math.max(drawnPoints[seriesIndex - 1] ?? 0, nbOfDrawnMarkerPoints);
   }
 
   return res;
