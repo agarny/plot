@@ -1150,6 +1150,20 @@ const sendKeyPress = (key: string): void => {
   }
 };
 
+const setBenchmarkWaitStopper = (stopper: () => void): (() => void) => {
+  // Make the given stopper the one that stops what our benchmark is waiting for (see stopBenchmark()), and return a
+  // function to call once our benchmark is done waiting, which forgets about our stopper, unless it has been replaced
+  // since (e.g., by another wait), so that stopBenchmark() doesn't call a stopper that has nothing to stop anymore.
+
+  benchmarkWaitStopper = stopper;
+
+  return (): void => {
+    if (benchmarkWaitStopper === stopper) {
+      benchmarkWaitStopper = undefined;
+    }
+  };
+};
+
 const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkResult | undefined> => {
   // Run the given interaction every frame for BENCHMARK_DURATION, and return our frame rate and the redraw time of our
   // instances (see Note #2 above), or nothing if our benchmark got stopped.
@@ -1178,6 +1192,7 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
 
       if (run !== benchmarkRun) {
         frameEndChannel.port1.close();
+        doneWaiting();
         resolve(undefined);
 
         return;
@@ -1188,6 +1203,7 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
       } else if (time - startTime >= BENCHMARK_DURATION) {
         cancelAnimationFrame(benchmarkFrameEndId);
         frameEndChannel.port1.close();
+        doneWaiting();
 
         const averageRedrawDuration =
           redrawDurations.reduce((sum, value) => sum + value, 0) / Math.max(1, redrawDurations.length);
@@ -1207,10 +1223,10 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
       benchmarkFrameStartId = requestAnimationFrame(onFrameStart);
     };
 
-    benchmarkWaitStopper = (): void => {
+    const doneWaiting = setBenchmarkWaitStopper((): void => {
       frameEndChannel.port1.close();
       resolve(undefined);
-    };
+    });
 
     const onFrameEnd = (): void => {
       // Interact with our instances, and get to know when our frame has been rendered.
@@ -1231,8 +1247,10 @@ const nextFrame = (): Promise<void> => {
   // Wait for our next frame, unless our benchmark gets stopped (see stopBenchmark()).
 
   return new Promise((resolve) => {
-    benchmarkWaitStopper = resolve;
+    const doneWaiting = setBenchmarkWaitStopper(resolve);
+
     benchmarkFrameStartId = requestAnimationFrame(() => {
+      doneWaiting();
       resolve();
     });
   });
@@ -1242,12 +1260,14 @@ const delay = (duration: number): Promise<void> => {
   // Wait for the given duration, unless our benchmark gets stopped (see stopBenchmark()).
 
   return new Promise((resolve) => {
-    const timeoutId = setTimeout(resolve, duration);
-
-    benchmarkWaitStopper = (): void => {
+    const timeoutId = setTimeout(() => {
+      doneWaiting();
+      resolve();
+    }, duration);
+    const doneWaiting = setBenchmarkWaitStopper((): void => {
       clearTimeout(timeoutId);
       resolve();
-    };
+    });
   });
 };
 
