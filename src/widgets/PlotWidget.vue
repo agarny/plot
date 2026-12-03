@@ -74,16 +74,16 @@
           @keydown="onRangeEditorKeyDown"
           @blur="closeRangeEditor(true)"
         >{{ rangeEditor.text }}</div>
-        <div v-if="data.xAxisTitle" ref="xAxisTitleRef" class="axis-title"
+        <div v-if="data.xAxis?.title" ref="xAxisTitleRef" class="axis-title"
           :style="{
             left: `${plotRect.left + 0.5 * plotRect.width}px`,
             top: `${plotRect.top + plotRect.height + X_AXIS_SIZE_WITH_TITLE}px`,
             fontSize: `${TITLE_FONT_SIZE}px`,
             transform: 'translateX(-50%)'
           }"
-          v-html="common.sanitiseHtml(data.xAxisTitle)"
+          v-html="common.sanitiseHtml(data.xAxis?.title)"
         />
-        <div v-if="data.yAxisTitle" ref="yAxisTitleRef" class="axis-title"
+        <div v-if="data.yAxis?.title" ref="yAxisTitleRef" class="axis-title"
           :style="{
             left: `${Y_AXIS_TITLE_SIZE - Y_AXIS_TITLE_GAP - TITLE_FONT_SIZE}px`,
             top: `${plotRect.top + 0.5 * plotRect.height}px`,
@@ -91,7 +91,7 @@
             writingMode: 'vertical-rl',
             transform: 'translateY(-50%) rotate(180deg)'
           }"
-          v-html="common.sanitiseHtml(data.yAxisTitle)"
+          v-html="common.sanitiseHtml(data.yAxis?.title)"
         />
       </template>
       <div v-if="longPressIndicator" class="long-press-indicator"
@@ -113,10 +113,26 @@
           :style="{ stroke: themeColors.hoverGuide }"
           :stroke-width="hover.guideWidth"
         />
-        <circle v-for="point in hover.points" :key="point.seriesIndex" :cx="point.x" :cy="point.y" :r="HOVER_POINT_RADIUS"
-          :style="{ fill: point.color, stroke: themeColors.background }"
-          stroke-width="2"
-        />
+        <template v-for="point in hover.points" :key="point.seriesIndex">
+          <g v-if="point.marker">
+            <path :d="point.marker.path" fill="none"
+              :style="{ stroke: themeColors.background }"
+              :stroke-width="point.marker.lineWidth + 2 * HOVER_HALO_WIDTH"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <path :d="point.marker.path"
+              :fill="point.marker.fill ?? 'none'"
+              :stroke="point.marker.stroke ?? 'none'"
+              :stroke-width="point.marker.lineWidth || undefined"
+              stroke-linejoin="miter"
+            />
+          </g>
+          <circle v-else :cx="point.x" :cy="point.y" :r="HOVER_POINT_RADIUS"
+            :style="{ fill: point.color, stroke: themeColors.background }"
+            :stroke-width="HOVER_HALO_WIDTH"
+          />
+        </template>
       </svg>
       <div v-if="legendShown" ref="legendRef" class="legend"
         :style="{
@@ -147,9 +163,9 @@
           @focus="onLegendFocus($event, legendItem.index)"
           @blur="highlightTrace(null)"
         >
-          <span class="legend-swatch" :style="{ backgroundColor: legendItem.visible ? legendItem.color : themeColors.hiddenTrace }">
-            <span v-if="legendItem.markers" class="legend-marker" />
-          </span>
+          <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :lineColor="legendItem.lineColor" :marker="legendItem.marker"
+            :hiddenColor="legendItem.visible ? undefined : themeColors.hiddenTrace"
+          />
           <span v-html="common.sanitiseHtml(legendItem.name)" />
         </button>
       </div>
@@ -158,11 +174,11 @@
     <Teleport v-if="hover" :to="appendTo ?? 'body'">
       <div ref="hoverTooltipRef" class="opencor-plot-theme hover-tooltip" :class="{ 'opencor-plot-dark-mode': isDarkMode }" :style="overlayThemeStyle">
         <div class="hover-tooltip-header">
-          <span v-if="data.xAxisTitle" class="hover-tooltip-name" v-html="common.sanitiseHtml(data.xAxisTitle)" />
+          <span v-if="data.xAxis?.title" class="hover-tooltip-name" v-html="common.sanitiseHtml(data.xAxis?.title)" />
           <span class="hover-tooltip-value">{{ hover.x }}</span>
         </div>
         <div v-for="row in hover.rows" :key="row.seriesIndex" class="hover-tooltip-row">
-          <span class="hover-tooltip-swatch" :style="{ backgroundColor: row.color }" />
+          <PlotSwatchWidget class="hover-tooltip-swatch" :line="row.legendItem.line" :lineColor="row.legendItem.lineColor" :marker="row.legendItem.marker" />
           <span class="hover-tooltip-name" v-html="common.sanitiseHtml(row.name)" />
           <span class="hover-tooltip-value">{{ row.value }}</span>
         </div>
@@ -186,8 +202,19 @@ import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
 import type { PlotGroup } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
+import * as lineStyleUtils from '../common/lineStyleUtils';
 import * as pathLevelOfDetailUtils from '../common/pathLevelOfDetailUtils';
-import { isValidRange, pinchedRange, type Range, scaledRange } from '../common/rangeUtils';
+import {
+  type Extremum,
+  isValidRange,
+  type PartialRange,
+  paddedRange,
+  partialRange,
+  pinchedRange,
+  type Range,
+  scaledRange
+} from '../common/rangeUtils';
+import * as markerStyleUtils from '../common/markerStyleUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
 import { AxisSyncer, type SyncAxisState, type SyncHover, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
@@ -213,10 +240,11 @@ import '../assets/theme.css';
 
 import ContextMenuWidget, { type ContextMenuItem } from './ContextMenuWidget.vue';
 import PlotLivePointsWidget, { type PlotLivePoint } from './PlotLivePointsWidget.vue';
+import PlotSwatchWidget from './PlotSwatchWidget.vue';
 
 /**
- * A trace to plot, which can be a function of X (e.g., against time) or not (e.g., a phase plot). A trace with fewer
- * than 20 points is also drawn with markers.
+ * A trace to plot, which can be a function of X (e.g., against time) or not (e.g., a phase plot), drawn using a line
+ * and/or markers. A trace that has neither (i.e. whose line and markers are of type `'none'`) is not displayed at all.
  */
 
 export interface PlotTrace {
@@ -245,12 +273,116 @@ export interface PlotTrace {
    * see {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
   y: Float64Array;
-  /** The colour of the trace, as a CSS colour (e.g., `'#1f77b4'`). */
-  color: string;
+  /**
+   * The optional style of the line of the trace, which also gives the colour of its markers (a solid line, 2 pixels
+   * thick, of one of our default colours, by default).
+   */
+  line?: PlotLineStyle;
+  /**
+   * The optional style of the markers of the trace. Without it, a trace with fewer than 20 points is drawn with circle
+   * markers, like Plotly, while a trace with more points has no markers. With it, the trace has markers, unless they
+   * are of type `'none'`.
+   */
+  marker?: PlotMarkerStyle;
   /** The optional rank of the trace in the legend (lower ranks first, 1000 by default). */
   legendRank?: number;
   /** An optional label that tells apart the X column of the trace from those of other runs in the CSV export. */
   runLabel?: string;
+}
+
+/**
+ * The type of the line of a trace: no line at all, a solid line, or a dashed line (with dashes, dots, dashes and dots,
+ * or dashes and pairs of dots). The dashes, dots, and gaps of a dashed line are in proportion to its thickness, i.e.
+ * respectively 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it
+ * still looks dashed).
+ */
+
+export type PlotLineType = lineStyleUtils.LineType;
+
+/** The style of the line of a trace. */
+
+export interface PlotLineStyle {
+  /** The type of the line (`'solid'` by default). */
+  type?: PlotLineType;
+  /**
+   * The colour of the line (and, by default, of the markers of its trace), as a CSS colour, which can be transparent
+   * (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of Tableau 10's colours,
+   * based on the position of its trace in `PlotData.traces` (i.e. `'#4e79a7'` for the first trace, `'#f28e2b'` for the
+   * second one, etc., and `'#4e79a7'` again for the eleventh one).
+   */
+  color?: string;
+  /** The thickness of the line, in pixels (2 by default). */
+  thickness?: number;
+}
+
+/**
+ * The type of the markers of a trace: no markers at all, a shape with a fill and an outline (a square, circle, diamond,
+ * or triangle pointing up, down, left, or right), or a shape that is only made of lines (an X cross, plus, star, or
+ * horizontal or vertical dash).
+ */
+
+export type PlotMarkerType = markerStyleUtils.MarkerType;
+
+/**
+ * The style of the markers of a trace. A trace has at most one marker per pixel, so that a trace with many points
+ * (e.g., noisy data) can be drawn quickly, while looking the same.
+ */
+
+export interface PlotMarkerStyle {
+  /** The type of the markers (`'circle'` by default). */
+  type?: PlotMarkerType;
+  /**
+   * The size of the markers, i.e. the width and height of the square in which their shape fits, outline excluded, in
+   * pixels (6 by default).
+   */
+  size?: number;
+  /**
+   * The colour of the fill of the markers (if they have one), as a CSS colour, which can be transparent (e.g.,
+   * `'transparent'` for hollow markers). By default, it is the colour of the line of the trace.
+   */
+  fill?: string;
+  /**
+   * The colour of the outline of the markers (or of the lines of a marker that is only made of lines, e.g., a plus), as
+   * a CSS colour, which can be transparent. By default, it is the colour of the line of the trace.
+   */
+  lineColor?: string;
+  /**
+   * The thickness of the outline of the markers, in pixels, which is centred on the edge of their shape (1 by default,
+   * or 0 if the outline has the same colour as the fill, since it would then only make the markers look bigger). A
+   * marker that is only made of lines (e.g., an X cross) is drawn using lines of that thickness.
+   */
+  lineThickness?: number;
+}
+
+/** An axis of the plot. */
+
+export interface PlotAxis {
+  /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
+  title?: string;
+  /**
+   * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
+   * plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
+   * no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it,
+   * whichever is bigger.
+   */
+  range?: [number | null, number | null];
+  /**
+   * Whether to show the grid lines along the axis, i.e. the vertical grid lines for the X axis and the horizontal grid
+   * lines for the Y axis. It is used when the plot is created and whenever it changes. In between, the user can still
+   * show or hide the grid lines using the context menu, even while the data gets updated (see the `axesUpdated` event
+   * to keep the data in sync). By default, the grid lines are shown. The zero line of the axis, if any, is always
+   * shown.
+   */
+  grid?: boolean;
+  /**
+   * Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a synchronisation group
+   * that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which
+   * case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis
+   * logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not,
+   * using the context menu, even while the data gets updated (see the `axesUpdated` event to keep the data in sync). By
+   * default, the axis is linear.
+   */
+  log?: boolean;
 }
 
 /**
@@ -259,14 +391,10 @@ export interface PlotTrace {
  */
 
 export interface PlotData {
-  /** The title of the X axis. It can contain a little HTML (see `PlotTrace.name`). */
-  xAxisTitle?: string;
-  /** The title of the Y axis. It can contain a little HTML (see `PlotTrace.name`). */
-  yAxisTitle?: string;
-  /** The range of the X axis when the zoom is reset. By default, it fits the data. */
-  xAxisRange?: [number, number];
-  /** The range of the Y axis when the zoom is reset. By default, it fits the data. */
-  yAxisRange?: [number, number];
+  /** The X axis. */
+  xAxis?: PlotAxis;
+  /** The Y axis. */
+  yAxis?: PlotAxis;
   /** The traces to plot. */
   traces: PlotTrace[];
 }
@@ -330,6 +458,27 @@ export interface PlotRanges {
   zoomed: { x: boolean; y: boolean };
 }
 
+/** The settings of an axis that the user can change using the context menu (see `PlotAxesSettings`). */
+
+export interface PlotAxisSettings {
+  /** Whether the grid lines along the axis are shown. */
+  grid: boolean;
+  /** Whether the axis is logarithmic. */
+  log: boolean;
+}
+
+/**
+ * The payload of the `axesUpdated` event, i.e. the current settings of the axes, which the user can change using the
+ * context menu, so that the data can say the same (see `PlotAxis.grid` and `PlotAxis.log`).
+ */
+
+export interface PlotAxesSettings {
+  /** The settings of the X axis. */
+  x: PlotAxisSettings;
+  /** The settings of the Y axis. */
+  y: PlotAxisSettings;
+}
+
 /**
  * The ranges to give to the `setRanges()` method, i.e. the range (in actual units, even along a logarithmic axis) into
  * which to zoom an axis, `null` to reset the zoom of an axis, or nothing to leave an axis as it is.
@@ -374,6 +523,7 @@ export interface PlotMemoryUsage {
  * The payload of the `contextMenu` event, which is emitted rather than showing our context menu when the
  * `customContextMenu` prop is set, so that a custom context menu can be shown instead. Once it has been hidden, call
  * the `contextMenuHidden()` method, so that the plot can get the keyboard focus back, if needed.
+ *
  * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g., a
  * click) that chose it, and it shouldn't move the keyboard focus afterwards (calling `contextMenuHidden()` instead),
  * since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that gets closed when
@@ -442,7 +592,9 @@ const props = withDefaults(
     /**
      * Whether to show the legend (`true` by default). The legend takes at most 40% of the width of the plot (with long
      * trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden
-     * if the plot is too narrow for it to be useful.
+     * if the plot is too narrow for it to be useful. It is used when the plot is created and whenever it changes. In
+     * between, the user can still show or hide the legend using the context menu (use `v-model:showLegend` to keep it
+     * in sync).
      */
     showLegend?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -459,12 +611,12 @@ const props = withDefaults(
      * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
-     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'editAxisRange'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
-     * `'yAxisMinimum'`, and `'yAxisMaximum'`), `'logarithmicXAxis'`, `'logarithmicYAxis'`, `'copyToClipboard'`,
-     * `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`, `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`),
-     * and `'exportDataToCsv'`. It gets called whenever our items are built (e.g., when our context menu is requested),
-     * so the items that it adds can reflect the current state of the app (e.g., whether an item is checked). Its items
-     * are also those of the `contextMenu` event.
+     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
+     * `'xGridLines'`, and `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`,
+     * and `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
+     * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
+     * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
+     * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
      */
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
@@ -493,6 +645,12 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   /**
+   * Whether an axis is logarithmic or has its grid lines shown has changed (see `PlotAxesSettings`), e.g., because the
+   * user changed it using the context menu or because the plot joined a synchronisation group whose axis has another
+   * scale. It is not emitted when the plot is created.
+   */
+  axesUpdated: [settings: PlotAxesSettings];
+  /**
    * Only with the `customContextMenu` prop: the context menu was requested, so that a custom context menu can be shown
    * instead of ours (see `PlotContextMenuEvent`).
    */
@@ -509,6 +667,11 @@ const emit = defineEmits<{
    * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
    */
   rangesUpdated: [ranges: PlotRanges];
+  /**
+   * The user has shown or hidden the legend using the context menu, so that the `showLegend` prop can say the same
+   * (e.g., using `v-model:showLegend`).
+   */
+  'update:showLegend': [shown: boolean];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -537,9 +700,6 @@ const Y_AXIS_EXTRA_SIZE = 5; // Extra size of our Y axis, on top of the width of
 const TICK_MIN_X_SPACING = 80; // Target spacing between two consecutive ticks along the X axis.
 const TICK_MIN_Y_SPACING = 40; // Target spacing between two consecutive ticks along the Y axis.
 const TICK_LABEL_MIN_SPACING = 10; // Minimum spacing between two consecutive tick labels.
-const LINE_WIDTH = 2; // Like Plotly, the width of our traces' lines (in CSS pixels).
-const MARKER_SIZE = 6; // Like Plotly, the size of our markers (in CSS pixels).
-const MARKER_PADDING = Math.max(MARKER_SIZE / 1.6, 3); // Autorange padding for markers (in CSS pixels).
 const MIN_NB_OF_POINTS_WITHOUT_MARKERS = 20; // Like Plotly, traces with fewer than 20 points also have markers.
 const AUTORANGE_PADDING = 0.05; // Autorange padding (as a fraction of the length of an axis).
 const DEFAULT_X_RANGE: [number, number] = [-1, 6]; // Like Plotly, the default X range.
@@ -554,7 +714,10 @@ const AXIS_DRAGGER_OFFSET = 0.5; // Like Plotly, the distance between our plotti
 const HIGHLIGHT_FADED_ALPHA = 0.2; // Opacity of our traces that are not highlighted when one of them is.
 const HOVER_DISTANCE = 20; // Like Plotly, the maximum distance between the mouse pointer and a point to hover it.
 const HOVER_LINE_RADIUS = 0.5; // Like Plotly, the "radius" of a point without a marker when hovering it.
-const HOVER_POINT_RADIUS = 4; // Radius of the points that we highlight when hovering our traces.
+const HOVER_POINT_RADIUS = 4; // Radius of the points that we highlight when hovering our traces without markers.
+const HOVER_MARKER_SCALE = 4 / 3; // How much bigger a marker that we highlight is (e.g., 8 pixels for a 6-pixel one).
+const HOVER_MARKER_MIN_SIZE = 2 * HOVER_POINT_RADIUS; // Minimum size of a marker that we highlight.
+const HOVER_HALO_WIDTH = 2; // Width of the halo (in our background colour) around a point that we highlight.
 const HOVER_TOOLTIP_OFFSET = 16; // Distance between the mouse pointer and our hover tooltip.
 const HOVER_TOOLTIP_MARGIN = 4; // Minimum distance between our hover tooltip and the edges of the window.
 const HOVER_TOOLTIP_MAX_ROWS = 12; // Maximum number of traces listed in our hover tooltip.
@@ -608,9 +771,9 @@ const pointCounts = (): PlotPointCounts => {
   // plot got drawn (see PlotPointCounts).
   // Note #1: this is not reactive since it would otherwise trigger a Vue update every time our plot gets drawn (e.g.,
   //          while zooming or panning), i.e. it is meant to be polled.
-  // Note #2: the points of a trace that got drawn are those that we went through to build its path, even though only
-  //          some of them may end up in it (see linearPath()), since that is what drawing it costs. Also, all the
-  //          markers of a trace get drawn, if it has some (see markerPath()).
+  // Note #2: the points of a trace that got drawn are those that we went through to build its path and/or its markers,
+  //          since that is what drawing it costs, even if only some of them end up in its path (see linearPath()) or
+  //          get a marker (see markerPoints()).
 
   const res: PlotPointCounts = { nbOfPoints: 0, nbOfDrawnPoints: 0 };
 
@@ -627,8 +790,15 @@ const pointCounts = (): PlotPointCounts => {
 
     const nbOfPoints = Math.min(xValues.length, yValues.length);
 
+    // Note: uPlot only builds the markers of a trace when it has some (see the points property of our series in
+    //       createPlot()), so we only account for the drawn points of its markers if it has some, since they would
+    //       otherwise be those of the last time that it had some.
+
+    const nbOfDrawnMarkerPoints =
+      seriesMarkers(seriesIndex) !== undefined ? (drawnMarkerPoints[seriesIndex - 1] ?? 0) : 0;
+
     res.nbOfPoints += nbOfPoints;
-    res.nbOfDrawnPoints += hasMarkers(xValues, yValues) ? nbOfPoints : (drawnPoints[seriesIndex - 1] ?? 0);
+    res.nbOfDrawnPoints += Math.max(drawnPoints[seriesIndex - 1] ?? 0, nbOfDrawnMarkerPoints);
   }
 
   return res;
@@ -778,10 +948,53 @@ const marginsAligners: Record<AxisKey, MarginsAligner> = {
   y: new MarginsAligner('y', onSharedMarginsChanged)
 };
 
-// Whether our axes are logarithmic, which can be changed using our context menu (see menuItems and Logarithmic axes
-// below).
+// What our data says about our axes (see PlotAxis).
 
-const logAxes = vue.ref<Record<AxisKey, boolean>>({ x: false, y: false });
+const dataAxis = (axisKey: AxisKey): PlotAxis | undefined => {
+  // Return what our data says about the given axis, if anything.
+
+  return axisKey === 'x' ? props.data.xAxis : props.data.yAxis;
+};
+
+// Whether our axes are logarithmic, which is initially what our data says, if anything, and which can be changed using
+// our context menu (see menuItems and Logarithmic axes below) or our data (see the watcher of our data below).
+// Note #1: we keep track of what our data last said, so that it only changes whether an axis is logarithmic when it
+//          says something else (rather than whenever our data gets updated, e.g., while a simulation is running), i.e.
+//          so that it doesn't undo what the user did using our context menu.
+// Note #2: our axes are made logarithmic before our synchronisation groups get joined (see the watchers of our
+//          xAxisSync and yAxisSync properties below), so that a plot that joins a group that already has some plots
+//          takes on the scale of that group, while a plot that is the first one of a group gives it ours.
+
+const dataLog = (axisKey: AxisKey): boolean | undefined => {
+  // Return whether our data says that the given axis is logarithmic, if it says anything.
+
+  return dataAxis(axisKey)?.log;
+};
+
+const dataLogs: Record<AxisKey, boolean | undefined> = { x: dataLog('x'), y: dataLog('y') };
+const logAxes = vue.ref<Record<AxisKey, boolean>>({ x: dataLogs.x ?? false, y: dataLogs.y ?? false });
+
+// Whether the grid lines along our axes are shown, which is initially what our data says, if anything, and which can be
+// changed using our context menu (see menuItems) or our data (see the watcher of our data below).
+// Note: like for logAxes, we keep track of what our data last said, so that it only changes whether the grid lines
+//       along an axis are shown when it says something else.
+
+const dataGrid = (axisKey: AxisKey): boolean | undefined => {
+  // Return whether our data says that the grid lines along the given axis are shown, if it says anything.
+
+  return dataAxis(axisKey)?.grid;
+};
+
+const dataGrids: Record<AxisKey, boolean | undefined> = { x: dataGrid('x'), y: dataGrid('y') };
+const gridAxes = vue.ref<Record<AxisKey, boolean>>({ x: dataGrids.x ?? true, y: dataGrids.y ?? true });
+
+const toggleGridAxis = (axisKey: AxisKey): void => {
+  // Show or hide the grid lines along the given axis.
+  // Note: we don't redraw our plot here since we do it whenever our grid lines are shown or hidden (see the watcher of
+  //       gridAxes below).
+
+  gridAxes.value = { ...gridAxes.value, [axisKey]: !gridAxes.value[axisKey] };
+};
 
 // Whether we use dark mode, i.e. whether our theme is dark or our theme is system and the system uses dark mode.
 // Note: we only access window if it exists, so that we can be imported without it (e.g., when rendering on a server).
@@ -1052,31 +1265,62 @@ vue.watch(
 
 // Our legend, which, like Plotly's, is to the right of our plotting area and lets the user toggle the visibility of a
 // trace (by clicking on it) or isolate a trace (by double-clicking on it).
-// Note: our legend lists our traces by increasing legend rank (and then in the order in which they are given), while
-//       our traces are drawn in the order in which they are given.
+// Note #1: our legend lists our traces by increasing legend rank (and then in the order in which they are given), while
+//          our traces are drawn in the order in which they are given.
+// Note #2: the swatch of a legend item (see PlotSwatchWidget.vue), which our hover tooltip also uses, shows the line of
+//          its trace, if any, and its markers, if any.
 
 interface LegendItem {
   index: number;
-  color: string;
+  color: string; // The colour of our trace (see traceColor()), e.g., for its hover points.
+  lineColor: string;
+  line: lineStyleUtils.LegendLine | undefined;
+  marker: markerStyleUtils.LegendMarker | undefined;
   name: string;
   visible: boolean;
-  markers: boolean;
-  legendRank: number;
 }
+
+const legendOrder = vue.computed<number[]>(() => {
+  // Return the indices of all of our traces in the order in which our legend lists them (see Note #1 above), including
+  // those that are not displayed (and therefore not in our legend), so that our export to CSV can also use that order
+  // (see exportToCsv()).
+
+  const legendRanks = props.data.traces.map((trace: PlotTrace) => trace.legendRank ?? DEFAULT_LEGEND_RANK);
+
+  return legendRanks
+    .map((_legendRank: number, index: number) => index)
+    .sort(
+      (index1: number, index2: number) => (legendRanks[index1] ?? 0) - (legendRanks[index2] ?? 0) || index1 - index2
+    );
+});
 
 const legendItems = vue.computed<LegendItem[]>(() => {
   const visibilities = traceVisibilities.value;
+  const lineStyles = traceLineStyles.value;
 
-  return props.data.traces
-    .map((trace: PlotTrace, index: number) => ({
-      index,
-      color: trace.color,
-      name: trace.name,
-      visible: visibilities[index] ?? true,
-      markers: hasMarkers(trace.x, trace.y),
-      legendRank: trace.legendRank ?? DEFAULT_LEGEND_RANK
-    }))
-    .sort((item1: LegendItem, item2: LegendItem) => item1.legendRank - item2.legendRank || item1.index - item2.index);
+  return legendOrder.value.flatMap((index: number) => {
+    // Make sure that our trace is displayed (see isTraceDisplayed()).
+
+    const trace = props.data.traces[index];
+
+    if (!trace || !isTraceDisplayed(index)) {
+      return [];
+    }
+
+    const lineStyle = lineStyles[index] ?? NO_LINE_STYLE;
+
+    return [
+      {
+        index,
+        color: traceColor(index),
+        lineColor: lineStyle.color,
+        line: lineStyleUtils.legendLine(lineStyle.type, lineStyle.thickness),
+        marker: markerStyleUtils.legendMarker(traceMarkers(index)),
+        name: trace.name,
+        visible: visibilities[index] ?? true
+      }
+    ];
+  });
 });
 
 // Our plotting area, which we use to position our axis titles, axis draggers, zoom box, hover guide line, hover points,
@@ -1114,6 +1358,31 @@ const updatePlotRect = (u: uPlot): void => {
   }
 };
 
+// Whether our legend is to be shown (if it has items and there is room for it, see legendShown), i.e. what our
+// showLegend prop says, unless the user has since shown or hidden our legend using our context menu.
+// Note: we tell our parent when the user shows or hides our legend, so that our showLegend prop can say the same (e.g.,
+//       using v-model:showLegend), but only if our showLegend prop doesn't already say it (e.g., because it has just
+//       changed).
+
+const legendEnabled = vue.ref<boolean>(props.showLegend);
+
+const toggleLegend = (): void => {
+  legendEnabled.value = !legendEnabled.value;
+};
+
+vue.watch(
+  () => props.showLegend,
+  (showLegend: boolean) => {
+    legendEnabled.value = showLegend;
+  }
+);
+
+vue.watch(legendEnabled, (enabled: boolean) => {
+  if (enabled !== props.showLegend) {
+    emit('update:showLegend', enabled);
+  }
+});
+
 // The position and width of our legend.
 // Note: our legend is at most LEGEND_MAX_WIDTH_RATIO times as wide as our container (with the names of our traces
 //       truncated if needed, see onLegendPointerEnter()), so that it doesn't take most of the width of a narrow plot
@@ -1127,7 +1396,7 @@ const legendMaxWidth = vue.computed<number>(() => Math.floor(LEGEND_MAX_WIDTH_RA
 
 const legendShown = vue.computed<boolean>(
   () =>
-    props.showLegend &&
+    legendEnabled.value &&
     legendItems.value.length > 0 &&
     (containerWidth.value === 0 || legendMaxWidth.value >= LEGEND_MIN_WIDTH)
 );
@@ -1147,7 +1416,7 @@ const measureLegendWidth = (): number => {
   // Note: we round up its exact width rather than use its offsetWidth, which is rounded to the nearest integer (and
   //       could therefore be smaller than its exact width, in which case our legend would overflow our container).
 
-  return props.showLegend ? Math.ceil(legendRef.value?.getBoundingClientRect().width ?? 0) : 0;
+  return legendEnabled.value ? Math.ceil(legendRef.value?.getBoundingClientRect().width ?? 0) : 0;
 };
 
 const syncLegendWidth = (): void => {
@@ -1190,10 +1459,10 @@ const setTraceVisibilities = (visibilities: boolean[]): void => {
 
   const seriesIndices: number[] = [];
 
-  visibilities.forEach((visible: boolean, index: number) => {
+  visibilities.forEach((_visible: boolean, index: number) => {
     const plotSeries = currentPlot.series[index + 1];
 
-    if (plotSeries && plotSeries.show !== visible) {
+    if (plotSeries && plotSeries.show !== isTraceShown(index, visibilities)) {
       seriesIndices.push(index + 1);
     }
   });
@@ -1219,7 +1488,7 @@ const setTraceVisibilities = (visibilities: boolean[]): void => {
   currentPlot.batch(() => {
     for (const seriesIndex of seriesIndices) {
       currentPlot.setSeries(seriesIndex, {
-        show: visibilities[seriesIndex - 1]
+        show: isTraceShown(seriesIndex - 1, visibilities)
       });
     }
   });
@@ -1258,8 +1527,8 @@ const onLegendClick = (event: MouseEvent, index: number): void => {
 };
 
 const onLegendDoubleClick = (index: number): void => {
-  // Like Plotly, isolate the double-clicked trace (i.e. hide all the other traces) or, if it is already the only
-  // visible trace, show all the traces again.
+  // Like Plotly, isolate the double-clicked trace (i.e. hide all the other displayed traces) or, if it is already the
+  // only visible displayed trace, show all the displayed traces again (see isTraceDisplayed()).
   // Note: the first click of this double-click has already toggled the visibility of the clicked trace (see
   //       onLegendClick()), so we use the visibility that it had before that click. Otherwise, double-clicking the only
   //       visible trace would isolate it again rather than show all the traces again.
@@ -1273,7 +1542,8 @@ const onLegendDoubleClick = (index: number): void => {
       traceVisibilities.value.map((visible: boolean, i: number) =>
         i === index && firstClickToggle ? firstClickToggle.previousVisibility : visible
       ),
-      index
+      index,
+      displayedTraces()
     )
   );
 };
@@ -1459,9 +1729,9 @@ const stopLegendPress = (): void => {
 // Context menu.
 
 // Note #1: when requested from a legend item, our context menu starts with an item to isolate the trace of that legend
-//          item (or to show all our traces again), which is also how a trace can be isolated using the keyboard. If
-//          there is only one trace, then isolating it makes no sense, so that item shows or hides that trace instead
-//          (see legendTraceAction()).
+//          item (or to show all our displayed traces again), which is also how a trace can be isolated using the
+//          keyboard. If there is only one displayed trace (i.e. only one legend item, see isTraceDisplayed()), then
+//          isolating it makes no sense, so that item shows or hides that trace instead (see legendTraceAction()).
 // Note #2: our range editor is opened straight away, i.e. while the item that opens it is being chosen, since iOS only
 //          shows its virtual keyboard if our range editor gets the keyboard focus while handling a user interaction
 //          (e.g., a tap). Our range editor gets the keyboard focus once it has been rendered, which is after our
@@ -1517,13 +1787,14 @@ const legendTraceMenuItem = (key: string, index: number): ContextMenuItem => {
   return {
     id: 'traceVisibility',
     icon: 'eye',
-    label: legendTraceAction(traceVisibilities.value, props.data.traces.length, index).label,
+    label: legendTraceAction(traceVisibilities.value, legendItems.value.length, index, displayedTraces()).label,
     command: () => {
       const currentIndex = legendTraceIndex(key);
 
       if (currentIndex !== -1) {
         setTraceVisibilities(
-          legendTraceAction(traceVisibilities.value, props.data.traces.length, currentIndex).visibilities
+          legendTraceAction(traceVisibilities.value, legendItems.value.length, currentIndex, displayedTraces())
+            .visibilities
         );
       }
     }
@@ -1537,6 +1808,47 @@ const legendTraceMenuHeader = (index: number): ContextMenuItem[] => {
   const name = props.data.traces[index]?.name;
 
   return name ? [{ header: name }] : [];
+};
+
+const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
+  // Return the item of our context menu for the given axis, i.e. a submenu to edit the range of that axis, and to show
+  // or hide its grid lines and make it logarithmic (or not).
+
+  const axisName = axisKey.toUpperCase();
+  const isXAxis = axisKey === 'x';
+
+  return {
+    id: `${axisKey}Axis`,
+    icon: isXAxis ? 'arrows-h' : 'arrows-v',
+    label: `${axisName} Axis`,
+    items: [
+      {
+        id: `${axisKey}AxisMinimum`,
+        label: 'Edit Minimum',
+        command: () => openRangeEditor(isXAxis ? 'w' : 's')
+      },
+      {
+        id: `${axisKey}AxisMaximum`,
+        label: 'Edit Maximum',
+        command: () => openRangeEditor(isXAxis ? 'e' : 'n')
+      },
+      {
+        separator: true
+      },
+      {
+        id: `${axisKey}GridLines`,
+        label: 'Grid Lines',
+        checked: gridAxes.value[axisKey],
+        command: () => toggleGridAxis(axisKey)
+      },
+      {
+        id: `logarithmic${axisName}Axis`,
+        label: 'Logarithmic',
+        checked: logAxes.value[axisKey],
+        command: () => toggleLogAxis(axisKey)
+      }
+    ]
+  };
 };
 
 const menuItems = vue.computed<ContextMenuItem[]>(() => {
@@ -1572,49 +1884,20 @@ const menuItems = vue.computed<ContextMenuItem[]>(() => {
       command: () => resetZoom()
     },
     {
-      id: 'editAxisRange',
-      icon: 'pencil',
-      label: 'Edit Axis Range',
-      items: [
-        {
-          id: 'xAxisMinimum',
-          label: 'X Axis Minimum',
-          command: () => openRangeEditor('w')
-        },
-        {
-          id: 'xAxisMaximum',
-          label: 'X Axis Maximum',
-          command: () => openRangeEditor('e')
-        },
-        {
-          id: 'yAxisMinimum',
-          label: 'Y Axis Minimum',
-          command: () => openRangeEditor('s')
-        },
-        {
-          id: 'yAxisMaximum',
-          label: 'Y Axis Maximum',
-          command: () => openRangeEditor('n')
-        }
-      ]
+      separator: true
+    },
+    {
+      id: 'legend',
+      icon: 'list',
+      label: 'Legend',
+      checked: legendEnabled.value,
+      command: () => toggleLegend()
     },
     {
       separator: true
     },
-    {
-      id: 'logarithmicXAxis',
-      icon: 'arrows-h',
-      label: 'Logarithmic X Axis',
-      checked: logAxes.value.x,
-      command: () => toggleLogAxis('x')
-    },
-    {
-      id: 'logarithmicYAxis',
-      icon: 'arrows-v',
-      label: 'Logarithmic Y Axis',
-      checked: logAxes.value.y,
-      command: () => toggleLogAxis('y')
-    },
+    axisMenuItem('x'),
+    axisMenuItem('y'),
     {
       separator: true
     },
@@ -1868,6 +2151,31 @@ const svgNumber = (value: number): string => {
   return String(Math.round(100 * value) / 100);
 };
 
+let colorContext: CanvasRenderingContext2D | null | undefined;
+
+const svgPaint = (attribute: 'fill' | 'stroke', color: string): string => {
+  // Return the given paint attribute (i.e. fill or stroke) for the given colour, and its opacity attribute, if it has
+  // some transparency, since SVG 1.1 has no colours with some transparency (e.g., #RRGGBBAA or rgba() colours, see
+  // colorOpacity() in lineStyleUtils.ts). We serialise our colour using a canvas, so that whatever CSS colour we are
+  // given (e.g., hsl(0 100% 50% / 0.5)) is understood by colorOpacity() (e.g., as rgba(255, 0, 0, 0.5)).
+
+  colorContext ??= document.createElement('canvas').getContext('2d');
+
+  let serialisedColor = color;
+
+  if (colorContext) {
+    colorContext.fillStyle = '#000000';
+    colorContext.fillStyle = color;
+
+    serialisedColor = String(colorContext.fillStyle);
+  }
+
+  const [opaqueColor, opacity] = lineStyleUtils.colorOpacity(serialisedColor);
+  const res = `${attribute}="${escapeXml(opaqueColor)}"`;
+
+  return opacity < 1 ? `${res} ${attribute}-opacity="${Math.round(1000 * opacity) / 1000}"` : res;
+};
+
 const escapeXml = (text: string): string => {
   // Escape the given text, so that it can be used in an SVG document (as some text or as the value of an attribute).
 
@@ -1886,18 +2194,19 @@ const svgPath = (): SvgPath => {
     },
     lineTo: (x: number, y: number) => {
       data.push(`L${svgNumber(x)} ${svgNumber(y)}`);
-    },
-    arc: (x: number, y: number, radius: number) => {
-      // Note: we only ever draw full circles from their rightmost point (see markerPath()), so we draw two half
-      //       circles.
-
-      const r = svgNumber(radius);
-
-      data.push(
-        `A${r} ${r} 0 1 0 ${svgNumber(x - radius)} ${svgNumber(y)}A${r} ${r} 0 1 0 ${svgNumber(x + radius)} ${svgNumber(y)}`
-      );
     }
   };
+};
+
+const svgMarkerAttributes = (fill: string | undefined, stroke: string | undefined, lineWidth: number): string => {
+  // Return the attributes of markers with the given fill, stroke, and line width (see markerDrawing()).
+
+  return [
+    fill ? svgPaint('fill', fill) : 'fill="none"',
+    stroke ? `${svgPaint('stroke', stroke)} stroke-width="${svgNumber(lineWidth)}" stroke-linejoin="miter"` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
 };
 
 const svgPathElement = (path: SvgPath, attributes: string): string => {
@@ -1995,7 +2304,7 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
   const legend = legendRef.value;
 
-  if (!props.showLegend || !legend) {
+  if (!legendEnabled.value || !legend) {
     return '';
   }
 
@@ -2007,8 +2316,8 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
     '<g clip-path="url(#legend)">'
   ];
 
-  // Like the browser, we snap the swatch and marker of our legend items to whole (scaled) pixels, so that they are
-  // crisp and where the browser renders them.
+  // Like the browser, we snap the swatch of our legend items to whole (scaled) pixels, so that it is where the browser
+  // renders it.
 
   const snap = (value: number): number => Math.round(scale * value) / scale;
 
@@ -2025,39 +2334,34 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
 
     res.push(opacity === '1' ? '<g>' : `<g opacity="${escapeXml(opacity)}">`);
 
-    // Add the swatch of our legend item, if it has one.
+    // Add the swatch of our legend item, i.e. its line and its marker, if any (see Note #2 of our legend).
+    // Note: the colours of our line and marker are their own, or our hidden trace colour (in our export colours) if our
+    //       trace is hidden, except for a transparent colour (see PlotSwatchWidget.vue).
 
-    // Note: the colour of our swatch (and of its marker) is that of our trace, or our hidden trace colour (in our
-    //       export colours) if our trace is hidden.
+    const swatch = legendItemElement.querySelector('.legend-swatch')?.getBoundingClientRect();
+    const swatchColor = (color: string): string =>
+      legendItem.visible || lineStyleUtils.colorOpacity(color)[1] === 0 ? color : colors.hiddenTrace;
 
-    const swatchColor = legendItem.visible ? legendItem.color : colors.hiddenTrace;
-    const swatchElement = legendItemElement.querySelector('.legend-swatch');
-    const swatch = swatchElement?.getBoundingClientRect();
-    const swatchStyle = swatchElement ? getComputedStyle(swatchElement) : undefined;
-
-    if (swatch && swatchStyle) {
+    if (swatch) {
       const swatchLeft = snap(swatch.left - origin.left);
       const swatchTop = snap(swatch.top - origin.top);
+      const swatchMiddle = swatchTop + 0.5 * lineStyleUtils.LEGEND_SWATCH_HEIGHT;
+      const line = legendItem.line;
+      const marker = legendItem.marker;
 
-      res.push(
-        `<rect x="${svgNumber(swatchLeft)}" y="${svgNumber(swatchTop)}" width="${svgNumber(snap(swatch.right - origin.left) - swatchLeft)}" height="${svgNumber(snap(swatch.bottom - origin.top) - swatchTop)}" rx="${svgNumber(Number.parseFloat(swatchStyle.borderRadius) || 0)}" fill="${escapeXml(swatchColor)}"/>`
-      );
-    }
+      if (line) {
+        const dashAttributes = line.dash.length ? ` stroke-dasharray="${line.dash.map(svgNumber).join(' ')}"` : '';
 
-    // Add the marker of our legend item, if it has one.
+        res.push(
+          `<line x1="${svgNumber(swatchLeft + line.x1)}" y1="${svgNumber(swatchMiddle)}" x2="${svgNumber(swatchLeft + line.x2)}" y2="${svgNumber(swatchMiddle)}" ${svgPaint('stroke', swatchColor(legendItem.lineColor))} stroke-width="${svgNumber(line.thickness)}"${dashAttributes} stroke-linecap="round"/>`
+        );
+      }
 
-    const markerElement = legendItemElement.querySelector('.legend-marker');
-    const marker = markerElement?.getBoundingClientRect();
-
-    if (markerElement && marker) {
-      const markerLeft = snap(marker.left - origin.left);
-      const markerTop = snap(marker.top - origin.top);
-      const markerRight = snap(marker.right - origin.left);
-      const markerBottom = snap(marker.bottom - origin.top);
-
-      res.push(
-        `<circle cx="${svgNumber(0.5 * (markerLeft + markerRight))}" cy="${svgNumber(0.5 * (markerTop + markerBottom))}" r="${svgNumber(0.5 * (markerRight - markerLeft))}" fill="${escapeXml(swatchColor)}"/>`
-      );
+      if (marker) {
+        res.push(
+          `<path d="${marker.path}" transform="translate(${svgNumber(swatchLeft)} ${svgNumber(swatchTop)})" ${svgMarkerAttributes(marker.fill && swatchColor(marker.fill), marker.stroke && swatchColor(marker.stroke), marker.lineWidth)}/>`
+        );
+      }
     }
 
     // Add the text of our legend item, which is the last child of our legend item element.
@@ -2146,22 +2450,21 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   const origin = mainDiv.getBoundingClientRect();
   const scaledWidth = Math.round(scale * mainDiv.clientWidth);
   const scaledHeight = Math.round(scale * mainDiv.clientHeight);
-  const traceLineWidth = LINE_WIDTH * scale;
   const colors = exportColors();
   const res: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${scaledWidth}" height="${scaledHeight}" viewBox="0 0 ${scaledWidth} ${scaledHeight}">`,
-    `<clipPath id="traces"><rect x="${svgNumber(left - 0.5 * traceLineWidth)}" y="${svgNumber(top - 0.5 * traceLineWidth)}" width="${svgNumber(width + traceLineWidth)}" height="${svgNumber(height + traceLineWidth)}"/></clipPath>`,
     `<clipPath id="markers"><rect x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(height)}"/></clipPath>`,
     `<rect width="${scaledWidth}" height="${scaledHeight}" fill="${escapeXml(colors.background)}"/>`
   ];
 
-  // Our grid lines and zero lines, which get drawn in that order on uPlot's canvas (see drawZeroLines()).
+  // Our grid lines, if they are shown (see gridAxes), and zero lines, which get drawn in that order on uPlot's canvas
+  // (see drawZeroLines()).
   // Note: uPlot draws all our grid lines, including one that is at the right (or bottom) edge of our plotting area,
   //       i.e. that is just outside of it once aligned (if our line width is an odd number of pixels).
 
   const [xAxis, yAxis] = u.axes as unknown as AxisInternals[];
-  const xSplits = xAxis?._splits ?? [];
-  const ySplits = yAxis?._splits ?? [];
+  const xSplits = gridAxes.value.x ? (xAxis?._splits ?? []) : [];
+  const ySplits = gridAxes.value.y ? (yAxis?._splits ?? []) : [];
 
   const lines = (color: string, xValues: number[], yValues: number[], withinPlottingArea?: boolean): string => {
     const path = svgPath();
@@ -2174,37 +2477,89 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   res.push(lines(colors.grid, xSplits, ySplits, false), lines(colors.zeroLine, zeroLines('x'), zeroLines('y')));
 
   // Our visible traces and their markers, if any, which uPlot draws in that order, trace by trace.
+  // Note #1: like uPlot, we clip a trace to our plotting area, give or take half its line width, so we have a clip path
+  //          for each line width.
+  // Note #2: we don't simplify our trace, so that it is exactly what we would draw without our level of detail, but we
+  //          still use a SimplifiedPath (see Note #4 of simplifiedPathUtils.ts).
+  // Note #3: a dashed trace (see PlotLineStyle) may get split into several paths (see chunkedPathUtils.ts), each with
+  //          its own dash offset, so that its dash pattern carries on from one path to the next.
+
+  const traceClipPaths = new Map<number, string>();
+
+  const traceClipPath = (traceLineWidth: number): string => {
+    let id = traceClipPaths.get(traceLineWidth);
+
+    if (id === undefined) {
+      id = `traces${traceClipPaths.size || ''}`;
+
+      traceClipPaths.set(traceLineWidth, id);
+
+      res.push(
+        `<clipPath id="${id}"><rect x="${svgNumber(left - 0.5 * traceLineWidth)}" y="${svgNumber(top - 0.5 * traceLineWidth)}" width="${svgNumber(width + traceLineWidth)}" height="${svgNumber(height + traceLineWidth)}"/></clipPath>`
+      );
+    }
+
+    return id;
+  };
 
   for (let seriesIndex = 1; seriesIndex < u.series.length; ++seriesIndex) {
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
-    const color = props.data.traces[seriesIndex - 1]?.color;
+    const lineStyle = traceLineStyles.value[seriesIndex - 1];
 
-    if (!u.series[seriesIndex]?.show || !xValues || !yValues || !color) {
+    if (!u.series[seriesIndex]?.show || !xValues || !yValues || !lineStyle) {
       continue;
     }
 
-    const tracePath = createChunkedPath(svgPath);
-    const traceAttributes = `stroke="${escapeXml(color)}" stroke-width="${svgNumber(traceLineWidth)}" stroke-linejoin="round" fill="none" clip-path="url(#traces)"`;
+    if (lineStyle.type !== 'none') {
+      const traceLineWidth = lineStyle.thickness * scale;
+      const dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, scale);
+      const tracePath = createChunkedPath(svgPath, MAX_PATH_POINTS, dash.length > 0);
+      const dashAttributes = dash.length ? ` stroke-dasharray="${dash.map(svgNumber).join(' ')}"` : '';
+      const traceAttributes = `${svgPaint('stroke', lineStyle.color)} stroke-width="${svgNumber(traceLineWidth)}"${dashAttributes} stroke-linejoin="round" fill="none" clip-path="url(#${traceClipPath(traceLineWidth)})"`;
+      const simplifiedPath = new SimplifiedPath(tracePath, 0);
 
-    // Note: we don't simplify our trace, so that it is exactly what we would draw without our level of detail, but we
-    //       still use a SimplifiedPath (see Note #4 of simplifiedPathUtils.ts).
+      linearPath(
+        simplifiedPath,
+        xValues,
+        yValues,
+        0,
+        Math.min(xValues.length, yValues.length) - 1,
+        area,
+        traceLineWidth
+      );
 
-    const simplifiedPath = new SimplifiedPath(tracePath, 0);
+      simplifiedPath.end();
 
-    linearPath(simplifiedPath, xValues, yValues, 0, Math.min(xValues.length, yValues.length) - 1, area);
+      tracePath.paths.forEach((path: SvgPath, index: number) => {
+        const dashOffset = tracePath.dashOffsets[index] ?? 0;
 
-    simplifiedPath.end();
-
-    for (const path of tracePath.paths) {
-      res.push(svgPathElement(path, traceAttributes));
+        res.push(
+          svgPathElement(
+            path,
+            dashOffset ? `${traceAttributes} stroke-dashoffset="${svgNumber(dashOffset)}"` : traceAttributes
+          )
+        );
+      });
     }
 
-    if (hasMarkers(xValues, yValues)) {
-      const markersPath = svgPath();
+    const markers = seriesMarkers(seriesIndex);
+    const drawing = markers ? markerStyleUtils.markerDrawing(markers, scale) : undefined;
 
-      markerPath(markersPath, xValues, yValues, area);
+    if (drawing) {
+      const { positions } = markerPositions(drawing, undefined, xValues, yValues, area);
+      const markersPaths: string[] = [];
 
-      res.push(svgPathElement(markersPath, `fill="${escapeXml(color)}" clip-path="url(#markers)"`));
+      for (let i = 0; i < positions.length; i += 2) {
+        markersPaths.push(
+          `<path d="${markerStyleUtils.markerPathData(drawing.type, positions[i] as number, positions[i + 1] as number, drawing.half, drawing.grow)}"/>`
+        );
+      }
+
+      if (markersPaths.length) {
+        res.push(
+          `<g ${svgMarkerAttributes(drawing.fill, drawing.stroke, drawing.lineWidth)} clip-path="url(#markers)">${markersPaths.join('')}</g>`
+        );
+      }
     }
   }
 
@@ -2418,12 +2773,13 @@ const exportToCsv = async (): Promise<void> => {
     //          they are.
     // Note #2: we export our traces in the order in which they are listed in our legend (e.g., the live run first),
     //          rather than in the order in which they are drawn (e.g., the live run last, so that it is drawn on top of
-    //          the other runs).
+    //          the other runs). This includes the traces that are not displayed (i.e. that have neither a line nor
+    //          markers), which are not in our legend, but whose data is still part of our plot.
 
     const groups: { trace: PlotTrace; traces: PlotTrace[] }[] = [];
 
-    for (const legendItem of legendItems.value) {
-      const trace = props.data.traces[legendItem.index];
+    for (const index of legendOrder.value) {
+      const trace = props.data.traces[index];
 
       if (!trace) {
         continue;
@@ -2548,33 +2904,100 @@ const seriesData = (u: uPlot, seriesIndex: number): [Float64Array, Float64Array]
   return (u.data as unknown as [null, ...[Float64Array, Float64Array][]])[seriesIndex] ?? undefined;
 };
 
+// The style of the line and of the markers of our traces (see PlotLineStyle and PlotMarkerStyle), and the colour of our
+// traces, i.e. that of their line or, if they have none, that of their markers (e.g., for their hover and live points).
+// Note: a trace that has neither a line nor markers is not displayed at all, i.e. it is not drawn and it is not in our
+//       legend, so it can't be hovered and doesn't affect the range of our axes (but it is in our CSV export, which is
+//       about our data).
+
+const NO_LINE_STYLE: lineStyleUtils.ResolvedLineStyle = { type: 'none', color: 'transparent', thickness: 0 };
+
+const traceLineStyles = vue.computed<lineStyleUtils.ResolvedLineStyle[]>(() =>
+  props.data.traces.map((trace: PlotTrace, index: number) => lineStyleUtils.resolvedLineStyle(trace.line, index))
+);
+
+const traceMarkerStyles = vue.computed<markerStyleUtils.ResolvedMarkerStyle[]>(() =>
+  props.data.traces.map((trace: PlotTrace, index: number) =>
+    markerStyleUtils.resolvedMarkerStyle(trace.marker, traceLineStyles.value[index]?.color ?? 'transparent')
+  )
+);
+
+const seriesLineStyle = (seriesIndex: number): lineStyleUtils.ResolvedLineStyle => {
+  // Return the style of the line of the given series, i.e. that of its trace.
+
+  return traceLineStyles.value[seriesIndex - 1] ?? NO_LINE_STYLE;
+};
+
+const seriesLineWidth = (seriesIndex: number): number => {
+  // Return the width of the line of the given series (in CSS pixels), i.e. 0 if it has no line.
+
+  const lineStyle = seriesLineStyle(seriesIndex);
+
+  return lineStyle.type === 'none' ? 0 : lineStyle.thickness;
+};
+
 const seriesColor = (seriesIndex: number): string => {
-  // Return the colour of the given series, i.e. that of its trace.
+  // Return the colour of the line of the given series, i.e. that of the line of its trace.
 
-  return props.data.traces[seriesIndex - 1]?.color ?? 'transparent';
+  return seriesLineStyle(seriesIndex).color;
 };
 
-const hasMarkers = (xValues?: Float64Array, yValues?: Float64Array): boolean => {
-  // Like Plotly, a trace with fewer than 20 points also has markers.
+const traceMarkers = (index: number): markerStyleUtils.ResolvedMarkerStyle | undefined => {
+  // Return the style of the markers of the given trace, if it has markers, i.e. if its marker style is not of type none
+  // and, if it has no marker style, if it has fewer than 20 points (like Plotly).
 
-  const nbOfPoints = xValues && yValues ? Math.min(xValues.length, yValues.length) : 0;
+  const style = traceMarkerStyles.value[index];
 
-  return nbOfPoints > 0 && nbOfPoints < MIN_NB_OF_POINTS_WITHOUT_MARKERS;
+  if (!style || style.type === 'none') {
+    return undefined;
+  }
+
+  if (style.isDefault) {
+    const trace = props.data.traces[index];
+    const nbOfPoints = trace ? Math.min(trace.x.length, trace.y.length) : 0;
+
+    return nbOfPoints > 0 && nbOfPoints < MIN_NB_OF_POINTS_WITHOUT_MARKERS ? style : undefined;
+  }
+
+  return style;
 };
 
-const seriesHasMarkers = (u: uPlot, seriesIndex: number): boolean => {
-  // Return whether the given series has markers.
+const seriesMarkers = (seriesIndex: number): markerStyleUtils.ResolvedMarkerStyle | undefined => {
+  // Return the style of the markers of the given series, i.e. those of its trace, if it has markers.
 
-  const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
+  return traceMarkers(seriesIndex - 1);
+};
 
-  return hasMarkers(xValues, yValues);
+const isTraceDisplayed = (index: number): boolean => {
+  // Return whether the given trace is displayed, i.e. whether it has a line or markers.
+
+  return (traceLineStyles.value[index]?.type ?? 'none') !== 'none' || traceMarkers(index) !== undefined;
+};
+
+const displayedTraces = (): boolean[] => {
+  // Return whether each of our traces is displayed (see isTraceDisplayed()), i.e. whether it has an item in our legend.
+
+  return props.data.traces.map((_trace: PlotTrace, index: number) => isTraceDisplayed(index));
+};
+
+const isTraceShown = (index: number, visibilities: boolean[] = traceVisibilities.value): boolean => {
+  // Return whether the given trace is shown, i.e. whether it is visible (see traceVisibilities) and displayed.
+
+  return (visibilities[index] ?? true) && isTraceDisplayed(index);
+};
+
+const traceColor = (index: number): string => {
+  // Return the colour of the given trace, i.e. that of its line, if it can be seen, or that of its markers, if it has
+  // some (see traceColor() in markerStyleUtils.ts).
+
+  return markerStyleUtils.traceColor(traceLineStyles.value[index], traceMarkers(index));
 };
 
 const anyMarkers = (u: uPlot): boolean => {
   // Return whether any of our visible traces has markers.
 
   for (let i = 1; i < u.series.length; ++i) {
-    if (u.series[i]?.show && seriesHasMarkers(u, i)) {
+    if (u.series[i]?.show && seriesMarkers(i)) {
       return true;
     }
   }
@@ -2605,67 +3028,59 @@ const finiteDataRange = (u: uPlot, axisKey: AxisKey, seriesIndex?: number): Rang
   return min <= max ? [min, max] : undefined;
 };
 
-interface Extremum {
-  value: number;
-  padding: number; // In CSS pixels.
-}
-
-const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number): Range => {
+const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRange: PartialRange): Range => {
   // Autorange the given axis like Plotly, i.e. our X axis is tight while our Y axis is padded by 5% of its length on
-  // both ends, and the points of a trace with markers are padded by 5% of the length of both axes plus some padding for
-  // the markers themselves. This means that we have a minimum and a maximum extremum for our traces and for each trace
-  // with markers, each extremum with its own padding. The range that we want is the one that fits all of those extrema,
-  // i.e. the one that needs the most value per pixel.
-  // Note: the minimum and maximum extrema of a trace with markers are also within the range of our traces, but they get
-  //       padded more, so we consider them separately.
+  // both ends, and the points of a trace with markers also get some padding for their markers (see markerPadding()).
+  // This means that we have a minimum and a maximum extremum for our traces and for each trace with markers, each
+  // extremum with its own padding. The range that we want is the one that fits all of those extrema, i.e. the one that
+  // needs the most value per pixel (see paddedRange()).
+  // Note #1: unlike Plotly, we don't pad our X axis by 5% of its length for a trace with markers, since our X axis is
+  //          typically time, so turning markers on would otherwise make our traces shrink horizontally.
+  // Note #2: the minimum and maximum extrema of a trace with markers are also within the range of our traces, but they
+  //          get padded more, so we consider them separately.
+  // Note #3: an end of the axis that is given (see ownNaturalRange()) is the only extremum at that end, without any
+  //          padding, so that the other end gets padded for the range that actually gets shown.
+
+  const [givenMin, givenMax] = givenRange;
 
   // Make sure that our range is not zero-width since uPlot can't handle it.
 
-  if (min === max) {
+  if (min === max && givenMin === undefined && givenMax === undefined) {
     return [min - 1, max + 1];
   }
 
-  // Determine the extrema of our traces and of our traces with markers, each with its own padding.
+  // Determine the extrema of our traces and of our traces with markers, each with its own padding (in CSS pixels).
 
   const length = (axisKey === 'x' ? u.bbox.width : u.bbox.height) / uPlot.pxRatio;
   const padding = axisKey === 'y' ? AUTORANGE_PADDING * length : 0;
-  const markersPadding = AUTORANGE_PADDING * length + MARKER_PADDING;
-  const minExtrema: Extremum[] = [{ value: min, padding }];
-  const maxExtrema: Extremum[] = [{ value: max, padding }];
+  const minExtrema: Extremum[] = [givenMin === undefined ? { value: min, padding } : { value: givenMin, padding: 0 }];
+  const maxExtrema: Extremum[] = [givenMax === undefined ? { value: max, padding } : { value: givenMax, padding: 0 }];
 
   for (let i = 1; i < u.series.length; ++i) {
-    if (u.series[i]?.show && seriesHasMarkers(u, i)) {
+    const markers = u.series[i]?.show ? seriesMarkers(i) : undefined;
+
+    if (markers) {
       const traceRange = finiteDataRange(u, axisKey, i);
+      const tracePadding = padding + markerStyleUtils.markerPadding(markers);
 
       if (traceRange) {
-        minExtrema.push({ value: traceRange[0], padding: markersPadding });
-        maxExtrema.push({ value: traceRange[1], padding: markersPadding });
+        if (givenMin === undefined) {
+          minExtrema.push({ value: traceRange[0], padding: tracePadding });
+        }
+
+        if (givenMax === undefined) {
+          maxExtrema.push({ value: traceRange[1], padding: tracePadding });
+        }
       }
     }
   }
 
   // Determine the range that fits all of our extrema, falling back to a tight range if there is not enough room for our
   // padding (e.g., if our axis is really short).
+  // Note: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in which
+  //       case it gets fixed by our caller (see partialRange()).
 
-  let res: Range = [min, max];
-  let maxValuePerPixel = 0;
-
-  for (const minExtremum of minExtrema) {
-    for (const maxExtremum of maxExtrema) {
-      const valueRange = maxExtremum.value - minExtremum.value;
-      const pixelRange = length - minExtremum.padding - maxExtremum.padding;
-
-      if (valueRange > 0 && pixelRange > 0 && valueRange / pixelRange > maxValuePerPixel) {
-        maxValuePerPixel = valueRange / pixelRange;
-        res = [
-          minExtremum.value - maxValuePerPixel * minExtremum.padding,
-          maxExtremum.value + maxValuePerPixel * maxExtremum.padding
-        ];
-      }
-    }
-  }
-
-  return res;
+  return paddedRange(minExtrema, maxExtrema, length) ?? [givenMin ?? min, givenMax ?? max];
 };
 
 const lastAutoRanges: Partial<Record<AxisKey, Range>> = {};
@@ -2677,34 +3092,44 @@ let zoomTitles: string | undefined;
 //       along that axis gets reset) or when our axis titles change (i.e. when we are plotting something else, see
 //       updatePlot()), unless that axis is synchronised with other plots (see axisSyncers).
 
+const defaultRange = (axisKey: AxisKey): Range => {
+  // Return Plotly's default range for the given axis.
+
+  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+};
+
+const givenRange = (axisKey: AxisKey): PartialRange => {
+  // Return the range that was given for the given axis, if any, in the values that we plot (see plotValue()), with an
+  // end that is not given or that can't be plotted (i.e. that is not finite or, for a logarithmic axis, not positive)
+  // being undefined.
+
+  const range = dataAxis(axisKey)?.range;
+  const end = (value: number | null | undefined): number | undefined => {
+    const res = value == null ? Number.NaN : plotValue(axisKey, value);
+
+    return Number.isFinite(res) ? res : undefined;
+  };
+
+  return [end(range?.[0]), end(range?.[1])];
+};
+
 const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
-  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, or the autorange of our
-  // data otherwise, or undefined if we have nothing to autorange to (e.g., if we have no data).
+  // Return our own natural range for the given axis, i.e. the given range for the axis, if any, with any end that is
+  // not given being autoranged to our data, or undefined if there is no given end and nothing to autorange to (e.g., if
+  // we have no data).
 
-  // If a range was given for the axis and it can be plotted (i.e. it is finite and, for a logarithmic axis, positive,
-  // see plotValue()), then we use it.
+  // If both ends of the range of the axis were given (and can be plotted), then we use them.
+  // Note: partialRange() makes sure that the given range is in increasing order (e.g., if our ending point is before
+  //       our starting point) and has a non-zero width (e.g., if our starting and ending points are the same) since
+  //       uPlot can handle neither.
 
-  const givenRange = axisKey === 'x' ? props.data.xAxisRange : props.data.yAxisRange;
-  const range: Range | undefined = givenRange && [plotValue(axisKey, givenRange[0]), plotValue(axisKey, givenRange[1])];
+  const range = givenRange(axisKey);
 
-  if (range && Number.isFinite(range[0]) && Number.isFinite(range[1])) {
-    // Make sure that the given range is in increasing order (e.g., if our ending point is before our starting point)
-    // and has a non-zero width (e.g., if our starting and ending points are the same) since uPlot can handle neither.
-    // Note: like Plotly, we widen a zero-width range by 1 or 1ppm, whichever is bigger.
-
-    const min = Math.min(range[0], range[1]);
-    const max = Math.max(range[0], range[1]);
-
-    if (min === max) {
-      const delta = Math.max(1, 1e-6 * Math.abs(min));
-
-      return [min - delta, max + delta];
-    }
-
-    return [min, max];
+  if (range[0] !== undefined && range[1] !== undefined) {
+    return partialRange(range, undefined);
   }
 
-  // No range was given, so we use the range of our data.
+  // At least one end of the range of the axis was not given, so we autorange it to our data.
   // Note: we determine the range of our data ourselves, from the statistics of our values (see plotValues()), rather
   //       than let uPlot determine it (see the auto property of our series in createPlot()). Indeed, uPlot would go
   //       through all of our values whenever our data gets updated, and its range may not be finite (e.g., if a trace
@@ -2715,15 +3140,23 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   if (!finiteRange) {
     // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
     // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
-    // nothing to autorange to.
+    // nothing to autorange to, so we only use the end that was given, if any (see partialRange()).
+    // Note: we only consider the traces that were hidden using our legend, i.e. not the series of a plot with no traces
+    //       nor a trace that is not displayed (see isTraceDisplayed()), since their series are also never shown (see
+    //       createPlot()).
 
     const lastAutoRange = lastAutoRanges[axisKey];
 
-    if (lastAutoRange && u.series.some((series: uPlot.Series, index: number) => index > 0 && !series.show)) {
-      return [...lastAutoRange];
+    if (
+      lastAutoRange &&
+      props.data.traces.some(
+        (_trace: PlotTrace, index: number) => isTraceDisplayed(index) && !(traceVisibilities.value[index] ?? true)
+      )
+    ) {
+      return partialRange(range, lastAutoRange);
     }
 
-    return undefined;
+    return partialRange(range, undefined);
   }
 
   const [min, max] = finiteRange;
@@ -2732,7 +3165,8 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   // Note: we keep track of it here rather than rely on uPlot's scales since our plot may get recreated (e.g., when the
   //       theme changes) while all our traces are hidden.
 
-  const res = autoRange(u, axisKey, min, max);
+  const dataRange = autoRange(u, axisKey, min, max, range);
+  const res = partialRange(range, dataRange) ?? dataRange;
 
   lastAutoRanges[axisKey] = res;
 
@@ -2753,7 +3187,7 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
     return range;
   }
 
-  return axisKey === 'x' ? [...DEFAULT_X_RANGE] : [...DEFAULT_Y_RANGE];
+  return defaultRange(axisKey);
 };
 
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
@@ -3033,6 +3467,29 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
   }
 };
 
+const scaledRanges = (
+  factors: Partial<Record<AxisKey, number>>,
+  centerFractions: Partial<Record<AxisKey, number>>
+): Partial<Record<AxisKey, Range>> => {
+  // Return the range of the given axes scaled by their given factor around the given fractions of their range (or their
+  // middle for an axis without a fraction), see zoomBy().
+
+  const res: Partial<Record<AxisKey, Range>> = {};
+
+  for (const [axisKey, factor] of Object.entries(factors) as [AxisKey, number][]) {
+    const range = currentRange(axisKey);
+    const target = targetRange(axisKey);
+
+    if (range && target) {
+      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
+
+      res[axisKey] = scaledRange(target, center, factor);
+    }
+  }
+
+  return res;
+};
+
 const zoomBy = (
   factor: number,
   axisKeys: AxisKey[],
@@ -3045,20 +3502,13 @@ const zoomBy = (
   //       that zooming several times in a row (e.g., using the mouse wheel) is not affected by our animation. However,
   //       we zoom around what is currently under the mouse pointer.
 
-  const ranges: Partial<Record<AxisKey, Range>> = {};
-
-  for (const axisKey of axisKeys) {
-    const range = currentRange(axisKey);
-    const target = targetRange(axisKey);
-
-    if (range && target) {
-      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
-
-      ranges[axisKey] = scaledRange(target, center, factor);
-    }
-  }
-
-  zoomTo(ranges, duration);
+  zoomTo(
+    scaledRanges(
+      Object.fromEntries(axisKeys.map((axisKey: AxisKey) => [axisKey, factor])) as Partial<Record<AxisKey, number>>,
+      centerFractions
+    ),
+    duration
+  );
 };
 
 let contextMenuCenterFractions: Partial<Record<AxisKey, number>> = {};
@@ -3079,6 +3529,8 @@ const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANI
   // Like Plotly, reset the zoom of the given axes, i.e. go back to the given ranges, if any, or autorange the axes,
   // animating our reset over the given duration, and have the plots with which our axes are synchronised, if any, do
   // the same with them.
+
+  dropPendingWheelZoom(axisKeys);
 
   const ranges: Partial<Record<AxisKey, null>> = {};
 
@@ -3215,9 +3667,13 @@ const toggleLogAxis = (axisKey: AxisKey): void => {
 const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined): void => {
   // Make the given axis logarithmic (or not) with the given zoom range, if any (which is in the new scale of the axis),
   // and replot our data (see plotData()).
-  // Note: we forget the last autorange of the axis since it is in the old scale of the axis.
+  // Note #1: we forget the last autorange of the axis since it is in the old scale of the axis.
+  // Note #2: we drop the axis from our pending wheel zoom, if any, since it comes from wheel events that happened
+  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the axis
+  //          logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
 
   finishRangeAnimation();
+  dropPendingWheelZoom([axisKey]);
 
   logAxes.value = { ...logAxes.value, [axisKey]: log };
 
@@ -3319,6 +3775,15 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
   return new AxisSyncer(axisKey, {
     onZoom: (zoomRange: Range | undefined, duration: number) => {
       if (!isUnmounted) {
+        // Note: another plot is resetting the zoom of our axis, if no zoom range is given, so we drop our axis from our
+        //       pending wheel zoom, if any (see dropPendingWheelZoom()). We don't do this in applyGroupZoom() since it
+        //       is also used to adopt the state of a group that we join (see joinAxisSyncGroup()), in which case the
+        //       user hasn't reset anything.
+
+        if (!zoomRange) {
+          dropPendingWheelZoom([axisKey]);
+        }
+
         applyGroupZoom(axisKey, zoomRange, duration);
       }
     },
@@ -3606,8 +4071,8 @@ interface Drag {
 }
 
 interface WheelZoom {
-  factor: number;
-  axisKeys: AxisKey[];
+  factors: Partial<Record<AxisKey, number>>; // The zoom factor of each axis that we are to zoom.
+  axisKeys: AxisKey[]; // The axes of our last wheel event, so that we know whether to coalesce the next one with it.
   centerFractions: Record<AxisKey, number>;
 }
 
@@ -4636,6 +5101,41 @@ const onRangeEditorPointerDown = (event: PointerEvent): void => {
   }
 };
 
+const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
+  // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
+  // because a plot with which they are synchronised is resetting it, see resetZoom() and axisSyncer()) or changing
+  // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so
+  // it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only
+  // drop the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
+
+  if (!pendingWheelZoom) {
+    return;
+  }
+
+  // Note: we keep the axes of our last wheel event, so that our next wheel event still gets coalesced with our pending
+  //       wheel zoom (see onWheel()), in which case the given axes start again from a factor of one.
+
+  const factors = { ...pendingWheelZoom.factors };
+
+  for (const axisKey of axisKeys) {
+    delete factors[axisKey];
+  }
+
+  if (Object.keys(factors).length) {
+    pendingWheelZoom = { ...pendingWheelZoom, factors };
+
+    return;
+  }
+
+  pendingWheelZoom = undefined;
+
+  if (wheelRafId !== undefined) {
+    common.cancelFrame(wheelRafId);
+
+    wheelRafId = undefined;
+  }
+};
+
 const applyWheelZoom = (): void => {
   // Apply our pending wheel zoom, if any.
 
@@ -4643,11 +5143,11 @@ const applyWheelZoom = (): void => {
     return;
   }
 
-  const { factor, axisKeys, centerFractions } = pendingWheelZoom;
+  const { factors, centerFractions } = pendingWheelZoom;
 
   pendingWheelZoom = undefined;
 
-  zoomBy(factor, axisKeys, centerFractions, WHEEL_ZOOM_ANIMATION_DURATION);
+  zoomTo(scaledRanges(factors, centerFractions), WHEEL_ZOOM_ANIMATION_DURATION);
 };
 
 const onWheel = (event: WheelEvent, type: DragType): void => {
@@ -4684,9 +5184,13 @@ const onWheel = (event: WheelEvent, type: DragType): void => {
   const factor = Math.exp(Math.min(Math.max(wheelDelta, -20), 20) / 200);
   const axisKeys = draggedAxes(type);
 
+  const previousFactors =
+    pendingWheelZoom && pendingWheelZoom.axisKeys.join() === axisKeys.join() ? pendingWheelZoom.factors : {};
+
   pendingWheelZoom = {
-    factor:
-      (pendingWheelZoom && pendingWheelZoom.axisKeys.join() === axisKeys.join() ? pendingWheelZoom.factor : 1) * factor,
+    factors: Object.fromEntries(
+      axisKeys.map((axisKey: AxisKey) => [axisKey, (previousFactors[axisKey] ?? 1) * factor])
+    ) as Partial<Record<AxisKey, number>>,
     axisKeys,
     centerFractions: {
       x: position.x / rect.width,
@@ -4995,8 +5499,8 @@ const plainText = (html: string | undefined): string => {
 const plotLabel = vue.computed<string>(() => {
   // Our plot, as described to assistive technologies, i.e. based on the titles of our axes, if any.
 
-  const xAxisTitle = plainText(props.data.xAxisTitle);
-  const yAxisTitle = plainText(props.data.yAxisTitle);
+  const xAxisTitle = plainText(props.data.xAxis?.title);
+  const yAxisTitle = plainText(props.data.yAxis?.title);
 
   if (xAxisTitle && yAxisTitle) {
     return `Plot of ${yAxisTitle} against ${xAxisTitle}`;
@@ -5529,7 +6033,7 @@ let naturalYAxisSize = 0;
 const yAxisTitleSize = (): number => {
   // Return the size of our Y axis title, if any.
 
-  return props.data.yAxisTitle ? Y_AXIS_TITLE_SIZE : 0;
+  return props.data.yAxis?.title ? Y_AXIS_TITLE_SIZE : 0;
 };
 
 const yAxisSize = (): number => {
@@ -5589,7 +6093,7 @@ const rightMargin = (): number => {
 const naturalBottomMargin = (): number => {
   // Return the size of our X axis, including its title, if any (see the X axis in createPlot()).
 
-  return props.data.xAxisTitle ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
+  return props.data.xAxis?.title ? X_AXIS_SIZE_WITH_TITLE + X_AXIS_TITLE_SIZE : X_AXIS_SIZE_WITHOUT_TITLE;
 };
 
 const topPadding = (): number => {
@@ -5662,7 +6166,6 @@ const updateMarginsAsync = (): void => {
 interface Path {
   moveTo: (x: number, y: number) => void;
   lineTo: (x: number, y: number) => void;
-  arc: (x: number, y: number, radius: number, startAngle: number, endAngle: number) => void;
 }
 
 interface PathArea extends PlotRect {
@@ -5791,7 +6294,8 @@ const linearPath = (
   yValues: Float64Array,
   index0: number,
   index1: number,
-  area: PathArea
+  area: PathArea,
+  lineWidth: number // In the coordinates of our path (i.e. canvas pixels for uPlot and scaled pixels for our exports).
 ): void => {
   // uPlot doesn't support unsorted X values (e.g., phase plots) and draws each (canvas) pixel column of a dense trace
   // as a vertical line, which makes the steep parts of a trace look jagged. So, we use our own linear path builder
@@ -5804,16 +6308,18 @@ const linearPath = (
   // Note #2: we only ever look at consecutive points, so this works whether or not our X values are sorted.
   // Note #3: we break our path at non-finite values, so that a gap in the data is drawn as a gap in the trace.
   // Note #4: we skip any segment that is entirely outside our plotting area (e.g., when we are zoomed in), i.e. which
-  //          two points are beyond the same edge of our plotting area (by more than our line width since our traces are
-  //          drawn with round joins and clipped to our plotting area, give or take half our line width, by uPlot and in
-  //          our exports). This means that we only draw the part of our trace that can be seen.
+  //          two points are beyond the same edge of our plotting area (by more than the given line width since our
+  //          traces are drawn with round joins and clipped to our plotting area, give or take half their line width, by
+  //          uPlot and in our exports). This means that we only draw the part of our trace that can be seen. It also
+  //          means that the dash pattern of a dashed line starts again where our trace comes back into our plotting
+  //          area (as it does after a gap, see Note #3 above).
 
   const { left, top, width, height, xMin, xMax, yMin, yMax } = area;
   const xFactor = width / (xMax - xMin);
   const yFactor = height / (yMax - yMin);
   const bottom = top + height;
   const right = left + width;
-  const margin = LINE_WIDTH * area.pxRatio;
+  const margin = lineWidth;
 
   // The edges beyond which a point is outside our plotting area (see Note #4 above).
 
@@ -6334,10 +6840,10 @@ const linearPathPoints = (
   }
 
   // Only go through our visible points, if our X values are sorted.
-  // Note: linearPath() draws the points that are within its margin (i.e. our line width) of our plotting area, since
-  //       part of what they draw can be seen, so we must go through them too.
+  // Note: linearPath() draws the points that are within its margin (i.e. the line width of our trace) of our plotting
+  //       area, since part of what they draw can be seen, so we must go through them too.
 
-  const margin = LINE_WIDTH * area.pxRatio;
+  const margin = seriesLineWidth(seriesIndex) * area.pxRatio;
   const xMargin = margin / xFactor;
   const [start, end] = levelOfDetailUtils.visibleRange(
     lod,
@@ -6400,12 +6906,13 @@ const linearPathPoints = (
   return selectionPoints(xValues, yValues, selection.indices, 0, selection.nbOfPoints, res.simplify);
 };
 
-// The number of points that we went through for each of our traces the last time that we built its path (see
-// linearPaths() and pointCounts()).
+// The number of points that we went through for each of our traces the last time that we built its path and its markers
+// (see linearPaths(), markerPaths(), and pointCounts()).
 
 const drawnPoints: number[] = [];
+const drawnMarkerPoints: number[] = [];
 
-// Firefox's accelerated Canvas 2D (i.e. DrawTargetWebgl) needs some help to stroke our traces quickly.
+// Firefox's accelerated Canvas 2D (i.e. DrawTargetWebgl) needs some help to draw our traces and markers quickly.
 // Note #1: Firefox only strokes a path on the GPU if it has no more than 4,000 points (see the
 //          gfx.canvas.accelerated.gpu-path-complexity preference) and if the GPU data of its stroke fits in its buffer,
 //          and otherwise rasterises it in software, which is very slow for a dense path (e.g., 135 ms rather than 6 ms
@@ -6417,22 +6924,28 @@ const drawnPoints: number[] = [];
 //          new every time that our plot gets drawn (e.g., while panning or zooming). So, with many traces (e.g., 100
 //          noisy traces of 1,000 points), our canvas would stop being accelerated, i.e. would get drawn in software,
 //          which is many times slower (e.g., 630 ms rather than 20 ms per frame). To prevent this, we fill a
-//          transparent pixel for each path that we stroke, which Firefox counts as a draw that needs no new GPU data,
-//          while it draws nothing.
+//          transparent pixel for each path that we fill or stroke, which Firefox counts as a draw that needs no new GPU
+//          data, while it draws nothing.
+// Note #3: Firefox caches the GPU data of a path regardless of where it gets drawn, only of its offset from its bounds
+//          (quantised to 1/16 of a pixel, see HashPath() and PathCacheEntry::MatchesPath() in DrawTargetWebgl.cpp). So,
+//          the markers of a trace, which all have the same path (see MarkerDrawer), only need new GPU data for the
+//          first few of them, i.e. we only fill a transparent pixel for at most FIREFOX_MAX_MARKER_CACHE_MISSES markers
+//          of a trace. Otherwise, a dense trace with markers (e.g., 100,000 markers) would need as many extra draws.
 
 const FIREFOX_MAX_PATH_POINTS = 2000; // See Note #1 above.
+const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 offsets of 1/16 of a pixel.
 
 const isFirefox = typeof navigator !== 'undefined' && navigator.userAgent.includes('Firefox/');
 
-let nbOfStrokedPaths = 0; // Number of paths that we have built since our plot was last drawn (see Note #2 above).
+let nbOfDrawnPaths = 0; // Number of paths filled or stroked since our plot was last drawn (see Note #2 above).
 
 const fillTransparentPixels = (u: uPlot): void => {
-  // Fill a transparent pixel for each path that we have built since our plot was last drawn, if we are in Firefox (see
-  // Note #2 above).
+  // Fill a transparent pixel for each path that we have filled or stroked since our plot was last drawn, if we are in
+  // Firefox (see Note #2 above).
   // Note: this gets called once our traces have been drawn (see the draw hook in createPlot()), and uPlot caches the
   //       state of its context, so we must restore it once we are done.
 
-  if (!isFirefox || !nbOfStrokedPaths) {
+  if (!isFirefox || !nbOfDrawnPaths) {
     return;
   }
 
@@ -6442,32 +6955,67 @@ const fillTransparentPixels = (u: uPlot): void => {
 
   context.fillStyle = 'transparent';
 
-  for (let i = 0; i < nbOfStrokedPaths; ++i) {
+  for (let i = 0; i < nbOfDrawnPaths; ++i) {
     context.fillRect(0, 0, 1, 1);
   }
 
   context.restore();
 
-  nbOfStrokedPaths = 0;
+  nbOfDrawnPaths = 0;
 };
 
-class SameStylePaths extends Map<string, Path2D> {
-  // Some paths that uPlot strokes one after the other, using the same style. Indeed, uPlot strokes each path of a map
-  // using its key as its style (see doStroke() in uPlot), i.e. a map would otherwise only allow one path per style.
+class StrokedPaths extends Map<string, Path2D> {
+  // Some paths that uPlot strokes one after the other, using the same style and, if they are dashed, the given dash
+  // pattern (in canvas pixels) and their own dash offset (see Note #3 of chunkedPathUtils.ts).
+  // Note #1: uPlot strokes each path of a map using its key as its style (see doStroke() in uPlot), i.e. a map would
+  //          otherwise only allow one path per style.
+  // Note #2: uPlot can only dash all the paths of a trace with the same dash offset, so we set the dash pattern and
+  //          dash offset of each of our paths ourselves, right before uPlot strokes it. uPlot caches the dash pattern
+  //          of its context, so we restore it once we are done.
 
+  private readonly context: CanvasRenderingContext2D;
   private readonly style: string;
   private readonly paths: Path2D[];
+  private readonly dash: number[];
+  private readonly dashOffsets: number[];
 
-  constructor(style: string, paths: Path2D[]) {
+  constructor(
+    context: CanvasRenderingContext2D,
+    style: string,
+    paths: Path2D[],
+    dash: number[] = [],
+    dashOffsets: number[] = []
+  ) {
     super();
 
+    this.context = context;
     this.style = style;
     this.paths = paths;
+    this.dash = dash;
+    this.dashOffsets = dashOffsets;
   }
 
   override forEach(callback: (path: Path2D, style: string, map: Map<string, Path2D>) => void): void {
-    for (const path of this.paths) {
+    const context = this.context;
+    const isDashed = this.dash.length > 0;
+    const dash = isDashed ? context.getLineDash() : [];
+    const dashOffset = context.lineDashOffset;
+
+    if (isDashed) {
+      context.setLineDash(this.dash);
+    }
+
+    this.paths.forEach((path: Path2D, index: number) => {
+      if (isDashed) {
+        context.lineDashOffset = this.dashOffsets[index] ?? 0;
+      }
+
       callback(path, this.style, this);
+    });
+
+    if (isDashed) {
+      context.setLineDash(dash);
+      context.lineDashOffset = dashOffset;
     }
   }
 }
@@ -6476,31 +7024,47 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
   // Use our linear path builder for our trace (see linearPath()), and our level of detail (see linearPathPoints()),
   // keeping track of the number of points that we go through, and simplify our path, if needed (see Note #6 of our
   // level of detail). Also, split our path into several paths, if needed (see chunkedPathUtils.ts and, for Firefox,
-  // above).
-  // Note: linearPath() draws each of the points that it goes through at most once, so our path may only have more than
-  //       a given number of points if we go through more than that.
+  // above), and dash it, if needed (see StrokedPaths).
+  // Note #1: linearPath() draws each of the points that it goes through at most once, so our path may only have more
+  //          than a given number of points if we go through more than that.
+  // Note #2: we don't build any path for a trace that has no line (see PlotLineStyle), in which case we don't go
+  //          through any of its points.
 
   const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
   const area = pathArea(u);
+  const lineStyle = seriesLineStyle(seriesIndex);
   let strokes: Path2D[] = [];
+  let dash: number[] = [];
+  let dashOffsets: number[] = [];
   let nbOfDrawnPoints = 0;
 
-  if (xValues && yValues && area) {
+  if (xValues && yValues && area && lineStyle.type !== 'none') {
     const points = linearPathPoints(seriesIndex, xValues, yValues, index0, index1, area);
     const lastIndex = Math.min(points.index1, points.xValues.length - 1, points.yValues.length - 1);
     const maxPathPoints = isFirefox ? FIREFOX_MAX_PATH_POINTS : MAX_PATH_POINTS;
 
     nbOfDrawnPoints = Math.max(0, lastIndex - points.index0 + 1);
+    dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, area.pxRatio);
 
     const stroke =
-      nbOfDrawnPoints > maxPathPoints ? createChunkedPath(() => new Path2D(), maxPathPoints) : new Path2D();
+      nbOfDrawnPoints > maxPathPoints
+        ? createChunkedPath(() => new Path2D(), maxPathPoints, dash.length > 0)
+        : new Path2D();
     const simplifiedPath = new SimplifiedPath(
       stroke,
       points.simplify ? SIMPLIFIED_PATH_TOLERANCE : 0,
       SMOOTH_TRACE_RATIO * nbOfDrawnPoints
     );
 
-    linearPath(simplifiedPath, points.xValues, points.yValues, points.index0, points.index1, area);
+    linearPath(
+      simplifiedPath,
+      points.xValues,
+      points.yValues,
+      points.index0,
+      points.index1,
+      area,
+      lineStyle.thickness * area.pxRatio
+    );
 
     simplifiedPath.end();
 
@@ -6509,7 +7073,8 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
     traceSmoothness(seriesIndex - 1).update(simplifiedPath, SMOOTH_TRACE_RATIO);
 
     strokes = stroke instanceof Path2D ? [stroke] : stroke.paths;
-    nbOfStrokedPaths += strokes.length;
+    dashOffsets = stroke instanceof Path2D ? [0] : stroke.dashOffsets;
+    nbOfDrawnPaths += strokes.length;
   }
 
   drawnPoints[seriesIndex - 1] = nbOfDrawnPoints;
@@ -6517,24 +7082,86 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
   // Stroke our path or paths.
 
   return {
-    stroke: strokes.length > 1 ? new SameStylePaths(seriesColor(seriesIndex), strokes) : (strokes[0] ?? null),
+    stroke:
+      strokes.length > 1 || dash.length > 0
+        ? new StrokedPaths(u.ctx, seriesColor(seriesIndex), strokes, dash, dashOffsets)
+        : (strokes[0] ?? null),
     fill: null,
     clip: null,
     flags: 0
   };
 };
 
-const markerPath = (path: Path, xValues: Float64Array, yValues: Float64Array, area: PathArea): void => {
-  // Like Plotly, draw a marker for each point of our trace that has finite X and Y values.
+// Our markers (see markerStyleUtils.ts).
+// Note #1: we only go through the points of a trace that may have a marker in our plotting area (i.e. within reach of
+//          it), i.e. only through its visible points if its X values are sorted (see Note #1 of our level of detail),
+//          and we only draw at most one marker per (CSS) pixel (see Note #3 of markerStyleUtils.ts).
+// Note #2: like Plotly, we draw our markers one by one, i.e. we fill and/or stroke a marker before the next one, so
+//          that a marker covers the ones that were drawn before it and transparent markers build up where they overlap.
+//          This is also much faster than filling many markers as one path (e.g., 0.2 s rather than 54 s for 100,000
+//          circles in Chrome), which gets slower the more shapes a path has.
+// Note #3: uPlot's markers path builder clips our markers to our plotting area extended by a marker's diameter on each
+//          side, i.e. our markers could be drawn over our axes, hence we use our own, which clips them to our plotting
+//          area (as does our SVG export).
+
+const markerPoints = (
+  seriesIndex: number | undefined, // So that we can use our level of detail, if given (see Note #1 above).
+  xValues: Float64Array,
+  yValues: Float64Array,
+  area: PathArea,
+  reach: number, // How far from its point a marker may get drawn, in the coordinates of our area.
+  callback: (x: number, y: number) => void
+): number => {
+  // Call the given callback for each point of the given trace that gets a marker (see Note #1 above), with its position
+  // in the coordinates of the given area, and return the number of points that we went through.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax } = area;
   const xFactor = width / (xMax - xMin);
   const yFactor = height / (yMax - yMin);
   const bottom = top + height;
-  const radius = 0.5 * MARKER_SIZE * area.pxRatio;
-  const nbOfPoints = Math.min(xValues.length, yValues.length);
+  const count = Math.min(xValues.length, yValues.length);
+  let index0 = 0;
+  let index1 = count - 1;
 
-  for (let i = 0; i < nbOfPoints; ++i) {
+  // Only go through our visible points, if our X values are sorted.
+
+  if (
+    seriesIndex !== undefined &&
+    props.levelOfDetail &&
+    count > levelOfDetailUtils.MIN_POINTS_PER_COLUMN * (Math.ceil(width) + 1) &&
+    xFactor > 0 &&
+    Number.isFinite(xFactor)
+  ) {
+    const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
+
+    if (lod.sortedLength >= count) {
+      const xMargin = reach / xFactor;
+      const [start, end] = levelOfDetailUtils.visibleRange(
+        lod,
+        xValues,
+        yValues,
+        count,
+        xMin - xMargin,
+        xMax + xMargin
+      );
+
+      index0 = start;
+      index1 = end - 1;
+    }
+  }
+
+  // Go through our points, skipping those that are not finite, those that are out of reach of our area, and those that
+  // are in a pixel that already has a marker.
+
+  const grid = new markerStyleUtils.MarkerGrid(
+    left - reach,
+    top - reach,
+    width + 2 * reach,
+    height + 2 * reach,
+    area.pxRatio
+  );
+
+  for (let i = index0; i <= index1; ++i) {
     const x = xValues[i] as number;
     const y = yValues[i] as number;
 
@@ -6542,30 +7169,119 @@ const markerPath = (path: Path, xValues: Float64Array, yValues: Float64Array, ar
       const xPos = left + (x - xMin) * xFactor;
       const yPos = bottom - (y - yMin) * yFactor;
 
-      path.moveTo(xPos + radius, yPos);
-      path.arc(xPos, yPos, radius, 0, 2 * Math.PI);
+      if (grid.add(xPos, yPos)) {
+        callback(xPos, yPos);
+      }
     }
   }
+
+  return Math.max(0, index1 - index0 + 1);
 };
 
+const markerPositions = (
+  drawing: markerStyleUtils.MarkerDrawing,
+  seriesIndex: number | undefined,
+  xValues: Float64Array,
+  yValues: Float64Array,
+  area: PathArea
+): { positions: number[]; nbOfPoints: number } => {
+  // Return the position of the markers of the given trace, drawn as given, in the coordinates of the given area (as X
+  // and Y pairs), and the number of points that we went through (see markerPoints()).
+
+  const positions: number[] = [];
+  const nbOfPoints = markerPoints(seriesIndex, xValues, yValues, area, drawing.reach, (x: number, y: number) => {
+    positions.push(x, y);
+  });
+
+  return { positions, nbOfPoints };
+};
+
+class MarkerDrawer extends Map<string, Path2D> {
+  // Some markers that uPlot "fills", but which we draw ourselves, one by one (see Note #2 above), using the colours and
+  // line width that uPlot has set for them (see markerPaths()).
+  // Note: uPlot fills the paths of a map (see doFill() in uPlot), so a map lets us draw our markers however we want.
+  //       uPlot caches the style of its context, so we restore what we change once we are done.
+
+  private readonly context: CanvasRenderingContext2D;
+  private readonly drawing: markerStyleUtils.MarkerDrawing;
+  private readonly positions: number[];
+
+  constructor(context: CanvasRenderingContext2D, drawing: markerStyleUtils.MarkerDrawing, positions: number[]) {
+    super();
+
+    this.context = context;
+    this.drawing = drawing;
+    this.positions = positions;
+  }
+
+  override forEach(): void {
+    const context = this.context;
+    const { type, half, grow, fill, stroke } = this.drawing;
+    const positions = this.positions;
+    const previousLineJoin = context.lineJoin;
+    const previousLineCap = context.lineCap;
+
+    context.lineJoin = 'miter';
+    context.lineCap = 'butt';
+
+    for (let i = 0; i < positions.length; i += 2) {
+      context.beginPath();
+
+      markerStyleUtils.addMarker(context, type, positions[i] as number, positions[i + 1] as number, half, grow);
+
+      if (fill) {
+        context.fill();
+      }
+
+      if (stroke) {
+        context.stroke();
+      }
+    }
+
+    context.lineJoin = previousLineJoin;
+    context.lineCap = previousLineCap;
+  }
+}
+
 const markerPaths: uPlot.Series.Points.PathBuilder = (u: uPlot, seriesIndex: number) => {
-  // Use our markers path builder for our trace (see markerPath()), clipping our markers to our plotting area.
-  // Note: uPlot's markers path builder clips our markers to our plotting area extended by a marker's diameter on each
-  //       side, i.e. our markers could be drawn over our axes, hence we use our own.
+  // Use our markers path builder, which draws our markers one by one (see MarkerDrawer), using their own colours and
+  // line width (rather than those of our series), and clips them to our plotting area (see Note #3 above).
 
   const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
   const area = pathArea(u);
-  const fill = new Path2D();
+  const markers = seriesMarkers(seriesIndex);
+  const drawing = markers && area ? markerStyleUtils.markerDrawing(markers, area.pxRatio) : undefined;
   const clip = new Path2D();
   const { left, top, width, height } = u.bbox;
+  let drawer: MarkerDrawer | null = null;
+  let nbOfDrawnPoints = 0;
 
   clip.rect(left, top, width, height);
 
-  if (xValues && yValues && area) {
-    markerPath(fill, xValues, yValues, area);
+  if (xValues && yValues && area && drawing) {
+    const { positions, nbOfPoints } = markerPositions(drawing, seriesIndex, xValues, yValues, area);
+
+    drawer = positions.length ? new MarkerDrawer(u.ctx, drawing, positions) : null;
+    nbOfDrawnPoints = nbOfPoints;
+    nbOfDrawnPaths +=
+      Math.min(0.5 * positions.length, FIREFOX_MAX_MARKER_CACHE_MISSES) *
+      (Number(!!drawing.fill) + Number(!!drawing.stroke)); // See Note #3 of Firefox's accelerated Canvas 2D.
   }
 
-  return { stroke: null, fill, clip, flags: 0 };
+  drawnMarkerPoints[seriesIndex - 1] = nbOfDrawnPoints;
+
+  return {
+    fill: drawer,
+    stroke: null,
+    clip,
+    flags: 0,
+    _fill: drawing?.fill,
+    _stroke: drawing?.stroke,
+    _width: drawing && area ? drawing.lineWidth / area.pxRatio : 0
+
+    // Note: uPlot's types don't allow a map for the paths of markers, but uPlot fills it like it does for the paths of
+    //       a trace (see MarkerDrawer).
+  } as unknown as uPlot.Series.Points.Paths;
 };
 
 const forgetRemovedTraces = (nbOfTraces: number): void => {
@@ -6574,7 +7290,15 @@ const forgetRemovedTraces = (nbOfTraces: number): void => {
   // reference to our old data).
   // Note: this gets called whenever our data gets updated (see plotData()).
 
-  for (const array of [pathLods, traceLods, traceSmoothnesses, tracePoints, hoverSearches, drawnPoints]) {
+  for (const array of [
+    pathLods,
+    traceLods,
+    traceSmoothnesses,
+    tracePoints,
+    hoverSearches,
+    drawnPoints,
+    drawnMarkerPoints
+  ]) {
     if (array.length > nbOfTraces) {
       array.length = nbOfTraces;
     }
@@ -6605,9 +7329,9 @@ const updateLivePoints = (u: uPlot | undefined): void => {
     // Make sure that our trace is visible and that it has some data.
 
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
-    const color = props.data.traces[seriesIndex - 1]?.color;
+    const color = traceColor(seriesIndex - 1);
 
-    if (!u.series[seriesIndex]?.show || !xValues || !yValues || !color) {
+    if (!u.series[seriesIndex]?.show || !xValues || !yValues) {
       continue;
     }
 
@@ -6670,13 +7394,14 @@ interface HoverPoint {
   x: number;
   y: number;
   color: string;
+  marker: markerStyleUtils.LegendMarker | undefined; // Our marker, if any (see hoverMarker()).
 }
 
 interface HoverRow {
   seriesIndex: number;
   name: string;
   value: string;
-  color: string;
+  legendItem: LegendItem; // For our swatch.
 }
 
 interface Hover {
@@ -6843,6 +7568,28 @@ const hoveredIndex = (
   return res;
 };
 
+const hoverMarker = (seriesIndex: number, x: number, y: number): markerStyleUtils.LegendMarker | undefined => {
+  // Return the marker of the given series, if any, at the given point (in CSS pixels, relative to our plotting area),
+  // so that we can highlight it, i.e. a marker that is bigger (with an outline that is in proportion), so that it can
+  // be noticed, even if our markers are small.
+
+  const markers = seriesMarkers(seriesIndex);
+  const drawing = markers
+    ? markerStyleUtils.markerDrawing(markers, 1, Math.max(HOVER_MARKER_SCALE * markers.size, HOVER_MARKER_MIN_SIZE))
+    : undefined;
+
+  if (!drawing) {
+    return undefined;
+  }
+
+  return {
+    path: markerStyleUtils.markerPathData(drawing.type, x, y, drawing.half, drawing.grow),
+    fill: drawing.fill,
+    stroke: drawing.stroke,
+    lineWidth: drawing.lineWidth
+  };
+};
+
 const updateHover = (): void => {
   // Make sure that we have a plot and that we are not dragging (unless we are scrubbing, see the scrubbing section
   // above).
@@ -6909,7 +7656,7 @@ const updateHover = (): void => {
 
     // Determine the point of our series that gets hovered, if any.
 
-    const radius = seriesHasMarkers(u, seriesIndex) ? 0.5 * MARKER_SIZE : HOVER_LINE_RADIUS;
+    const radius = 0.5 * (seriesMarkers(seriesIndex)?.size ?? 2 * HOVER_LINE_RADIUS);
     const index = hoveredIndex(seriesIndex - 1, xValues, yValues, left, top, radius, cssArea);
 
     if (index !== -1) {
@@ -6952,14 +7699,14 @@ const updateHover = (): void => {
     const y = cssArea.height - ((yValues[index] as number) - cssArea.yMin) * yFactor;
 
     if (x >= 0 && x <= cssArea.width && y >= 0 && y <= cssArea.height) {
-      points.push({ seriesIndex, x, y, color: legendItem.color });
+      points.push({ seriesIndex, x, y, color: legendItem.color, marker: hoverMarker(seriesIndex, x, y) });
     }
 
     rows.push({
       seriesIndex,
       name: legendItem.name,
       value: formatHoverValue(actualValue('y', yValues[index] as number)),
-      color: legendItem.color
+      legendItem
     });
   }
 
@@ -7217,17 +7964,18 @@ const createPlot = (width: number, height: number): void => {
     fontFamily = getComputedStyle(mainDivRef.value).fontFamily;
   }
 
-  // Create a series for each trace, using the trace's colour for the stroke, our linear path builder, and our markers
-  // path builder (for traces with markers).
+  // Create a series for each trace, using the colour and thickness of the trace's line for the stroke (see
+  // seriesLineStyle()), our linear path builder, and our markers path builder (for traces with markers). A trace that
+  // is not displayed (i.e. that has neither a line nor markers, see isTraceDisplayed()) is never shown.
 
   const series: uPlot.Series[] = [{}];
 
   for (let i = 0; i < Math.max(1, props.data.traces.length); ++i) {
     series.push({
-      show: traceVisibilities.value[i] ?? true,
+      show: isTraceShown(i),
       alpha: seriesAlpha(i),
       stroke: (_plot: uPlot, seriesIndex: number) => seriesColor(seriesIndex),
-      width: LINE_WIDTH,
+      width: seriesLineWidth(i + 1),
       // Note: uPlot shifts the path of a trace by up to half a canvas pixel if its line width is not an even number of
       //       canvas pixels (e.g., by half a canvas pixel with a device pixel ratio of 1.5), since its own path
       //       builders round the position of points to whole canvas pixels. Our path builders don't (and neither do our
@@ -7235,10 +7983,9 @@ const createPlot = (width: number, height: number): void => {
       pxAlign: 0,
       paths: linearPaths,
       points: {
-        show: seriesHasMarkers,
-        paths: markerPaths,
-        size: MARKER_SIZE,
-        width: 0 // Note: this means that our markers are filled using the trace's colour.
+        show: (_plot: uPlot, seriesIndex: number) => seriesMarkers(seriesIndex) !== undefined,
+        paths: markerPaths, // Note: it gives the colours and line width of our markers (see markerDrawing()).
+        size: markerStyleUtils.DEFAULT_MARKER_SIZE
       },
       facets: [
         { scale: 'x', auto: true },
@@ -7255,6 +8002,8 @@ const createPlot = (width: number, height: number): void => {
   // Note #2: our grid colour is resolved whenever our plot gets drawn, like our other colours (see
   //          resolveCanvasColors()), so that it follows the CSS variables of our theme (e.g., if they get changed on
   //          one of our ancestors).
+  // Note #3: whether the grid lines of an axis are shown is set for each axis (see gridAxes), and updated whenever it
+  //          changes (see the watcher of gridAxes below).
 
   const axis: uPlot.Axis = {
     stroke: 'transparent',
@@ -7323,9 +8072,10 @@ const createPlot = (width: number, height: number): void => {
           ...axis,
           scale: 'x',
           side: 2,
-          size: props.data.xAxisTitle ? X_AXIS_SIZE_WITH_TITLE : X_AXIS_SIZE_WITHOUT_TITLE,
-          label: props.data.xAxisTitle ? '' : undefined,
+          size: props.data.xAxis?.title ? X_AXIS_SIZE_WITH_TITLE : X_AXIS_SIZE_WITHOUT_TITLE,
+          label: props.data.xAxis?.title ? '' : undefined,
           labelSize: X_AXIS_TITLE_SIZE,
+          grid: { ...axis.grid, show: gridAxes.value.x },
           splits: axisSplits('x'),
           values: axisValues('x')
         },
@@ -7334,9 +8084,10 @@ const createPlot = (width: number, height: number): void => {
           scale: 'y',
           side: 3,
           size: yAxisSize,
-          label: props.data.yAxisTitle ? '' : undefined,
+          label: props.data.yAxis?.title ? '' : undefined,
           labelSize: Y_AXIS_TITLE_SIZE,
           labelGap: Y_AXIS_TITLE_GAP,
+          grid: { ...axis.grid, show: gridAxes.value.y },
           splits: axisSplits('y'),
           values: axisValues('y')
         }
@@ -7451,7 +8202,7 @@ const updatePlot = (): void => {
 
   // Reset our zoom and forget our last autoranges (see naturalRange()) if we are plotting something else.
 
-  const titles = `${props.data.xAxisTitle ?? ''}::${props.data.yAxisTitle ?? ''}`;
+  const titles = `${props.data.xAxis?.title ?? ''}::${props.data.yAxis?.title ?? ''}`;
 
   if (titles !== zoomTitles) {
     // Note: we keep the zoom range of an axis that is synchronised with other plots, since it is theirs too (see
@@ -7484,9 +8235,9 @@ const updatePlot = (): void => {
 
     createPlot(width, height);
   } else {
-    // We already have a plot and its signature hasn't changed, so update the visibility of its series (since our traces
-    // may be different ones, e.g., when runs get tracked in interactive mode), its data, and its size (or layout, if
-    // the width of our legend has changed since it is part of our right margin), if needed.
+    // We already have a plot and its signature hasn't changed, so update the visibility and the line width of its
+    // series (since our traces may be different ones, e.g., when runs get tracked in interactive mode), its data, and
+    // its size (or layout, if the width of our legend has changed since it is part of our right margin), if needed.
 
     const currentPlot = plot;
 
@@ -7495,7 +8246,8 @@ const updatePlot = (): void => {
         const plotSeries = currentPlot.series[i];
 
         if (plotSeries) {
-          plotSeries.show = traceVisibilities.value[i - 1] ?? true;
+          plotSeries.show = isTraceShown(i - 1);
+          plotSeries.width = seriesLineWidth(i);
         }
       }
 
@@ -7650,6 +8402,80 @@ vue.watch(
   { immediate: true }
 );
 
+// Make an axis logarithmic (or not) and show (or hide) its grid lines when our data says something else about them than
+// it last did (see logAxes and gridAxes), as if the user had done it using our context menu (so that, for a logarithmic
+// axis, the plots of the synchronisation group of that axis, if any, do the same).
+
+vue.watch(
+  () => props.data,
+  () => {
+    for (const axisKey of ['x', 'y'] as AxisKey[]) {
+      const log = dataLog(axisKey);
+
+      if (log !== dataLogs[axisKey]) {
+        dataLogs[axisKey] = log;
+
+        if (log !== undefined && log !== logAxes.value[axisKey]) {
+          toggleLogAxis(axisKey);
+        }
+      }
+
+      const grid = dataGrid(axisKey);
+
+      if (grid !== dataGrids[axisKey]) {
+        dataGrids[axisKey] = grid;
+
+        if (grid !== undefined && grid !== gridAxes.value[axisKey]) {
+          toggleGridAxis(axisKey);
+        }
+      }
+    }
+  }
+);
+
+// Show (or hide) the grid lines along our axes when they get shown (or hidden).
+// Note: uPlot checks whether the grid lines of an axis are shown whenever it draws them, so we only need to redraw our
+//       plot (without rebuilding the paths of our traces).
+
+vue.watch(gridAxes, () => {
+  plot?.axes.forEach((axis: uPlot.Axis, index: number) => {
+    if (axis.grid) {
+      axis.grid.show = gridAxes.value[index ? 'y' : 'x'];
+    }
+  });
+
+  plot?.redraw(false);
+});
+
+// Emit the settings of our axes whenever they change (see the axesUpdated event), e.g., so that a consumer can keep its
+// data in sync with them if the user changed them using our context menu.
+// Note: our settings may get set to the same values (e.g., when an axis is made logarithmic, see setLogAxis()), so we
+//       only emit them if they have actually changed.
+
+const axesSettings = (): PlotAxesSettings => {
+  return {
+    x: { log: logAxes.value.x, grid: gridAxes.value.x },
+    y: { log: logAxes.value.y, grid: gridAxes.value.y }
+  };
+};
+
+let lastAxesSettings = axesSettings();
+
+vue.watch([logAxes, gridAxes], () => {
+  const settings = axesSettings();
+
+  if (
+    settings.x.grid !== lastAxesSettings.x.grid ||
+    settings.x.log !== lastAxesSettings.x.log ||
+    settings.y.grid !== lastAxesSettings.y.grid ||
+    settings.y.log !== lastAxesSettings.y.log
+  ) {
+    lastAxesSettings = settings;
+
+    emit('axesUpdated', settings);
+  }
+});
+
 // Join the alignment group of our axes, if any, and leave their previous one, if any, when it changes.
 // Note: our margins aligners let us know if our shared margins change as a result, in which case we relayout our plot
 //       (see marginsAligners).
@@ -7715,8 +8541,8 @@ vue.watch(
   }
 );
 
-// Update the layout of our plot when our legend gets shown or hidden, whether because of our showLegend property or of
-// the width of our container (see legendShown).
+// Update the layout of our plot when our legend gets shown or hidden, whether because of our showLegend property, of
+// our context menu, or of the width of our container (see legendShown).
 // Note: our legend's size observer doesn't get told when our legend gets removed, so we need to do it ourselves.
 
 vue.watch(
@@ -7895,13 +8721,6 @@ vue.watch(
     align-items: center;
   }
 
-  .hover-tooltip-swatch {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
   .hover-tooltip-value {
     margin-left: auto;
     font-weight: 600;
@@ -7930,7 +8749,7 @@ vue.watch(
     width: calc(100% - 8px);
     min-height: 20px;
     margin: 0 4px;
-    padding: 0 6px 0 30px;
+    padding: 0 6px 0 42px;
     border: none;
     border-radius: var(--theme-border-radius);
     background-color: transparent;
@@ -7958,23 +8777,14 @@ vue.watch(
     color: var(--theme-muted-text-color);
   }
 
-  .legend-marker {
-    position: absolute;
-    top: -2px;
-    left: 5.5px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: inherit;
-  }
+  /**
+   * Note: our legend swatches are vertically centred on the first line of their legend item (i.e. 10px from its top).
+   */
 
   .legend-swatch {
     position: absolute;
-    top: 8.5px;
+    top: 5px;
     left: 6px;
-    width: 18px;
-    height: 3px;
-    border-radius: 1.5px;
   }
 
   /**
@@ -7988,7 +8798,7 @@ vue.watch(
     }
 
     .legend-swatch {
-      top: 12.5px;
+      top: 9px;
     }
   }
 

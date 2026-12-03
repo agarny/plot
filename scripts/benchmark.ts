@@ -35,7 +35,6 @@ const SCENARIOS: Scenario[] = [
   { id: 'noisy-3x1m', kind: 'noisy', traces: 3, points: 1_000_000, instances: 1 },
   { id: 'steps-3x1m', kind: 'steps', traces: 3, points: 1_000_000, instances: 1 },
   { id: 'gaps-3x1m', kind: 'gaps', traces: 3, points: 1_000_000, instances: 1 },
-  { id: 'large-offsets-3x1m', kind: 'largeOffsets', traces: 3, points: 1_000_000, instances: 1 },
   { id: 'noisy-3x10m', kind: 'noisy', traces: 3, points: 10_000_000, instances: 1 },
   { id: 'noisy-30x1m', kind: 'noisy', traces: 30, points: 1_000_000, instances: 1 },
   { id: 'noisy-100x1k', kind: 'noisy', traces: 100, points: 1_000, instances: 1 },

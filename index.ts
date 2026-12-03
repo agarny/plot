@@ -10,6 +10,9 @@ export type {
   ContextMenuSeparator
 } from './src/widgets/ContextMenuWidget.vue';
 export type {
+  PlotAxesSettings,
+  PlotAxis,
+  PlotAxisSettings,
   PlotTheme,
   PlotContextMenuEvent,
   PlotCsvExportEvent,
@@ -18,6 +21,10 @@ export type {
   PlotCsvExportStartedEvent,
   PlotData,
   PlotImageExportEvent,
+  PlotLineStyle,
+  PlotLineType,
+  PlotMarkerStyle,
+  PlotMarkerType,
   PlotMemoryUsage,
   PlotPointCounts,
   PlotRanges,

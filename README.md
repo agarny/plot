@@ -52,16 +52,15 @@ import '@opencor/plot/style.css';
 const x = Float64Array.from({ length: 1000 }, (_, i) => i / 100);
 
 const data: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Voltage (mV)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Voltage (mV)' },
   traces: [
     {
       name: 'V',
       xValue: 'time',
       x,
       yValue: 'membrane.V',
-      y: x.map((t) => Math.sin(t)),
-      color: '#2563eb'
+      y: x.map((t) => Math.sin(t))
     }
   ]
 };
@@ -76,10 +75,17 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 
 | Type | Definition | Description |
 |---|---|---|
-| `PlotData` | `{ traces, xAxisTitle?, yAxisTitle?, xAxisRange?, yAxisRange? }` | The data to plot (see [Data](#data)). |
-| `PlotTrace` | `{ name, x, y, xValue, yValue, color, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
+| `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
+| `PlotTrace` | `{ name, x, y, xValue, yValue, line?, marker?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotLineStyle` | `{ type?, color?, thickness? }` | The style of the line of a trace (see [Data](#data)). |
+| `PlotLineType` | `'none' \| 'solid' \| 'dash' \| 'dot' \| 'dashDot' \| 'dashDotDot'` | The type of the line of a trace (see [Data](#data)). |
+| `PlotMarkerStyle` | `{ type?, size?, fill?, lineColor?, lineThickness? }` | The style of the markers of a trace (see [Data](#data)). |
+| `PlotMarkerType` | `'none' \| 'square' \| 'circle' \| 'diamond' \| 'xCross' \| 'plus' \| 'star' \| 'triangleUp' \| 'triangleDown' \| 'triangleLeft' \| 'triangleRight' \| 'hDash' \| 'vDash'` | The type of the markers of a trace (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
 | `PlotGroup` | `string \| symbol` | A group of plots, i.e. the value of the [`xAxisAlign`](#props), [`xAxisSync`](#props), [`yAxisAlign`](#props), and [`yAxisSync`](#props) props. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. |
+| `PlotAxesSettings` | `{ x: PlotAxisSettings; y: PlotAxisSettings }` | The payload of the [`axesUpdated`](#events) event, i.e. the current settings of the axes, which the user can change using the context menu, so that the data can say the same (see [`PlotAxis`](#types)). |
+| `PlotAxisSettings` | `{ grid: boolean; log: boolean }` | The settings of an axis: whether its grid lines are shown and whether it is logarithmic. |
 | `PlotRanges` | `{ x: [number, number]; y: [number, number]; zoomed: { x: boolean; y: boolean } }` | The payload of the [`rangesUpdated`](#events) event, i.e. the current ranges of the axes (in actual units, even along a logarithmic axis) and whether each axis is zoomed (rather than autoranged). To restore them later, give `{ x: zoomed.x ? x : null, y: zoomed.y ? y : null }` to [`setRanges()`](#methods), so that an autoranged axis stays autoranged. |
 | `PlotRangesToSet` | `{ x?: [number, number] \| null; y?: [number, number] \| null }` | The ranges to give to [`setRanges()`](#methods), i.e. the range (in actual units, even along a logarithmic axis) into which to zoom an axis, `null` to reset the zoom of an axis, or nothing to leave an axis as it is. |
 | `PlotCsvExportEvent` | `PlotCsvExportStartedEvent \| PlotCsvExportProgressEvent \| PlotCsvExportFinishedEvent` | The payload of the [`csvExport`](#events) event. Use its `type` to tell which one it is. |
@@ -92,7 +98,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `ContextMenuAction` | `{ id?: string; label: string; icon?: IconName; checked?: boolean; command?: () => void; items?: ContextMenuItem[] }` | An action: its `id` (so that it can be found, see [Context menu items](#context-menu-items)), its `label`, its `icon`, whether it is checked (only for a checkable action, e.g., to make an axis logarithmic), the `command` to call when it is chosen, and its submenu `items`, if any. |
 | `ContextMenuSeparator` | `{ separator: true }` | A separator. |
 | `ContextMenuHeader` | `{ header: string }` | A header that can't be chosen, e.g., the full name of a trace when the context menu is requested from its legend item. It can contain a little HTML (see [Data](#data)). |
-| `IconName` | `'angle-right' \| 'arrows-h' \| 'arrows-v' \| 'chart-line' \| 'check' \| 'copy' \| 'download' \| 'eye' \| 'image' \| 'pencil' \| 'refresh' \| 'search-minus' \| 'search-plus'` | The name of an icon (from [PrimeIcons](https://primevue.org/icons/)). |
+| `IconName` | `'angle-right' \| 'arrows-h' \| 'arrows-v' \| 'chart-line' \| 'check' \| 'copy' \| 'download' \| 'eye' \| 'image' \| 'list' \| 'pencil' \| 'refresh' \| 'search-minus' \| 'search-plus'` | The name of an icon (from [PrimeIcons](https://primevue.org/icons/)). |
 | `PlotPointCounts` | `{ nbOfPoints: number; nbOfDrawnPoints: number }` | The value returned by the [`pointCounts()`](#methods) method. |
 | `PlotMemoryUsage` | `{ levelOfDetail: number; logValues: number }` | The value returned by the [`memoryUsage()`](#methods) method. |
 
@@ -103,8 +109,16 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `traces` | [`PlotTrace`](#types)`[]` | The traces to plot. |
-| `xAxisTitle`, `yAxisTitle` | `string` | The axis titles. |
-| `xAxisRange`, `yAxisRange` | `[number, number]` | The range of an axis when the zoom is reset. By default, it fits the data. |
+| `xAxis`, `yAxis` | [`PlotAxis`](#types) | The axes. |
+
+[`PlotAxis`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `title` | `string` | The title of the axis. |
+| `range` | `[number \| null, number \| null]` | The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept (e.g., `[0, null]` for an axis that starts at 0). If there is no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it, whichever is bigger. |
+| `grid` | `boolean` | Whether to show the grid lines along the axis, i.e. the vertical grid lines for the X axis and the horizontal grid lines for the Y axis. It is used when the plot is created and whenever it changes. In between, the user can still show or hide the grid lines using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the grid lines are shown. The zero line of the axis, if any, is always shown. |
+| `log` | `boolean` | Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a [synchronisation group](#several-plots) that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not, using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the axis is linear. |
 
 [`PlotTrace`](#types):
 
@@ -113,15 +127,69 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `name` | `string` | The name of the trace, as shown in the legend, the hover tooltip, and the CSV export. |
 | `x`, `y` | `Float64Array` | The X and Y values of the trace. |
 | `xValue`, `yValue` | `string` | What the X and Y values are (e.g., the name of a model variable), used in the CSV export. |
-| `color` | `string` | The colour of the trace. |
+| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace, which also gives the default colour of its markers (see below). |
+| `marker` | [`PlotMarkerStyle`](#types) | The optional style of the markers of the trace (see below). Without it, the trace has circle markers if it has fewer than 20 points, and no markers otherwise. |
 | `traceId` | `string` | An optional identifier that keeps the visibility of the trace when the data is updated. Otherwise, the trace is identified by its `name`, `xValue`, `yValue`, and `runLabel` (and, among traces that have the same ones, by their order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`. |
 | `legendRank` | `number` | The optional rank of the trace in the legend (lower ranks first, 1000 by default). |
 | `runLabel` | `string` | An optional label that tells apart the X column of the trace from those of other runs in the CSV export. |
 
+[`PlotLineStyle`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `type` | [`PlotLineType`](#types) | The type of the line: no line at all (`'none'`), a solid line (`'solid'`, the default), or a dashed line, with dashes (`'dash'`), dots (`'dot'`), dashes and dots (`'dashDot'`), or dashes and pairs of dots (`'dashDotDot'`). The dashes, dots, and gaps of a dashed line are 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it still looks dashed). |
+| `color` | `string` | The colour of the line (and, by default, of the markers of its trace), as a CSS colour, which can be transparent (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of [Tableau 10](https://www.tableau.com/blog/colors-upgrade-tableau-10-56782)'s colours, based on the position of its trace in `traces`, i.e. `'#4e79a7'` (blue), `'#f28e2b'` (orange), `'#e15759'` (red), `'#76b7b2'` (teal), `'#59a14f'` (green), `'#edc948'` (yellow), `'#b07aa1'` (purple), `'#ff9da7'` (pink), `'#9c755f'` (brown), `'#bab0ac'` (grey), and then `'#4e79a7'` again, etc. |
+| `thickness` | `number` | The thickness of the line, in pixels (2 by default). |
+
+For example, a dashed red line that is 3 pixels thick and half transparent:
+
+```ts
+const trace: PlotTrace = {
+  name: 'Membrane potential',
+  xValue: 'time',
+  x,
+  yValue: 'V',
+  y,
+  line: { type: 'dash', thickness: 3, color: 'rgba(214, 39, 40, 0.5)' }
+};
+```
+
+The style of a line is used wherever its trace is drawn: the plot, its legend and hover tooltip (whose swatches show a dashed line with a dash pattern of its own, which fits in them, so that it can be told apart from others), its hover points, its live point, and its copied and exported images (including SVG, where a transparent colour uses an opacity attribute, since SVG 1.1 has no transparent colours).
+
+[`PlotMarkerStyle`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `type` | [`PlotMarkerType`](#types) | The type of the markers: no markers at all (`'none'`), a square (`'square'`), a circle (`'circle'`, the default), a diamond (`'diamond'`), an X cross (`'xCross'`), a plus (`'plus'`), a star (`'star'`, i.e. a plus and an X cross), a triangle that points up (`'triangleUp'`), down (`'triangleDown'`), left (`'triangleLeft'`), or right (`'triangleRight'`), or a horizontal (`'hDash'`) or vertical (`'vDash'`) dash. |
+| `size` | `number` | The size of the markers, in pixels (6 by default), i.e. the width and height of the square in which the shape of a marker fits, outline excluded (like Plotly). |
+| `fill` | `string` | The colour inside the markers, as a CSS colour, which can be transparent (e.g., `'transparent'` for hollow markers). By default, it is the colour of the line of the trace. An X cross, a plus, a star, and a dash have no inside, so they have no fill. |
+| `lineColor` | `string` | The colour of the outline of the markers (or of the lines of an X cross, a plus, a star, or a dash), as a CSS colour, which can be transparent. By default, it is the colour of the line of the trace. |
+| `lineThickness` | `number` | The thickness of the outline of the markers (or of the lines of an X cross, a plus, a star, or a dash), in pixels (1 by default, or 0 if the outline has the same colour as the fill, as it does by default, since it would then only make the markers look bigger). An outline is centred on the edge of the shape of a marker, so it makes it look bigger by its thickness (e.g., 7 pixels for a 6-pixel marker with a 1-pixel outline). It can be 0 for markers that only have a fill. |
+
+For example, hollow red diamonds that are 10 pixels big, without a line:
+
+```ts
+const trace: PlotTrace = {
+  name: 'Measurements',
+  xValue: 'time',
+  x,
+  yValue: 'V',
+  y,
+  line: { type: 'none' },
+  marker: { type: 'diamond', size: 10, fill: 'transparent', lineColor: '#d62728', lineThickness: 2 }
+};
+```
+
+Giving a marker style, even an empty one (i.e. `marker: {}`), means that the trace has markers whatever its number of points, and `type: 'none'` means that it has no markers at all. A marker which fill and outline have the same colour (as they do by default) and which has an outline is drawn as one filled shape, including its outline, so that it looks the same, even if that colour is transparent (rather than its outline showing over its fill). Markers are drawn one by one, so a marker covers those drawn before it, and transparent markers get darker where they overlap. A trace with many points gets at most one marker per pixel (since more markers would look the same, but would be slower to draw). The axes get padded so that the markers of the points at the end of an axis are fully shown (by an amount that depends on their size and on the thickness of their outline).
+
+Like the line of a trace, its markers are used wherever its trace is drawn: the plot, its legend and hover tooltip (whose swatches show its line, if any, and its marker, if any, up to 10 pixels big), its hover points (which are its marker, a third bigger, and at least 8 pixels big), and its copied and exported images (including SVG). A trace that has neither a line nor markers is not drawn at all, and it is not listed in the legend or the hover tooltip (but it is still exported to CSV).
+
+A dashed line is dashed along the path that is actually drawn, which goes through up to four points per pixel column (see [Large and live data](#large-and-live-data)). So, a dense trace (e.g., noisy data) looks solid, like a solid line would, since its pixel columns are drawn as vertical segments. Its dash pattern also starts again where the trace comes back into the plotting area (e.g., when zoomed in) or carries on after a gap.
+
 Notes:
 - Titles and trace names can contain a little HTML (`b`, `br`, `code`, `em`, `i`, `strong`, `sub`, and `sup`). Anything else is removed.
 - A trace can be a function of X (e.g., against time) or not (e.g., a phase plot). A point with a non-finite X or Y value (e.g., `NaN`) is a gap in its trace.
-- A trace with fewer than 20 points is also drawn with markers.
+- A trace with fewer than 20 points also has circle markers, unless it has a [`marker`](#data) style.
 
 ### Large and live data
 
@@ -178,23 +246,22 @@ const linked = ref(true);
 const t = Float64Array.from({ length: 1000 }, (_, i) => i / 100);
 
 const voltageData: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Voltage (mV)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Voltage (mV)' },
   traces: [
     {
       name: 'V',
       xValue: 'time',
       x: t,
       yValue: 'membrane.V',
-      y: t.map((time) => 50 * Math.sin(time) - 30),
-      color: '#2563eb'
+      y: t.map((time) => 50 * Math.sin(time) - 30)
     }
   ]
 };
 
 const currentData: PlotData = {
-  xAxisTitle: 'Time (s)',
-  yAxisTitle: 'Current (µA/cm²)',
+  xAxis: { title: 'Time (s)' },
+  yAxis: { title: 'Current (µA/cm²)' },
   traces: [
     {
       name: 'I',
@@ -202,7 +269,7 @@ const currentData: PlotData = {
       x: t,
       yValue: 'membrane.I',
       y: t.map((time) => 2000 * Math.cos(time)),
-      color: '#dc2626'
+      line: { color: '#e15759' }
     }
   ]
 };
@@ -211,7 +278,7 @@ const currentData: PlotData = {
 
 Here, the plotting areas line up even though the Y axis of the current plot needs more room for its tick labels (e.g., `-2000` rather than `-80`). Both plots show the same 10 seconds, and hovering one of them also shows the values of the other at the same time.
 
-A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. A plot joins or leaves a group whenever its props change (e.g., to let the user choose whether some plots are synchronised), and leaves its groups when it is unmounted. A plot that joins a group with a synchronised axis takes on the range and scale of that axis.
+A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same string. A plot joins or leaves a group whenever its props change (e.g., to let the user choose whether some plots are synchronised), and leaves its groups when it is unmounted. A plot that joins a group with a synchronised axis takes on the range and scale of that axis (even if its data says that the axis is logarithmic, or not, see [`PlotAxis`](#types)), unless it is the first plot of the group.
 
 To keep track of the ranges of the axes of a plot (e.g., to restore them later), handle its [`rangesUpdated`](#events) event.
 
@@ -220,7 +287,7 @@ To keep track of the ranges of the axes of a plot (e.g., to restore them later),
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `data` | [`PlotData`](#types) | (required) | The data to plot. |
-| `showLegend` | `boolean` | `true` | Whether to show the legend. The legend takes at most 40% of the width of the plot (with long trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden if the plot is too narrow for it to be useful. |
+| `showLegend` | `boolean` | `true` | Whether to show the legend. The legend takes at most 40% of the width of the plot (with long trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden if the plot is too narrow for it to be useful. It is used when the plot is created and whenever it changes. In between, the user can still show or hide the legend using the context menu (use `v-model:showLegend` to keep it in sync). |
 | `theme` | [`PlotTheme`](#types) | `'system'` | Whether to use light or dark mode, or whatever the system uses. |
 | `xAxisAlign` | [`PlotGroup`](#types) | | The group of plots whose X axes are to line up with this plot's, i.e. whose plotting areas are to have the same left and right edges (e.g., when they are stacked). |
 | `xAxisSync` | [`PlotGroup`](#types) | | The group of plots whose X axis is to be synchronised with this plot's, i.e. which share the range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which, until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover guide and tooltip of the others at the same X value (next to their guide line, at the same relative height as the mouse pointer or finger), so that the values of all of them can be read at once. Like the hovered plot, a plot that has no point at that X value shows its closest point instead, so that its guide line goes through its highlighted points and its tooltip shows the X value of its values. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer would be, i.e. at their guide line and at that relative height, if any is close enough to it. |
@@ -238,9 +305,11 @@ To draw traces without our level of detail, use `:levelOfDetail="false"`. Our pa
 
 | Event | Payload | Description |
 |---|---|---|
+| `axesUpdated` | [`PlotAxesSettings`](#types) | Whether an axis has its grid lines shown or is logarithmic has changed, e.g., because the user changed it using the context menu, or because the plot joined a [synchronisation group](#several-plots) whose axis has another scale. It is not emitted when the plot is created. Handle it to keep the data in sync (see [`PlotAxis`](#types)). |
 | `csvExport` | [`PlotCsvExportEvent`](#types) | An export to CSV has `'started'`, made `'progress'` (with a `percent`), or `'finished'` (with whether it was a `success`), so that its progress can be shown. |
 | `imageExport` | [`PlotImageExportEvent`](#types) | The plot has been copied to the clipboard or exported to an image (or has failed to be), so that the user can be told about it. |
 | `rangesUpdated` | [`PlotRanges`](#types) | The range of an axis has changed, or whether it is zoomed has. It is emitted at most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated. |
+| `update:showLegend` | `boolean` | The user has shown or hidden the legend using the context menu, so that the [`showLegend`](#props) prop can say the same (e.g., using `v-model:showLegend`). |
 | `contextMenu` | [`PlotContextMenuEvent`](#types) | Only with [`customContextMenu`](#props): the context menu was requested at `clientX`/`clientY`, with the `items` that our context menu would have shown. If `usingKeyboard` is true, the custom menu should take the keyboard focus. The custom menu should call the `command` of the chosen item while handling the click (or tap, or key press) that chose it, and it shouldn't move the keyboard focus afterwards (calling [`contextMenuHidden()`](#methods) instead), since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that closes when it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If it calls that `command` while handling a key press (e.g., Enter or Space), it should also prevent that key's default action (using `preventDefault()`), since the key would otherwise also be typed into such an editor, replacing its selected value. |
 
 ### Methods
@@ -269,31 +338,28 @@ Hovering shows the value of each visible trace at the X value under the mouse po
 
 With synchronised axes (see [Several plots](#several-plots)), zooming, panning, resetting the zoom, editing the range of an axis, and making an axis logarithmic (or not) apply to all the plots of the group of that axis, be it done with the mouse, by touch, with the keyboard, or from the context menu.
 
-The context menu can zoom in and out, reset the zoom, edit the range of an axis, make an axis logarithmic, copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
+The context menu can zoom in and out, reset the zoom, show or hide the legend, edit the range of an axis, show or hide its grid lines, and make it logarithmic (from the submenu of that axis), copy the plot to the clipboard, export it as JPEG, PNG, SVG, or WebP, and export its data to CSV, and an app can customise it (see [`contextMenuItems`](#props)). When requested from a legend item, it can also show only that trace (or all the traces again), or show or hide it if it is the only trace.
 
 Copied and exported images always use the light colours (white background, dark text), whatever the current theme, since they are typically used in light documents.
 
 ### Context menu items
 
-The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, right before the items that make an axis logarithmic (and separated from them):
+The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items):
 
 ```ts
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const index = items.findIndex((item) => 'id' in item && item.id === 'logarithmicXAxis');
+  const xAxisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis');
 
-  items.splice(
-    index,
-    0,
+  xAxisItem?.items?.push(
     {
-      icon: 'arrows-h',
-      label: 'Linked X Axes',
+      separator: true
+    },
+    {
+      label: 'Linked',
       checked: linkedXAxes.value,
       command: () => {
         linkedXAxes.value = !linkedXAxes.value;
       }
-    },
-    {
-      separator: true
     }
   );
 
@@ -308,7 +374,10 @@ The plot's actions have an `id`, so that they can be found whatever their label:
 | `traceVisibility` | Show only a trace (or all the traces again), or show or hide it if it is the only trace (only when the context menu is requested from a legend item, after a header with the name of its trace). |
 | `zoomIn`, `zoomOut` | Zoom in and out. |
 | `resetZoom` | Reset the zoom. |
-| `editAxisRange` | Edit the range of an axis, with `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, and `yAxisMaximum` in its submenu. |
+| `legend` | Show or hide the legend. |
+| `xAxis`, `yAxis` | The submenu of an axis, with the items below. |
+| `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, `yAxisMaximum` | Edit the minimum or maximum of an axis. |
+| `xGridLines`, `yGridLines` | Show or hide the grid lines along an axis. |
 | `logarithmicXAxis`, `logarithmicYAxis` | Make an axis logarithmic (or not). |
 | `copyToClipboard` | Copy the plot to the clipboard. |
 | `exportPlot` | Export the plot, with `exportPlotAsJpeg`, `exportPlotAsPng`, `exportPlotAsSvg`, and `exportPlotAsWebp` in its submenu. |
@@ -366,7 +435,7 @@ Our [demo app](https://opencor.github.io/plot/) gets deployed to GitHub Pages wh
 
 ### Benchmarking
 
-`bun benchmark` builds the demo app, serves it, and runs its benchmark (i.e. what its **Benchmark** button does) in one or more browsers, for a set of scenarios. Its results get saved as a report in `benchmark-results/`, named after when the benchmark was run, as HTML (to be opened in a browser), Markdown (e.g., to be pasted in an issue), and JSON (e.g., to be compared with other results). The report is updated as results come in, so it is there even if the benchmark gets interrupted.
+`bun benchmark` builds the demo app, serves it, and runs its benchmark (i.e. what the **Run benchmark** button of its **Benchmark** section does) in one or more browsers, for a set of scenarios. Its results get saved as a report in `benchmark-results/`, named after when the benchmark was run, as HTML (to be opened in a browser), Markdown (e.g., to be pasted in an issue), and JSON (e.g., to be compared with other results). The report is updated as results come in, so it is there even if the benchmark gets interrupted.
 
 ```bash
 bun benchmark                                       # All the browsers and scenarios.

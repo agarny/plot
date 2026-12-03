@@ -1,13 +1,13 @@
 <template>
   <div class="demo">
     <main class="demo-main" :style="gridStyle">
-      <div v-for="(data, index) in datasets" :key="index" class="demo-plot">
+      <div v-for="(data, index) in plottedDatasets" :key="index" class="demo-plot">
         <OpenCORPlot :ref="(plot) => setPlotRef(plot, index)"
           :data="data"
           :theme="instanceTheme(index)"
           :levelOfDetail="levelOfDetail"
           :live="liveRunning"
-          :showLegend="showLegend"
+          :showLegend="instanceLegend(index)"
           :customContextMenu="customContextMenu"
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
@@ -16,14 +16,20 @@
           :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
           @csvExport="onCsvExport"
+          @axesUpdated="(settings) => onAxesUpdated(settings, index)"
           @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
+          @update:showLegend="(shown) => onLegendUpdated(shown, index)"
         />
       </div>
     </main>
     <aside class="demo-sidebar">
       <h1>OpenCOR Plot</h1>
-      <section>
-        <h2>Status</h2>
+      <!--
+      Note: each of our sections can be collapsed, and which of them are collapsed gets remembered (see
+            sectionBindings()).
+      -->
+      <details class="demo-section" v-bind="sectionBindings('status')">
+        <summary><h2>Status</h2></summary>
         <!--
         Note #1: our status has a fixed number of rows, each of which is a single line (with an ellipsis and a tooltip
                  if its value is too long), so that it never makes the rest of our sidebar move.
@@ -35,11 +41,7 @@
           <template v-for="row in statusRows" :key="row.term">
             <dt>{{ row.term }}</dt>
             <dd>
-              <span :key="row.value" class="demo-status-value"
-                :class="{
-                  'demo-status-changed': statusMounted && row.term !== 'Frame rate',
-                  'demo-status-in-progress': row.value.includes('...')
-                }"
+              <span :key="row.value" class="demo-status-value" :class="statusValueClass(row.value, row.term !== 'Frame rate')"
                 :title="row.value"
               >
                 {{ row.value || '—' }}
@@ -47,9 +49,39 @@
             </dd>
           </template>
         </dl>
-      </section>
-      <section>
-        <h2>Data</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('benchmark')">
+        <summary><h2>Benchmark</h2></summary>
+        <button v-if="benchmarking" type="button" @click="cancelBenchmark">Stop benchmark</button>
+        <button v-else type="button" :disabled="!datasets.length" @click="runBenchmark">Run benchmark</button>
+        <!--
+        Note: like our status (see above), our benchmark results have a fixed number of rows, each of which is a single
+              line, and a result is highlighted while it is in progress and briefly once it has changed.
+        -->
+        <div class="demo-benchmark" role="table" aria-label="Benchmark results">
+          <div role="row" class="demo-benchmark-row demo-benchmark-header">
+            <span role="columnheader">Interaction</span>
+            <span role="columnheader">FPS</span>
+            <span role="columnheader">Redraw</span>
+            <span role="columnheader" title="95th percentile of the redraw time">95%</span>
+          </div>
+          <div v-for="row in benchmarkRows" :key="row.label" role="row" class="demo-benchmark-row">
+            <span role="rowheader">{{ row.label }}</span>
+            <span v-if="row.running" role="cell" class="demo-status-value demo-benchmark-running" :class="statusValueClass('Running...')">
+              Running...
+            </span>
+            <template v-else>
+              <span v-for="(value, index) in row.values" :key="`${index}:${value}`" role="cell" class="demo-status-value"
+                :class="statusValueClass(value)"
+              >
+                {{ value || '—' }}
+              </span>
+            </template>
+          </div>
+        </div>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('data')">
+        <summary><h2>Data</h2></summary>
         <label class="demo-field">
           <span>Kind</span>
           <select v-model="kind">
@@ -86,9 +118,9 @@
             </option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Live</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('live')">
+        <summary><h2>Live</h2></summary>
         <label class="demo-check">
           <input v-model="live" type="checkbox" />
           Plot live
@@ -106,31 +138,15 @@
             <option value="growing">Growing</option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Plot</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('plot')">
+        <summary><h2>Plot</h2></summary>
         <label class="demo-field">
           <span>Layout</span>
           <select v-model="layout">
             <option value="grid">Grid</option>
             <option value="stacked">Stacked</option>
           </select>
-        </label>
-        <label class="demo-check">
-          <input v-model="alignedXAxes" type="checkbox" />
-          Aligned X axes
-        </label>
-        <label class="demo-check">
-          <input v-model="linkedXAxes" type="checkbox" />
-          Linked X axes
-        </label>
-        <label class="demo-check">
-          <input v-model="alignedYAxes" type="checkbox" />
-          Aligned Y axes
-        </label>
-        <label class="demo-check">
-          <input v-model="linkedYAxes" type="checkbox" />
-          Linked Y axes
         </label>
         <label class="demo-field">
           <span>Theme</span>
@@ -146,18 +162,89 @@
           Level of detail
         </label>
         <label class="demo-check">
-          <input v-model="showLegend" type="checkbox" />
+          <input type="checkbox" :checked="allLegends()" :indeterminate="someLegends()" @change="onLegendChange" />
           Legend
         </label>
         <label class="demo-check">
           <input v-model="customContextMenu" type="checkbox" />
           Custom context menu
         </label>
-      </section>
-      <section>
-        <h2>Testing</h2>
-        <button type="button" :disabled="benchmarking || !datasets.length" @click="runBenchmark">Benchmark</button>
-      </section>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('axes')">
+        <summary><h2>Axes</h2></summary>
+        <label class="demo-field">
+          <span>Y range</span>
+          <select v-model="yRange">
+            <option value="auto">Automatic</option>
+            <option value="fromZero">From 0</option>
+            <option value="upToZero">Up to 0</option>
+          </select>
+        </label>
+        <!--
+        Note: the settings that apply to both of our axes, with a column for each axis.
+        -->
+        <div class="demo-axes" role="group" aria-label="Axis settings">
+          <span />
+          <span class="demo-axes-header">X</span>
+          <span class="demo-axes-header">Y</span>
+          <template v-for="setting in AXIS_SETTINGS" :key="setting.name">
+            <span>{{ setting.label }}</span>
+            <input v-for="axis in AXES" :key="axis" type="checkbox" :aria-label="`${setting.label} (${axis.toUpperCase()} axis)`"
+              :checked="setting.checked(axis)" :indeterminate="setting.indeterminate?.(axis) ?? false"
+              @change="setting.change(axis, $event)"
+            />
+          </template>
+        </div>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('lines')">
+        <summary><h2>Lines</h2></summary>
+        <label class="demo-field">
+          <span>Type</span>
+          <select v-model="lineType">
+            <option v-for="(name, value) in LINE_TYPES" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Thickness</span>
+          <select v-model.number="lineThickness" :disabled="lineType === 'none'">
+            <option v-for="value in LINE_THICKNESSES" :key="value" :value="value">{{ value }} px</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Opacity</span>
+          <select v-model.number="lineOpacity">
+            <option v-for="value in LINE_OPACITIES" :key="value" :value="value">{{ 100 * value }}%</option>
+          </select>
+        </label>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('markers')">
+        <summary><h2>Markers</h2></summary>
+        <label class="demo-field">
+          <span>Type</span>
+          <select v-model="markerType">
+            <option v-for="(name, value) in MARKER_TYPES" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Size</span>
+          <select v-model.number="markerSize" :disabled="!markerStyled">
+            <option v-for="value in MARKER_SIZES" :key="value" :value="value">{{ value }} px</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Fill</span>
+          <select v-model="markerFill" :disabled="!markerStyled">
+            <option v-for="(name, value) in MARKER_FILLS" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Outline</span>
+          <select v-model.number="markerLineThickness" :disabled="!markerStyled">
+            <option value="default">Default</option>
+            <option v-for="value in MARKER_LINE_THICKNESSES" :key="value" :value="value">{{ value }} px</option>
+          </select>
+        </label>
+      </details>
     </aside>
     <!--
     Note: a (very) basic custom context menu, to show how a consumer can use its own context menu (see onContextMenu()).
@@ -179,10 +266,15 @@
 import * as vue from 'vue';
 
 import OpenCORPlot, {
+  type ContextMenuAction,
   type ContextMenuItem,
+  type PlotAxesSettings,
+  type PlotAxisSettings,
   type PlotContextMenuEvent,
   type PlotCsvExportEvent,
   type PlotData,
+  type PlotLineType,
+  type PlotMarkerType,
   type PlotMemoryUsage,
   type PlotRanges,
   type PlotTheme
@@ -212,7 +304,6 @@ const nbOfPoints = vue.ref<number>(1000);
 const nbOfInstances = vue.ref<number>(1);
 const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
-const showLegend = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
@@ -222,6 +313,21 @@ const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instan
 const live = vue.ref<boolean>(false);
 const nbOfPointsPerSecond = vue.ref<number>(1000);
 const xRange = vue.ref<'fixed' | 'growing'>('fixed');
+const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one end of our Y axes is set to 0.
+const lineType = vue.ref<PlotLineType | 'mixed'>('mixed'); // The type of the line of our traces (see LINE_TYPES).
+const lineThickness = vue.ref<number>(2); // The thickness of the line of our traces (in pixels).
+const lineOpacity = vue.ref<number>(1); // The opacity of the line of our traces, and therefore of their markers.
+const markerType = vue.ref<PlotMarkerType | 'default' | 'mixed'>('default'); // Type of our markers (see MARKER_TYPES).
+const markerSize = vue.ref<number>(6); // The size of our markers (in pixels).
+const markerFill = vue.ref<'line' | 'white' | 'transparent'>('line'); // The fill of our markers (see MARKER_FILLS).
+const markerLineThickness = vue.ref<number | 'default'>('default'); // Thickness of the outline of our markers (in px).
+const defaultSettings = vue.ref<PlotAxesSettings>({
+  x: { log: false, grid: true },
+  y: { log: false, grid: true }
+}); // Settings of the axes of a new instance, i.e. the settings that were last changed.
+const instanceSettings = vue.ref<PlotAxesSettings[]>([]); // Settings of the axes of each of our instances.
+const defaultLegend = vue.ref<boolean>(true); // Whether a new instance shows its legend, i.e. what was last changed.
+const instanceLegends = vue.ref<boolean[]>([]); // Whether each of our instances shows its legend.
 
 const formatNumber = (value: number): string => {
   return value.toLocaleString('en');
@@ -388,7 +494,7 @@ const liveDatasets = (nbOfPoints: number, xAxisRanges: ([number, number] | undef
 
     return {
       ...data,
-      xAxisRange: xAxisRanges[instance],
+      xAxis: { ...data.xAxis, range: xAxisRanges[instance] },
       traces: data.traces.map((trace) => {
         let x = xViews.get(trace.x);
 
@@ -492,6 +598,260 @@ vue.watch([live, nbOfPointsPerSecond, xRange], () => {
   }
 });
 
+// The settings of the axes of our instances (i.e. whether they are logarithmic and whether their grid lines are shown),
+// which our data says (see plottedDatasets) and which we keep in sync with our instances, since the user can also
+// change them using the context menu of an instance (see onAxesUpdated()), like a consumer would do to keep track of
+// them.
+// Note #1: a checkbox is checked if a setting is set for all of our instances, and is indeterminate if it is only set
+//          for some of them (e.g., if our axes are not linked and the user made one of them logarithmic).
+// Note #2: a new instance gets the settings that were last changed, whether using a checkbox or the context menu of an
+//          instance, so that it looks like the instances that were last changed.
+
+type AxisKey = keyof PlotAxesSettings;
+type AxisSetting = keyof PlotAxisSettings;
+
+const instanceAxesSettings = (index: number): PlotAxesSettings => {
+  return instanceSettings.value[index] ?? defaultSettings.value;
+};
+
+const allSet = (axisKey: AxisKey, setting: AxisSetting): boolean => {
+  return (
+    datasets.value.length > 0 && datasets.value.every((_data, index) => instanceAxesSettings(index)[axisKey][setting])
+  );
+};
+
+const someSet = (axisKey: AxisKey, setting: AxisSetting): boolean => {
+  return (
+    !allSet(axisKey, setting) && datasets.value.some((_data, index) => instanceAxesSettings(index)[axisKey][setting])
+  );
+};
+
+const withSetting = (
+  axesSettings: PlotAxesSettings,
+  axisKey: AxisKey,
+  setting: AxisSetting,
+  value: boolean
+): PlotAxesSettings => {
+  return { ...axesSettings, [axisKey]: { ...axesSettings[axisKey], [setting]: value } };
+};
+
+const onSettingChange = (axisKey: AxisKey, setting: AxisSetting, event: Event): void => {
+  const value = (event.target as HTMLInputElement).checked;
+
+  defaultSettings.value = withSetting(defaultSettings.value, axisKey, setting, value);
+  instanceSettings.value = datasets.value.map((_data, index) =>
+    withSetting(instanceAxesSettings(index), axisKey, setting, value)
+  );
+};
+
+const onAxesUpdated = (axesSettings: PlotAxesSettings, index: number): void => {
+  // Keep track of the settings of the axes of the given instance, which are also those of a new instance (see Note #2
+  // above), making sure that our other instances keep theirs (rather than get our new default settings).
+
+  instanceSettings.value = datasets.value.map((_data, i) => (i === index ? axesSettings : instanceAxesSettings(i)));
+  defaultSettings.value = axesSettings;
+};
+
+// The settings that apply to each of our axes, which we show as a grid with a row for each setting and a column (of
+// checkboxes) for each axis (see our template), i.e. the settings of the axes of our instances (see above), and whether
+// those axes line up and are synchronised across our instances.
+
+interface AxisSettingRow {
+  name: string;
+  label: string;
+  checked: (axisKey: AxisKey) => boolean;
+  indeterminate?: (axisKey: AxisKey) => boolean;
+  change: (axisKey: AxisKey, event: Event) => void;
+}
+
+const AXES: AxisKey[] = ['x', 'y'];
+
+const instancesAxisSetting = (setting: AxisSetting, label: string): AxisSettingRow => {
+  return {
+    name: setting,
+    label,
+    checked: (axisKey) => allSet(axisKey, setting),
+    indeterminate: (axisKey) => someSet(axisKey, setting),
+    change: (axisKey, event) => {
+      onSettingChange(axisKey, setting, event);
+    }
+  };
+};
+
+const axisGroupSetting = (name: string, label: string, values: Record<AxisKey, vue.Ref<boolean>>): AxisSettingRow => {
+  return {
+    name,
+    label,
+    checked: (axisKey) => values[axisKey].value,
+    change: (axisKey, event) => {
+      values[axisKey].value = (event.target as HTMLInputElement).checked;
+    }
+  };
+};
+
+const AXIS_SETTINGS: AxisSettingRow[] = [
+  instancesAxisSetting('grid', 'Grid lines'),
+  instancesAxisSetting('log', 'Logarithmic'),
+  axisGroupSetting('aligned', 'Aligned across plots', { x: alignedXAxes, y: alignedYAxes }),
+  axisGroupSetting('linked', 'Linked across plots', { x: linkedXAxes, y: linkedYAxes })
+];
+
+// Whether our instances show their legend, which we keep in sync with our instances, since the user can also show or
+// hide the legend of an instance using its context menu (see onLegendUpdated()), like for the settings of their axes
+// (see Note #1 and Note #2 above).
+
+const instanceLegend = (index: number): boolean => {
+  return instanceLegends.value[index] ?? defaultLegend.value;
+};
+
+const allLegends = (): boolean => {
+  return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLegend(index));
+};
+
+const someLegends = (): boolean => {
+  return !allLegends() && datasets.value.some((_data, index) => instanceLegend(index));
+};
+
+const onLegendChange = (event: Event): void => {
+  const value = (event.target as HTMLInputElement).checked;
+
+  defaultLegend.value = value;
+  instanceLegends.value = datasets.value.map(() => value);
+};
+
+const onLegendUpdated = (shown: boolean, index: number): void => {
+  // Keep track of whether the given instance shows its legend, which is also whether a new instance does, making sure
+  // that our other instances keep showing (or hiding) theirs (rather than do what a new instance would do).
+
+  instanceLegends.value = datasets.value.map((_data, i) => (i === index ? shown : instanceLegend(i)));
+  defaultLegend.value = shown;
+};
+
+// Forget about the settings of the instances that we no longer have, so that an instance that we get again is a new
+// instance (see Note #2 above).
+// Note: we do this when our number of instances changes rather than when our datasets do, since we have no datasets
+//       while we generate new ones (see generateData()).
+
+vue.watch(nbOfInstances, (newNbOfInstances: number) => {
+  instanceSettings.value = instanceSettings.value.slice(0, newNbOfInstances);
+  instanceLegends.value = instanceLegends.value.slice(0, newNbOfInstances);
+});
+
+// Our data, as given to our instances, i.e. with our axis, line, and marker options applied to it.
+// Note #1: we only create new data objects when our data or our options change, since giving new data to our instances
+//          makes them update their plot.
+// Note #2: with mixed lines (or markers), each of our traces has another type of line (or marker) other than none, so
+//          that they can be told apart and compared.
+// Note #3: with default markers, our traces have no marker style, i.e. they only have markers if they have fewer than
+//          20 points, so our other marker options don't apply.
+
+const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | undefined> = {
+  auto: undefined,
+  fromZero: [0, null],
+  upToZero: [null, 0]
+};
+
+const LINE_TYPES: Record<typeof lineType.value, string> = {
+  solid: 'Solid',
+  dash: 'Dash',
+  dot: 'Dot',
+  dashDot: 'Dash dot',
+  dashDotDot: 'Dash dot dot',
+  none: 'None',
+  mixed: 'Mixed'
+};
+const MIXED_LINE_TYPES: PlotLineType[] = ['solid', 'dash', 'dot', 'dashDot', 'dashDotDot'];
+const LINE_THICKNESSES = [0.5, 1, 2, 3, 5];
+const LINE_OPACITIES = [1, 0.5, 0.25];
+const MARKER_TYPES: Record<typeof markerType.value, string> = {
+  default: 'Default',
+  circle: 'Circle',
+  square: 'Square',
+  diamond: 'Diamond',
+  triangleUp: 'Triangle up',
+  triangleDown: 'Triangle down',
+  triangleLeft: 'Triangle left',
+  triangleRight: 'Triangle right',
+  xCross: 'X cross',
+  plus: 'Plus',
+  star: 'Star',
+  hDash: 'Horizontal dash',
+  vDash: 'Vertical dash',
+  none: 'None',
+  mixed: 'Mixed'
+};
+const MIXED_MARKER_TYPES: PlotMarkerType[] = [
+  'circle',
+  'square',
+  'diamond',
+  'triangleUp',
+  'triangleDown',
+  'triangleLeft',
+  'triangleRight',
+  'xCross',
+  'plus',
+  'star',
+  'hDash',
+  'vDash'
+];
+const MARKER_SIZES = [3, 6, 10, 15];
+const MARKER_FILLS: Record<typeof markerFill.value, string> = {
+  line: 'Line colour',
+  white: 'White',
+  transparent: 'None'
+};
+const MARKER_LINE_THICKNESSES = [0, 1, 2, 3];
+
+const markerStyled = vue.computed<boolean>(() => markerType.value !== 'default' && markerType.value !== 'none');
+
+const transparentColor = (color: string, opacity: number): string => {
+  // Return the given colour (i.e. a #RRGGBB or an hsl() colour, see traceColor() in data.ts) with the given opacity.
+
+  if (opacity === 1) {
+    return color;
+  }
+
+  return color.startsWith('#')
+    ? `${color}${Math.round(255 * opacity)
+        .toString(16)
+        .padStart(2, '0')}`
+    : color.replace(/\)$/, ` / ${opacity})`);
+};
+
+const plottedDatasets = vue.computed<PlotData[]>(() => {
+  const range = Y_RANGES[yRange.value];
+
+  return datasets.value.map((data, index) => ({
+    ...data,
+    xAxis: { ...data.xAxis, ...instanceAxesSettings(index).x },
+    yAxis: { ...data.yAxis, range, ...instanceAxesSettings(index).y },
+    traces: data.traces.map((trace, traceIndex) => ({
+      ...trace,
+      line: {
+        ...trace.line,
+        type:
+          lineType.value === 'mixed'
+            ? (MIXED_LINE_TYPES[traceIndex % MIXED_LINE_TYPES.length] ?? 'solid')
+            : lineType.value,
+        color: trace.line?.color && transparentColor(trace.line.color, lineOpacity.value),
+        thickness: lineThickness.value
+      },
+      marker:
+        markerType.value === 'default'
+          ? undefined
+          : {
+              type:
+                markerType.value === 'mixed'
+                  ? (MIXED_MARKER_TYPES[traceIndex % MIXED_MARKER_TYPES.length] ?? 'circle')
+                  : markerType.value,
+              size: markerSize.value,
+              fill: markerFill.value === 'line' ? undefined : markerFill.value === 'white' ? '#ffffff' : 'transparent',
+              lineThickness: markerLineThickness.value === 'default' ? undefined : markerLineThickness.value
+            }
+    }))
+  }));
+});
+
 // Our instances, laid out in a grid that is as square as possible.
 
 const plotRefs: (PlotInstance | null)[] = [];
@@ -530,34 +890,27 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, right before the items that make their axes logarithmic (and separated from them).
+// synchronised from there too, at the end of the submenu of each axis (and separated from its other items).
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const index = items.findIndex((item: ContextMenuItem) => 'id' in item && item.id === 'logarithmicXAxis');
+  const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
 
-  items.splice(
-    index,
-    0,
-    {
-      icon: 'arrows-h',
-      label: 'Linked X Axes',
-      checked: linkedXAxes.value,
-      command: () => {
-        linkedXAxes.value = !linkedXAxes.value;
+  for (const [id, linked] of Object.entries(linkedAxes)) {
+    const axisItem = items.find((item: ContextMenuItem): item is ContextMenuAction => 'id' in item && item.id === id);
+
+    axisItem?.items?.push(
+      {
+        separator: true
+      },
+      {
+        label: 'Linked',
+        checked: linked.value,
+        command: () => {
+          linked.value = !linked.value;
+        }
       }
-    },
-    {
-      icon: 'arrows-v',
-      label: 'Linked Y Axes',
-      checked: linkedYAxes.value,
-      command: () => {
-        linkedYAxes.value = !linkedYAxes.value;
-      }
-    },
-    {
-      separator: true
-    }
-  );
+    );
+  }
 
   return items;
 };
@@ -647,8 +1000,10 @@ vue.onBeforeUnmount(() => {
   darkModeQuery.removeEventListener('change', onDarkModeChange);
   cancelAnimationFrame(fpsFrameId);
 
-  stopLive();
+  // Note: we stop our benchmark first since it may show our data live again (see stopBenchmark()).
+
   stopBenchmark();
+  stopLive();
 });
 
 // Benchmark, i.e. we redraw all of our instances every frame for a few seconds, and then report our frame rate and how
@@ -709,9 +1064,14 @@ const benchmarkResults = vue.shallowRef<Record<string, BenchmarkResult>>({}); //
 let benchmarkRun = 0; // Number of the current run of our benchmark, so that a stopped run can tell that it was stopped.
 let benchmarkFrameStartId = 0; // Id of our next onFrameStart() callback.
 let benchmarkFrameEndId = 0; // Id of our next onFrameEnd() callback.
+let benchmarkWaitStopper: (() => void) | undefined; // Stops what our benchmark is waiting for, if anything.
+let benchmarkReplacedData = false; // Whether our benchmark replaced our data (see our live interaction).
 
 const stopBenchmark = (): void => {
-  // Stop our benchmark, if it is running.
+  // Stop our benchmark, if it is running, and show our data as it was if our benchmark replaced it (see our live
+  // interaction), whatever stops our benchmark (e.g., the user, a new run of our benchmark, or our unmounting).
+  // Note: we stop what our benchmark is waiting for (e.g., an interaction or a delay), so that it can tell that it got
+  //       stopped and return (rather than wait forever, since we cancel the animation frames that it is waiting for).
 
   cancelAnimationFrame(benchmarkFrameStartId);
   cancelAnimationFrame(benchmarkFrameEndId);
@@ -723,6 +1083,35 @@ const stopBenchmark = (): void => {
   benchmarking.value = false;
   benchmarkInteraction.value = '';
   benchmarkResizeScale.value = 1;
+
+  benchmarkWaitStopper?.();
+
+  benchmarkWaitStopper = undefined;
+
+  if (benchmarkReplacedData) {
+    benchmarkReplacedData = false;
+
+    showDataAgain();
+  }
+};
+
+const showDataAgain = (): void => {
+  // Show our data as it was before our benchmark replaced it (see our live interaction), i.e. all at once or live.
+
+  if (live.value) {
+    startLive();
+  } else {
+    datasets.value = generatedDatasets;
+    liveRunning.value = false;
+  }
+};
+
+const cancelBenchmark = (): void => {
+  // Stop our benchmark at the user's request, and leave our instances as they were before it got run, i.e. not zoomed
+  // in and showing our data as it was (while the results of the interactions that were run are kept).
+
+  stopBenchmark();
+  sendKeyPress('0');
 };
 
 const percentile = (values: number[], fraction: number): number => {
@@ -761,6 +1150,20 @@ const sendKeyPress = (key: string): void => {
   }
 };
 
+const setBenchmarkWaitStopper = (stopper: () => void): (() => void) => {
+  // Make the given stopper the one that stops what our benchmark is waiting for (see stopBenchmark()), and return a
+  // function to call once our benchmark is done waiting, which forgets about our stopper, unless it has been replaced
+  // since (e.g., by another wait), so that stopBenchmark() doesn't call a stopper that has nothing to stop anymore.
+
+  benchmarkWaitStopper = stopper;
+
+  return (): void => {
+    if (benchmarkWaitStopper === stopper) {
+      benchmarkWaitStopper = undefined;
+    }
+  };
+};
+
 const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkResult | undefined> => {
   // Run the given interaction every frame for BENCHMARK_DURATION, and return our frame rate and the redraw time of our
   // instances (see Note #2 above), or nothing if our benchmark got stopped.
@@ -789,6 +1192,7 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
 
       if (run !== benchmarkRun) {
         frameEndChannel.port1.close();
+        doneWaiting();
         resolve(undefined);
 
         return;
@@ -799,6 +1203,7 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
       } else if (time - startTime >= BENCHMARK_DURATION) {
         cancelAnimationFrame(benchmarkFrameEndId);
         frameEndChannel.port1.close();
+        doneWaiting();
 
         const averageRedrawDuration =
           redrawDurations.reduce((sum, value) => sum + value, 0) / Math.max(1, redrawDurations.length);
@@ -818,6 +1223,11 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
       benchmarkFrameStartId = requestAnimationFrame(onFrameStart);
     };
 
+    const doneWaiting = setBenchmarkWaitStopper((): void => {
+      frameEndChannel.port1.close();
+      resolve(undefined);
+    });
+
     const onFrameEnd = (): void => {
       // Interact with our instances, and get to know when our frame has been rendered.
 
@@ -833,27 +1243,49 @@ const runInteraction = (interact: (frame: number) => void): Promise<BenchmarkRes
   });
 };
 
-const nextFrame = (): Promise<number> => {
+const nextFrame = (): Promise<void> => {
+  // Wait for our next frame, unless our benchmark gets stopped (see stopBenchmark()).
+
   return new Promise((resolve) => {
-    benchmarkFrameStartId = requestAnimationFrame(resolve);
+    const doneWaiting = setBenchmarkWaitStopper(resolve);
+
+    benchmarkFrameStartId = requestAnimationFrame(() => {
+      doneWaiting();
+      resolve();
+    });
   });
 };
 
 const delay = (duration: number): Promise<void> => {
+  // Wait for the given duration, unless our benchmark gets stopped (see stopBenchmark()).
+
   return new Promise((resolve) => {
-    setTimeout(resolve, duration);
+    const timeoutId = setTimeout(() => {
+      doneWaiting();
+      resolve();
+    }, duration);
+    const doneWaiting = setBenchmarkWaitStopper((): void => {
+      clearTimeout(timeoutId);
+      resolve();
+    });
   });
 };
 
 const runBenchmark = async (): Promise<void> => {
-  // Run our benchmark (see above).
+  // Run our benchmark (see above), making sure that its results can be seen.
 
   stopBenchmark();
+  setSectionCollapsed('benchmark', false);
 
   const run = benchmarkRun;
   const isStopped = (): boolean => run !== benchmarkRun;
   const record = (name: string, result: BenchmarkResult | undefined): boolean => {
-    // Record the result of the given interaction, reset the zoom of our instances, and return whether we can carry on.
+    // Record the result of the given interaction, reset the zoom of our instances, and return whether we can carry on,
+    // i.e. unless we got stopped (in which case our instances must be left alone, see cancelBenchmark()).
+
+    if (isStopped()) {
+      return false;
+    }
 
     sendKeyPress('0');
 
@@ -899,6 +1331,10 @@ const runBenchmark = async (): Promise<void> => {
     benchmarkInteraction.value = `pan${zoom}`;
 
     await delay(BENCHMARK_RESET_DELAY);
+
+    if (isStopped()) {
+      return;
+    }
 
     // Zoom our instances in along their X axis only (i.e. using their X axis dragger), and wait for them to be done
     // animating.
@@ -960,6 +1396,8 @@ const runBenchmark = async (): Promise<void> => {
 
   stopLive();
 
+  benchmarkReplacedData = true;
+
   const totalNbOfPoints = nbOfPoints.value;
   const nbOfPointsPerFrame = Math.max(1, Math.ceil(totalNbOfPoints / BENCHMARK_LIVE_FRAMES));
   const xAxisRanges = generatedDatasets.map((data) => xAxisRange(data));
@@ -971,12 +1409,9 @@ const runBenchmark = async (): Promise<void> => {
   });
 
   if (!isStopped()) {
-    if (live.value) {
-      startLive();
-    } else {
-      datasets.value = generatedDatasets;
-      liveRunning.value = false;
-    }
+    benchmarkReplacedData = false;
+
+    showDataAgain();
   }
 
   if (!record('live', liveResult)) {
@@ -1101,21 +1536,19 @@ const onCsvExport = (event: PlotCsvExportEvent): void => {
 // Our status, i.e. what we show at the top of our sidebar.
 
 const benchmarkRows = vue.computed(() => {
-  // The results of our benchmark (see above), i.e. our frame rate and redraw time for each of our interactions.
+  // The results of our benchmark (see above), i.e. for each of our interactions, whether it is running or our frame
+  // rate and redraw time (on average and for 95% of our frames).
 
-  return BENCHMARK_INTERACTIONS.flatMap(([name, label]) => {
+  return BENCHMARK_INTERACTIONS.map(([name, label]) => {
     const result = benchmarkResults.value[name];
 
-    return [
-      {
-        term: `${label} benchmark`,
-        value: result ? `${Math.round(result.fps)} FPS` : benchmarkInteraction.value === name ? 'Running...' : ''
-      },
-      {
-        term: `${label} redraw`,
-        value: result ? `${result.redraw.toFixed(1)} ms (95%: ${result.redraw95.toFixed(1)} ms)` : ''
-      }
-    ];
+    return {
+      label,
+      running: !result && benchmarkInteraction.value === name,
+      values: result
+        ? [`${Math.round(result.fps)}`, `${result.redraw.toFixed(1)} ms`, `${result.redraw95.toFixed(1)} ms`]
+        : ['', '', '']
+    };
   });
 });
 
@@ -1139,9 +1572,75 @@ const statusRows = vue.computed(() => [
   { term: 'Live', value: liveStatus.value },
   { term: 'X axis', value: xRangeStatus.value },
   { term: 'Y axis', value: yRangeStatus.value },
-  ...benchmarkRows.value,
   { term: 'CSV export', value: csvExportStatus.value }
 ]);
+
+const statusValueClass = (value: string, highlightChange = true): Record<string, boolean> => {
+  // Return the classes of the given value of our status or of our benchmark results, i.e. whether it gets highlighted
+  // once it has changed and while it is in progress (see our template).
+
+  return {
+    'demo-status-changed': statusMounted.value && highlightChange,
+    'demo-status-in-progress': value.includes('...')
+  };
+};
+
+// Our sections, which are all expanded by default and each of which can be collapsed, with the ones that are collapsed
+// being remembered (in our local storage, if we can use it), so that they stay collapsed when our page gets reloaded.
+// Note: our benchmark section gets expanded when our benchmark gets run, so that its results can be seen (see
+//       runBenchmark()).
+
+const COLLAPSED_SECTIONS_KEY = 'opencor-plot-demo-collapsed-sections';
+
+const storedCollapsedSections = (): Set<string> => {
+  try {
+    const sections: unknown = JSON.parse(localStorage.getItem(COLLAPSED_SECTIONS_KEY) ?? 'null');
+
+    if (Array.isArray(sections) && sections.every((section) => typeof section === 'string')) {
+      return new Set(sections);
+    }
+  } catch {
+    // Our local storage can't be used or has an invalid value, so none of our sections are collapsed.
+  }
+
+  return new Set();
+};
+
+const collapsedSections = vue.ref<Set<string>>(storedCollapsedSections());
+
+const setSectionCollapsed = (name: string, collapsed: boolean): void => {
+  if (collapsedSections.value.has(name) === collapsed) {
+    return;
+  }
+
+  const sections = new Set(collapsedSections.value);
+
+  if (collapsed) {
+    sections.add(name);
+  } else {
+    sections.delete(name);
+  }
+
+  collapsedSections.value = sections;
+
+  try {
+    localStorage.setItem(COLLAPSED_SECTIONS_KEY, JSON.stringify([...sections]));
+  } catch {
+    // Our local storage can't be used, so our collapsed sections won't be remembered.
+  }
+};
+
+const sectionBindings = (name: string): { open: boolean; onToggle: (event: Event) => void } => {
+  // Return the bindings of the given section, i.e. whether it is expanded and a handler that keeps track of whether it
+  // gets collapsed or expanded.
+
+  return {
+    open: !collapsedSections.value.has(name),
+    onToggle: (event: Event) => {
+      setSectionCollapsed(name, !(event.target as HTMLDetailsElement).open);
+    }
+  };
+};
 
 // Custom context menu, which lists our items (including those of submenus) as buttons.
 
@@ -1250,7 +1749,7 @@ const onWindowPointerDown = (event: PointerEvent): void => {
   .demo-sidebar {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
     overflow-y: auto;
     padding: 1rem;
     border-left: 1px solid var(--demo-border);
@@ -1276,16 +1775,58 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     font-size: 1.25rem;
   }
 
-  .demo-sidebar section {
+  /**
+   * A section, i.e. a heading that can be clicked to collapse or expand its contents, with a chevron that points right
+   * when it is collapsed and down when it is expanded.
+   * Note: our contents are spaced using margins rather than a flex layout, since not all browsers support a flex layout
+   *       for a details element.
+   */
+
+  .demo-section > summary {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.375rem;
+    align-items: center;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--demo-border);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .demo-section > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .demo-section > summary::before {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    opacity: 0.7;
+    content: '';
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+
+  .demo-section[open] > summary {
+    margin-bottom: 0.5rem;
+  }
+
+  .demo-section[open] > summary::before {
+    transform: translateY(-0.125rem) rotate(45deg);
+  }
+
+  .demo-section > summary:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 2px;
+  }
+
+  .demo-section > :not(summary) + * {
+    margin-top: 0.5rem;
   }
 
   .demo-sidebar h2 {
     margin: 0;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--demo-border);
     font-size: 0.75rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -1313,6 +1854,32 @@ const onWindowPointerDown = (event: PointerEvent): void => {
   .demo-sidebar button {
     padding: 0.125rem 0.25rem;
     font: inherit;
+  }
+
+  .demo-sidebar button {
+    display: block;
+    width: 100%;
+  }
+
+  /**
+   * Our axis settings, i.e. a setting on the left and a checkbox for each axis on the right.
+   */
+
+  .demo-axes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.5rem 1.5rem;
+    gap: 0.375rem 0.5rem;
+    align-items: center;
+  }
+
+  .demo-axes input {
+    justify-self: center;
+    margin: 0;
+  }
+
+  .demo-axes-header {
+    text-align: center;
+    opacity: 0.7;
   }
 
   /**
@@ -1344,6 +1911,44 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     border-radius: 0.25rem;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /**
+   * Our benchmark results, i.e. a table with a row for each interaction and a column for each result, which are lined
+   * up across rows using a subgrid.
+   * Note: our interaction column is as wide as our longest interaction, while our result columns share the rest of our
+   *       width equally (whatever their contents), so that our table doesn't change as our results come in.
+   */
+
+  .demo-benchmark {
+    display: grid;
+    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+    gap: 0.375rem 0.5rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .demo-benchmark-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .demo-benchmark-row > :not(:first-child) {
+    text-align: end;
+  }
+
+  .demo-benchmark-row > :first-child {
+    opacity: 0.8;
+  }
+
+  .demo-benchmark-header {
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+
+  .demo-benchmark .demo-benchmark-running {
+    grid-column: span 3;
   }
 
   /**
