@@ -24,8 +24,12 @@
     </main>
     <aside class="demo-sidebar">
       <h1>OpenCOR Plot</h1>
-      <section>
-        <h2>Status</h2>
+      <!--
+      Note: each of our sections can be collapsed, and which of them are collapsed gets remembered (see
+            sectionBindings()).
+      -->
+      <details class="demo-section" v-bind="sectionBindings('status')">
+        <summary><h2>Status</h2></summary>
         <!--
         Note #1: our status has a fixed number of rows, each of which is a single line (with an ellipsis and a tooltip
                  if its value is too long), so that it never makes the rest of our sidebar move.
@@ -37,11 +41,7 @@
           <template v-for="row in statusRows" :key="row.term">
             <dt>{{ row.term }}</dt>
             <dd>
-              <span :key="row.value" class="demo-status-value"
-                :class="{
-                  'demo-status-changed': statusMounted && row.term !== 'Frame rate',
-                  'demo-status-in-progress': row.value.includes('...')
-                }"
+              <span :key="row.value" class="demo-status-value" :class="statusValueClass(row.value, row.term !== 'Frame rate')"
                 :title="row.value"
               >
                 {{ row.value || '—' }}
@@ -49,9 +49,38 @@
             </dd>
           </template>
         </dl>
-      </section>
-      <section>
-        <h2>Data</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('benchmark')">
+        <summary><h2>Benchmark</h2></summary>
+        <button type="button" :disabled="benchmarking || !datasets.length" @click="runBenchmark">Run benchmark</button>
+        <!--
+        Note: like our status (see above), our benchmark results have a fixed number of rows, each of which is a single
+              line, and a result is highlighted while it is in progress and briefly once it has changed.
+        -->
+        <div class="demo-benchmark" role="table" aria-label="Benchmark results">
+          <div role="row" class="demo-benchmark-row demo-benchmark-header">
+            <span role="columnheader">Interaction</span>
+            <span role="columnheader">FPS</span>
+            <span role="columnheader">Redraw</span>
+            <span role="columnheader" title="95th percentile of the redraw time">95%</span>
+          </div>
+          <div v-for="row in benchmarkRows" :key="row.label" role="row" class="demo-benchmark-row">
+            <span role="rowheader">{{ row.label }}</span>
+            <span v-if="row.running" role="cell" class="demo-status-value demo-benchmark-running" :class="statusValueClass('Running...')">
+              Running...
+            </span>
+            <template v-else>
+              <span v-for="(value, index) in row.values" :key="`${index}:${value}`" role="cell" class="demo-status-value"
+                :class="statusValueClass(value)"
+              >
+                {{ value || '—' }}
+              </span>
+            </template>
+          </div>
+        </div>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('data')">
+        <summary><h2>Data</h2></summary>
         <label class="demo-field">
           <span>Kind</span>
           <select v-model="kind">
@@ -88,9 +117,9 @@
             </option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Live</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('live')">
+        <summary><h2>Live</h2></summary>
         <label class="demo-check">
           <input v-model="live" type="checkbox" />
           Plot live
@@ -108,9 +137,40 @@
             <option value="growing">Growing</option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Axes</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('plot')">
+        <summary><h2>Plot</h2></summary>
+        <label class="demo-field">
+          <span>Layout</span>
+          <select v-model="layout">
+            <option value="grid">Grid</option>
+            <option value="stacked">Stacked</option>
+          </select>
+        </label>
+        <label class="demo-field">
+          <span>Theme</span>
+          <select v-model="theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="mixed">Mixed</option>
+          </select>
+        </label>
+        <label class="demo-check">
+          <input v-model="levelOfDetail" type="checkbox" />
+          Level of detail
+        </label>
+        <label class="demo-check">
+          <input type="checkbox" :checked="allLegends()" :indeterminate="someLegends()" @change="onLegendChange" />
+          Legend
+        </label>
+        <label class="demo-check">
+          <input v-model="customContextMenu" type="checkbox" />
+          Custom context menu
+        </label>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('axes')">
+        <summary><h2>Axes</h2></summary>
         <label class="demo-field">
           <span>Y range</span>
           <select v-model="yRange">
@@ -119,25 +179,24 @@
             <option value="upToZero">Up to 0</option>
           </select>
         </label>
-        <label class="demo-check">
-          <input type="checkbox" :checked="allSet('x', 'grid')" :indeterminate="someSet('x', 'grid')" @change="onSettingChange('x', 'grid', $event)" />
-          X grid lines
-        </label>
-        <label class="demo-check">
-          <input type="checkbox" :checked="allSet('y', 'grid')" :indeterminate="someSet('y', 'grid')" @change="onSettingChange('y', 'grid', $event)" />
-          Y grid lines
-        </label>
-        <label class="demo-check">
-          <input type="checkbox" :checked="allSet('x', 'log')" :indeterminate="someSet('x', 'log')" @change="onSettingChange('x', 'log', $event)" />
-          Logarithmic X axis
-        </label>
-        <label class="demo-check">
-          <input type="checkbox" :checked="allSet('y', 'log')" :indeterminate="someSet('y', 'log')" @change="onSettingChange('y', 'log', $event)" />
-          Logarithmic Y axis
-        </label>
-      </section>
-      <section>
-        <h2>Lines</h2>
+        <!--
+        Note: the settings that apply to both of our axes, with a column for each axis.
+        -->
+        <div class="demo-axes" role="group" aria-label="Axis settings">
+          <span />
+          <span class="demo-axes-header">X</span>
+          <span class="demo-axes-header">Y</span>
+          <template v-for="setting in AXIS_SETTINGS" :key="setting.name">
+            <span>{{ setting.label }}</span>
+            <input v-for="axis in AXES" :key="axis" type="checkbox" :aria-label="`${setting.label} (${axis.toUpperCase()} axis)`"
+              :checked="setting.checked(axis)" :indeterminate="setting.indeterminate?.(axis) ?? false"
+              @change="setting.change(axis, $event)"
+            />
+          </template>
+        </div>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('lines')">
+        <summary><h2>Lines</h2></summary>
         <label class="demo-field">
           <span>Type</span>
           <select v-model="lineType">
@@ -156,9 +215,9 @@
             <option v-for="value in LINE_OPACITIES" :key="value" :value="value">{{ 100 * value }}%</option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Markers</h2>
+      </details>
+      <details class="demo-section" v-bind="sectionBindings('markers')">
+        <summary><h2>Markers</h2></summary>
         <label class="demo-field">
           <span>Type</span>
           <select v-model="markerType">
@@ -184,58 +243,7 @@
             <option v-for="value in MARKER_LINE_THICKNESSES" :key="value" :value="value">{{ value }} px</option>
           </select>
         </label>
-      </section>
-      <section>
-        <h2>Plot</h2>
-        <label class="demo-field">
-          <span>Layout</span>
-          <select v-model="layout">
-            <option value="grid">Grid</option>
-            <option value="stacked">Stacked</option>
-          </select>
-        </label>
-        <label class="demo-check">
-          <input v-model="alignedXAxes" type="checkbox" />
-          Aligned X axes
-        </label>
-        <label class="demo-check">
-          <input v-model="linkedXAxes" type="checkbox" />
-          Linked X axes
-        </label>
-        <label class="demo-check">
-          <input v-model="alignedYAxes" type="checkbox" />
-          Aligned Y axes
-        </label>
-        <label class="demo-check">
-          <input v-model="linkedYAxes" type="checkbox" />
-          Linked Y axes
-        </label>
-        <label class="demo-field">
-          <span>Theme</span>
-          <select v-model="theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="mixed">Mixed</option>
-          </select>
-        </label>
-        <label class="demo-check">
-          <input v-model="levelOfDetail" type="checkbox" />
-          Level of detail
-        </label>
-        <label class="demo-check">
-          <input type="checkbox" :checked="allLegends()" :indeterminate="someLegends()" @change="onLegendChange" />
-          Legend
-        </label>
-        <label class="demo-check">
-          <input v-model="customContextMenu" type="checkbox" />
-          Custom context menu
-        </label>
-      </section>
-      <section>
-        <h2>Testing</h2>
-        <button type="button" :disabled="benchmarking || !datasets.length" @click="runBenchmark">Benchmark</button>
-      </section>
+      </details>
     </aside>
     <!--
     Note: a (very) basic custom context menu, to show how a consumer can use its own context menu (see onContextMenu()).
@@ -642,6 +650,50 @@ const onAxesUpdated = (axesSettings: PlotAxesSettings, index: number): void => {
   instanceSettings.value = datasets.value.map((_data, i) => (i === index ? axesSettings : instanceAxesSettings(i)));
   defaultSettings.value = axesSettings;
 };
+
+// The settings that apply to each of our axes, which we show as a grid with a row for each setting and a column (of
+// checkboxes) for each axis (see our template), i.e. the settings of the axes of our instances (see above), and whether
+// those axes line up and are synchronised across our instances.
+
+interface AxisSettingRow {
+  name: string;
+  label: string;
+  checked: (axisKey: AxisKey) => boolean;
+  indeterminate?: (axisKey: AxisKey) => boolean;
+  change: (axisKey: AxisKey, event: Event) => void;
+}
+
+const AXES: AxisKey[] = ['x', 'y'];
+
+const instancesAxisSetting = (setting: AxisSetting, label: string): AxisSettingRow => {
+  return {
+    name: setting,
+    label,
+    checked: (axisKey) => allSet(axisKey, setting),
+    indeterminate: (axisKey) => someSet(axisKey, setting),
+    change: (axisKey, event) => {
+      onSettingChange(axisKey, setting, event);
+    }
+  };
+};
+
+const axisGroupSetting = (name: string, label: string, values: Record<AxisKey, vue.Ref<boolean>>): AxisSettingRow => {
+  return {
+    name,
+    label,
+    checked: (axisKey) => values[axisKey].value,
+    change: (axisKey, event) => {
+      values[axisKey].value = (event.target as HTMLInputElement).checked;
+    }
+  };
+};
+
+const AXIS_SETTINGS: AxisSettingRow[] = [
+  instancesAxisSetting('grid', 'Grid lines'),
+  instancesAxisSetting('log', 'Logarithmic'),
+  axisGroupSetting('aligned', 'Aligned across plots', { x: alignedXAxes, y: alignedYAxes }),
+  axisGroupSetting('linked', 'Linked across plots', { x: linkedXAxes, y: linkedYAxes })
+];
 
 // Whether our instances show their legend, which we keep in sync with our instances, since the user can also show or
 // hide the legend of an instance using its context menu (see onLegendUpdated()), like for the settings of their axes
@@ -1146,9 +1198,10 @@ const delay = (duration: number): Promise<void> => {
 };
 
 const runBenchmark = async (): Promise<void> => {
-  // Run our benchmark (see above).
+  // Run our benchmark (see above), making sure that its results can be seen.
 
   stopBenchmark();
+  setSectionCollapsed('benchmark', false);
 
   const run = benchmarkRun;
   const isStopped = (): boolean => run !== benchmarkRun;
@@ -1401,21 +1454,19 @@ const onCsvExport = (event: PlotCsvExportEvent): void => {
 // Our status, i.e. what we show at the top of our sidebar.
 
 const benchmarkRows = vue.computed(() => {
-  // The results of our benchmark (see above), i.e. our frame rate and redraw time for each of our interactions.
+  // The results of our benchmark (see above), i.e. for each of our interactions, whether it is running or our frame
+  // rate and redraw time (on average and for 95% of our frames).
 
-  return BENCHMARK_INTERACTIONS.flatMap(([name, label]) => {
+  return BENCHMARK_INTERACTIONS.map(([name, label]) => {
     const result = benchmarkResults.value[name];
 
-    return [
-      {
-        term: `${label} benchmark`,
-        value: result ? `${Math.round(result.fps)} FPS` : benchmarkInteraction.value === name ? 'Running...' : ''
-      },
-      {
-        term: `${label} redraw`,
-        value: result ? `${result.redraw.toFixed(1)} ms (95%: ${result.redraw95.toFixed(1)} ms)` : ''
-      }
-    ];
+    return {
+      label,
+      running: !result && benchmarkInteraction.value === name,
+      values: result
+        ? [`${Math.round(result.fps)}`, `${result.redraw.toFixed(1)} ms`, `${result.redraw95.toFixed(1)} ms`]
+        : ['', '', '']
+    };
   });
 });
 
@@ -1439,9 +1490,75 @@ const statusRows = vue.computed(() => [
   { term: 'Live', value: liveStatus.value },
   { term: 'X axis', value: xRangeStatus.value },
   { term: 'Y axis', value: yRangeStatus.value },
-  ...benchmarkRows.value,
   { term: 'CSV export', value: csvExportStatus.value }
 ]);
+
+const statusValueClass = (value: string, highlightChange = true): Record<string, boolean> => {
+  // Return the classes of the given value of our status or of our benchmark results, i.e. whether it gets highlighted
+  // once it has changed and while it is in progress (see our template).
+
+  return {
+    'demo-status-changed': statusMounted.value && highlightChange,
+    'demo-status-in-progress': value.includes('...')
+  };
+};
+
+// Our sections, which are all expanded by default and each of which can be collapsed, with the ones that are collapsed
+// being remembered (in our local storage, if we can use it), so that they stay collapsed when our page gets reloaded.
+// Note: our benchmark section gets expanded when our benchmark gets run, so that its results can be seen (see
+//       runBenchmark()).
+
+const COLLAPSED_SECTIONS_KEY = 'opencor-plot-demo-collapsed-sections';
+
+const storedCollapsedSections = (): Set<string> => {
+  try {
+    const sections: unknown = JSON.parse(localStorage.getItem(COLLAPSED_SECTIONS_KEY) ?? 'null');
+
+    if (Array.isArray(sections) && sections.every((section) => typeof section === 'string')) {
+      return new Set(sections);
+    }
+  } catch {
+    // Our local storage can't be used or has an invalid value, so none of our sections are collapsed.
+  }
+
+  return new Set();
+};
+
+const collapsedSections = vue.ref<Set<string>>(storedCollapsedSections());
+
+const setSectionCollapsed = (name: string, collapsed: boolean): void => {
+  if (collapsedSections.value.has(name) === collapsed) {
+    return;
+  }
+
+  const sections = new Set(collapsedSections.value);
+
+  if (collapsed) {
+    sections.add(name);
+  } else {
+    sections.delete(name);
+  }
+
+  collapsedSections.value = sections;
+
+  try {
+    localStorage.setItem(COLLAPSED_SECTIONS_KEY, JSON.stringify([...sections]));
+  } catch {
+    // Our local storage can't be used, so our collapsed sections won't be remembered.
+  }
+};
+
+const sectionBindings = (name: string): { open: boolean; onToggle: (event: Event) => void } => {
+  // Return the bindings of the given section, i.e. whether it is expanded and a handler that keeps track of whether it
+  // gets collapsed or expanded.
+
+  return {
+    open: !collapsedSections.value.has(name),
+    onToggle: (event: Event) => {
+      setSectionCollapsed(name, !(event.target as HTMLDetailsElement).open);
+    }
+  };
+};
 
 // Custom context menu, which lists our items (including those of submenus) as buttons.
 
@@ -1550,7 +1667,7 @@ const onWindowPointerDown = (event: PointerEvent): void => {
   .demo-sidebar {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
     overflow-y: auto;
     padding: 1rem;
     border-left: 1px solid var(--demo-border);
@@ -1576,16 +1693,58 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     font-size: 1.25rem;
   }
 
-  .demo-sidebar section {
+  /**
+   * A section, i.e. a heading that can be clicked to collapse or expand its contents, with a chevron that points right
+   * when it is collapsed and down when it is expanded.
+   * Note: our contents are spaced using margins rather than a flex layout, since not all browsers support a flex layout
+   *       for a details element.
+   */
+
+  .demo-section > summary {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.375rem;
+    align-items: center;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--demo-border);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .demo-section > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .demo-section > summary::before {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    opacity: 0.7;
+    content: '';
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+
+  .demo-section[open] > summary {
+    margin-bottom: 0.5rem;
+  }
+
+  .demo-section[open] > summary::before {
+    transform: translateY(-0.125rem) rotate(45deg);
+  }
+
+  .demo-section > summary:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 2px;
+  }
+
+  .demo-section > :not(summary) + * {
+    margin-top: 0.5rem;
   }
 
   .demo-sidebar h2 {
     margin: 0;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--demo-border);
     font-size: 0.75rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -1613,6 +1772,32 @@ const onWindowPointerDown = (event: PointerEvent): void => {
   .demo-sidebar button {
     padding: 0.125rem 0.25rem;
     font: inherit;
+  }
+
+  .demo-sidebar button {
+    display: block;
+    width: 100%;
+  }
+
+  /**
+   * Our axis settings, i.e. a setting on the left and a checkbox for each axis on the right.
+   */
+
+  .demo-axes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.5rem 1.5rem;
+    gap: 0.375rem 0.5rem;
+    align-items: center;
+  }
+
+  .demo-axes input {
+    justify-self: center;
+    margin: 0;
+  }
+
+  .demo-axes-header {
+    text-align: center;
+    opacity: 0.7;
   }
 
   /**
@@ -1644,6 +1829,44 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     border-radius: 0.25rem;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /**
+   * Our benchmark results, i.e. a table with a row for each interaction and a column for each result, which are lined
+   * up across rows using a subgrid.
+   * Note: our interaction column is as wide as our longest interaction, while our result columns share the rest of our
+   *       width equally (whatever their contents), so that our table doesn't change as our results come in.
+   */
+
+  .demo-benchmark {
+    display: grid;
+    grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+    gap: 0.375rem 0.5rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .demo-benchmark-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .demo-benchmark-row > :not(:first-child) {
+    text-align: end;
+  }
+
+  .demo-benchmark-row > :first-child {
+    opacity: 0.8;
+  }
+
+  .demo-benchmark-header {
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+
+  .demo-benchmark .demo-benchmark-running {
+    grid-column: span 3;
   }
 
   /**

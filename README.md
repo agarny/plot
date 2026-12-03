@@ -435,7 +435,7 @@ Our [demo app](https://opencor.github.io/plot/) gets deployed to GitHub Pages wh
 
 ### Benchmarking
 
-`bun benchmark` builds the demo app, serves it, and runs its benchmark (i.e. what its **Benchmark** button does) in one or more browsers, for a set of scenarios. Its results get saved as a report in `benchmark-results/`, named after when the benchmark was run, as HTML (to be opened in a browser), Markdown (e.g., to be pasted in an issue), and JSON (e.g., to be compared with other results). The report is updated as results come in, so it is there even if the benchmark gets interrupted.
+`bun benchmark` builds the demo app, serves it, and runs its benchmark (i.e. what the **Run benchmark** button of its **Benchmark** section does) in one or more browsers, for a set of scenarios. Its results get saved as a report in `benchmark-results/`, named after when the benchmark was run, as HTML (to be opened in a browser), Markdown (e.g., to be pasted in an issue), and JSON (e.g., to be compared with other results). The report is updated as results come in, so it is there even if the benchmark gets interrupted.
 
 ```bash
 bun benchmark                                       # All the browsers and scenarios.
