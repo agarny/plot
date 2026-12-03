@@ -60,8 +60,7 @@ const data: PlotData = {
       xValue: 'time',
       x,
       yValue: 'membrane.V',
-      y: x.map((t) => Math.sin(t)),
-      color: '#2563eb'
+      y: x.map((t) => Math.sin(t))
     }
   ]
 };
@@ -78,7 +77,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 |---|---|---|
 | `PlotData` | `{ traces, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
 | `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
-| `PlotTrace` | `{ name, x, y, xValue, yValue, color, line?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
+| `PlotTrace` | `{ name, x, y, xValue, yValue, line?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
 | `PlotLineStyle` | `{ type?, color?, thickness? }` | The style of the line of a trace (see [Data](#data)). |
 | `PlotLineType` | `'none' \| 'solid' \| 'dash' \| 'dot' \| 'dashDot' \| 'dashDotDot'` | The type of the line of a trace (see [Data](#data)). |
 | `PlotTheme` | `'system' \| 'light' \| 'dark'` | The value of the [`theme`](#props) prop. |
@@ -126,8 +125,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `name` | `string` | The name of the trace, as shown in the legend, the hover tooltip, and the CSV export. |
 | `x`, `y` | `Float64Array` | The X and Y values of the trace. |
 | `xValue`, `yValue` | `string` | What the X and Y values are (e.g., the name of a model variable), used in the CSV export. |
-| `color` | `string` | The colour of the trace, which is that of its line and markers, unless its line style says otherwise. |
-| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace (see below). |
+| `line` | [`PlotLineStyle`](#types) | The optional style of the line of the trace, which also gives the colour of its markers (see below). |
 | `traceId` | `string` | An optional identifier that keeps the visibility of the trace when the data is updated. Otherwise, the trace is identified by its `name`, `xValue`, `yValue`, and `runLabel` (and, among traces that have the same ones, by their order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`. |
 | `legendRank` | `number` | The optional rank of the trace in the legend (lower ranks first, 1000 by default). |
 | `runLabel` | `string` | An optional label that tells apart the X column of the trace from those of other runs in the CSV export. |
@@ -137,7 +135,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `type` | [`PlotLineType`](#types) | The type of the line: no line at all (`'none'`), a solid line (`'solid'`, the default), or a dashed line, with dashes (`'dash'`), dots (`'dot'`), dashes and dots (`'dashDot'`), or dashes and pairs of dots (`'dashDotDot'`). The dashes, dots, and gaps of a dashed line are 4, 1, and 2 times its thickness (or 8, 2, and 4 pixels if it is less than 2 pixels thick, so that it still looks dashed). |
-| `color` | `string` | The colour of the line, as a CSS colour, which can be transparent (e.g., `'#1f77b480'` or `'rgba(31, 119, 180, 0.5)'`). By default, it is the colour of the trace. |
+| `color` | `string` | The colour of the line, and of the markers of its trace, as a CSS colour, which can be transparent (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of [Tableau 10](https://www.tableau.com/blog/colors-upgrade-tableau-10-56782)'s colours, based on the position of its trace in `traces`, i.e. `'#4e79a7'` (blue), `'#f28e2b'` (orange), `'#e15759'` (red), `'#76b7b2'` (teal), `'#59a14f'` (green), `'#edc948'` (yellow), `'#b07aa1'` (purple), `'#ff9da7'` (pink), `'#9c755f'` (brown), `'#bab0ac'` (grey), and then `'#4e79a7'` again, etc. |
 | `thickness` | `number` | The thickness of the line, in pixels (2 by default). |
 
 For example, a dashed red line that is 3 pixels thick and half transparent:
@@ -149,7 +147,6 @@ const trace: PlotTrace = {
   x,
   yValue: 'V',
   y,
-  color: '#d62728',
   line: { type: 'dash', thickness: 3, color: 'rgba(214, 39, 40, 0.5)' }
 };
 ```
@@ -226,8 +223,7 @@ const voltageData: PlotData = {
       xValue: 'time',
       x: t,
       yValue: 'membrane.V',
-      y: t.map((time) => 50 * Math.sin(time) - 30),
-      color: '#2563eb'
+      y: t.map((time) => 50 * Math.sin(time) - 30)
     }
   ]
 };
@@ -242,7 +238,7 @@ const currentData: PlotData = {
       x: t,
       yValue: 'membrane.I',
       y: t.map((time) => 2000 * Math.cos(time)),
-      color: '#dc2626'
+      line: { color: '#e15759' }
     }
   ]
 };

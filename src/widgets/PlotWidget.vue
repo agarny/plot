@@ -147,10 +147,8 @@
           @focus="onLegendFocus($event, legendItem.index)"
           @blur="highlightTrace(null)"
         >
-          <PlotSwatchWidget class="legend-swatch" :line="legendItem.line"
-            :lineColor="legendItem.visible ? legendItem.lineColor : themeColors.hiddenTrace"
-            :markers="legendItem.markers"
-            :markerColor="legendItem.visible ? legendItem.markerColor : themeColors.hiddenTrace"
+          <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :markers="legendItem.markers"
+            :color="legendItem.visible ? legendItem.color : themeColors.hiddenTrace"
           />
           <span v-html="common.sanitiseHtml(legendItem.name)" />
         </button>
@@ -164,7 +162,7 @@
           <span class="hover-tooltip-value">{{ hover.x }}</span>
         </div>
         <div v-for="row in hover.rows" :key="row.seriesIndex" class="hover-tooltip-row">
-          <PlotSwatchWidget class="hover-tooltip-swatch" :line="row.legendItem.line" :lineColor="row.legendItem.lineColor" :markers="row.legendItem.markers" :markerColor="row.legendItem.markerColor" />
+          <PlotSwatchWidget class="hover-tooltip-swatch" :line="row.legendItem.line" :markers="row.legendItem.markers" :color="row.legendItem.color" />
           <span class="hover-tooltip-name" v-html="common.sanitiseHtml(row.name)" />
           <span class="hover-tooltip-value">{{ row.value }}</span>
         </div>
@@ -259,11 +257,9 @@ export interface PlotTrace {
    */
   y: Float64Array;
   /**
-   * The colour of the trace, as a CSS colour (e.g., `'#1f77b4'`), which is that of its line and markers, unless its
-   * line style says otherwise (see `line`).
+   * The optional style of the line of the trace, which also gives the colour of its markers (a solid line, 2 pixels
+   * thick, of one of our default colours, by default).
    */
-  color: string;
-  /** The optional style of the line of the trace (a solid line of the colour of the trace, 2 pixels thick, by default). */
   line?: PlotLineStyle;
   /** The optional rank of the trace in the legend (lower ranks first, 1000 by default). */
   legendRank?: number;
@@ -286,8 +282,10 @@ export interface PlotLineStyle {
   /** The type of the line (`'solid'` by default). */
   type?: PlotLineType;
   /**
-   * The colour of the line, as a CSS colour, which can be transparent (e.g., `'#1f77b480'` or
-   * `'rgba(31, 119, 180, 0.5)'`). By default, it is the colour of the trace.
+   * The colour of the line, and of the markers of its trace, as a CSS colour, which can be transparent (e.g.,
+   * `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of Tableau 10's colours, based
+   * on the position of its trace in `PlotData.traces` (i.e. `'#4e79a7'` for the first trace, `'#f28e2b'` for the second
+   * one, etc., and `'#4e79a7'` again for the eleventh one).
    */
   color?: string;
   /** The thickness of the line, in pixels (2 by default). */
@@ -1199,14 +1197,11 @@ vue.watch(
 // Note #1: our legend lists our traces by increasing legend rank (and then in the order in which they are given), while
 //          our traces are drawn in the order in which they are given.
 // Note #2: the swatch of a legend item (see PlotSwatchWidget.vue), which our hover tooltip also uses, shows the line of
-//          its trace, if any, and its markers, if any (in the colour of the line of its trace and in the colour of its
-//          trace, respectively).
+//          its trace, if any, and its markers, if any.
 
 interface LegendItem {
   index: number;
   color: string;
-  lineColor: string;
-  markerColor: string;
   line: lineStyleUtils.LegendLine | undefined;
   name: string;
   visible: boolean;
@@ -1224,9 +1219,7 @@ const legendItems = vue.computed<LegendItem[]>(() => {
 
       return {
         index,
-        color: traceColor(index),
-        lineColor: lineStyle.color,
-        markerColor: trace.color,
+        color: lineStyle.color,
         line: lineStyleUtils.legendLine(lineStyle.type, lineStyle.thickness),
         name: trace.name,
         visible: visibilities[index] ?? true,
@@ -2260,13 +2253,13 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors): string
         const dashAttributes = line.dash.length ? ` stroke-dasharray="${line.dash.map(svgNumber).join(' ')}"` : '';
 
         res.push(
-          `<line x1="${svgNumber(swatchLeft + line.x1)}" y1="${svgNumber(swatchMiddle)}" x2="${svgNumber(swatchLeft + line.x2)}" y2="${svgNumber(swatchMiddle)}" ${svgPaint('stroke', legendItem.visible ? legendItem.lineColor : colors.hiddenTrace)} stroke-width="${svgNumber(line.thickness)}"${dashAttributes} stroke-linecap="round"/>`
+          `<line x1="${svgNumber(swatchLeft + line.x1)}" y1="${svgNumber(swatchMiddle)}" x2="${svgNumber(swatchLeft + line.x2)}" y2="${svgNumber(swatchMiddle)}" ${svgPaint('stroke', legendItem.visible ? legendItem.color : colors.hiddenTrace)} stroke-width="${svgNumber(line.thickness)}"${dashAttributes} stroke-linecap="round"/>`
         );
       }
 
       if (legendItem.markers) {
         res.push(
-          `<circle cx="${svgNumber(swatchLeft + 0.5 * lineStyleUtils.LEGEND_SWATCH_WIDTH)}" cy="${svgNumber(swatchMiddle)}" r="${svgNumber(lineStyleUtils.LEGEND_MARKER_RADIUS)}" ${svgPaint('fill', legendItem.visible ? legendItem.markerColor : colors.hiddenTrace)}/>`
+          `<circle cx="${svgNumber(swatchLeft + 0.5 * lineStyleUtils.LEGEND_SWATCH_WIDTH)}" cy="${svgNumber(swatchMiddle)}" r="${svgNumber(lineStyleUtils.LEGEND_MARKER_RADIUS)}" ${svgPaint('fill', legendItem.visible ? legendItem.color : colors.hiddenTrace)}/>`
         );
       }
     }
@@ -2411,20 +2404,20 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
   for (let seriesIndex = 1; seriesIndex < u.series.length; ++seriesIndex) {
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
-    const color = props.data.traces[seriesIndex - 1]?.color;
+    const lineStyle = traceLineStyles.value[seriesIndex - 1];
 
-    if (!u.series[seriesIndex]?.show || !xValues || !yValues || !color) {
+    if (!u.series[seriesIndex]?.show || !xValues || !yValues || !lineStyle) {
       continue;
     }
 
-    const lineStyle = seriesLineStyle(seriesIndex);
+    const color = lineStyle.color;
 
     if (lineStyle.type !== 'none') {
       const traceLineWidth = lineStyle.thickness * scale;
       const dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, scale);
       const tracePath = createChunkedPath(svgPath, MAX_PATH_POINTS, dash.length > 0);
       const dashAttributes = dash.length ? ` stroke-dasharray="${dash.map(svgNumber).join(' ')}"` : '';
-      const traceAttributes = `${svgPaint('stroke', lineStyle.color)} stroke-width="${svgNumber(traceLineWidth)}"${dashAttributes} stroke-linejoin="round" fill="none" clip-path="url(#${traceClipPath(traceLineWidth)})"`;
+      const traceAttributes = `${svgPaint('stroke', color)} stroke-width="${svgNumber(traceLineWidth)}"${dashAttributes} stroke-linejoin="round" fill="none" clip-path="url(#${traceClipPath(traceLineWidth)})"`;
       const simplifiedPath = new SimplifiedPath(tracePath, 0);
 
       linearPath(
@@ -2800,13 +2793,13 @@ const seriesData = (u: uPlot, seriesIndex: number): [Float64Array, Float64Array]
   return (u.data as unknown as [null, ...[Float64Array, Float64Array][]])[seriesIndex] ?? undefined;
 };
 
-// The style of the line of our traces (see PlotLineStyle), and the colour of our traces, i.e. that of their line, if
-// they have one, or their own colour otherwise (e.g., for their hover points, live points, and hover tooltip rows).
+// The style of the line of our traces (see PlotLineStyle), whose colour is also that of their markers, hover points,
+// live points, legend swatch, and hover tooltip swatch.
 
 const NO_LINE_STYLE: lineStyleUtils.ResolvedLineStyle = { type: 'none', color: 'transparent', thickness: 0 };
 
 const traceLineStyles = vue.computed<lineStyleUtils.ResolvedLineStyle[]>(() =>
-  props.data.traces.map((trace: PlotTrace) => lineStyleUtils.resolvedLineStyle(trace.line, trace.color))
+  props.data.traces.map((trace: PlotTrace, index: number) => lineStyleUtils.resolvedLineStyle(trace.line, index))
 );
 
 const seriesLineStyle = (seriesIndex: number): lineStyleUtils.ResolvedLineStyle => {
@@ -2824,17 +2817,9 @@ const seriesLineWidth = (seriesIndex: number): number => {
 };
 
 const seriesColor = (seriesIndex: number): string => {
-  // Return the colour of the line of the given series.
+  // Return the colour of the given series, i.e. that of the line of its trace.
 
   return seriesLineStyle(seriesIndex).color;
-};
-
-const traceColor = (index: number): string => {
-  // Return the colour of the given trace, i.e. that of its line, if it has one, or its own colour otherwise.
-
-  const lineStyle = traceLineStyles.value[index];
-
-  return lineStyle && lineStyle.type !== 'none' ? lineStyle.color : (props.data.traces[index]?.color ?? 'transparent');
 };
 
 const hasMarkers = (xValues?: Float64Array, yValues?: Float64Array): boolean => {
@@ -6945,7 +6930,7 @@ const updateLivePoints = (u: uPlot | undefined): void => {
     // Make sure that our trace is visible and that it has some data.
 
     const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
-    const color = props.data.traces[seriesIndex - 1] ? traceColor(seriesIndex - 1) : undefined;
+    const color = traceLineStyles.value[seriesIndex - 1]?.color;
 
     if (!u.series[seriesIndex]?.show || !xValues || !yValues || !color) {
       continue;

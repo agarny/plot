@@ -2,8 +2,10 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   colorOpacity,
+  DEFAULT_LINE_COLORS,
   DEFAULT_LINE_THICKNESS,
   dashPattern,
+  defaultLineColor,
   LEGEND_SWATCH_WIDTH,
   LINE_TYPES,
   type LineType,
@@ -12,35 +14,51 @@ import {
   resolvedLineStyle
 } from './lineStyleUtils';
 
+// defaultLineColor().
+
+describe('defaultLineColor()', () => {
+  it("uses Tableau 10's colours in turn", () => {
+    expect(DEFAULT_LINE_COLORS).toHaveLength(10);
+    expect(defaultLineColor(0)).toBe('#4e79a7');
+    expect(defaultLineColor(1)).toBe('#f28e2b');
+    expect(defaultLineColor(9)).toBe('#bab0ac');
+    expect(defaultLineColor(10)).toBe('#4e79a7');
+    expect(defaultLineColor(22)).toBe('#e15759');
+  });
+});
+
 // resolvedLineStyle().
 
 describe('resolvedLineStyle()', () => {
-  it('uses a solid line of the given colour and of the default thickness by default', () => {
-    const defaultStyle: ResolvedLineStyle = { type: 'solid', color: '#1f77b4', thickness: DEFAULT_LINE_THICKNESS };
+  it('uses a solid line of a default colour and of the default thickness by default', () => {
+    const defaultStyle: ResolvedLineStyle = { type: 'solid', color: '#f28e2b', thickness: DEFAULT_LINE_THICKNESS };
 
-    expect(resolvedLineStyle(undefined, '#1f77b4')).toEqual(defaultStyle);
-    expect(resolvedLineStyle({}, '#1f77b4')).toEqual(defaultStyle);
+    expect(resolvedLineStyle(undefined, 1)).toEqual(defaultStyle);
+    expect(resolvedLineStyle({}, 1)).toEqual(defaultStyle);
   });
 
   it('uses what the style specifies', () => {
-    expect(resolvedLineStyle({ type: 'dashDot', color: 'rgba(0, 0, 0, 0.5)', thickness: 0.5 }, '#1f77b4')).toEqual({
+    expect(resolvedLineStyle({ type: 'dashDot', color: 'rgba(0, 0, 0, 0.5)', thickness: 0.5 }, 0)).toEqual({
       type: 'dashDot',
       color: 'rgba(0, 0, 0, 0.5)',
       thickness: 0.5
     });
 
     for (const type of LINE_TYPES) {
-      expect(resolvedLineStyle({ type }, 'red').type).toBe(type);
+      expect(resolvedLineStyle({ type }, 0).type).toBe(type);
     }
   });
 
   it('ignores what is not valid', () => {
     for (const thickness of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '3' as unknown as number]) {
-      expect(resolvedLineStyle({ thickness }, 'red').thickness).toBe(DEFAULT_LINE_THICKNESS);
+      expect(resolvedLineStyle({ thickness }, 0).thickness).toBe(DEFAULT_LINE_THICKNESS);
     }
 
-    expect(resolvedLineStyle({ type: 'dashed' as LineType }, 'red').type).toBe('solid');
-    expect(resolvedLineStyle({ color: '' }, 'red').color).toBe('red');
+    for (const color of ['', ' ', 255 as unknown as string]) {
+      expect(resolvedLineStyle({ color }, 2).color).toBe('#e15759');
+    }
+
+    expect(resolvedLineStyle({ type: 'dashed' as LineType }, 0).type).toBe('solid');
   });
 });
 

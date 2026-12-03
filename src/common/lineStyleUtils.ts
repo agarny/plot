@@ -4,8 +4,8 @@
 //          different types of lines to be told apart. However, a unit is at least two pixels, so that a thin line still
 //          looks dashed (rather than solid, as it would with dots and gaps of one or two pixels).
 // Note #2: a legend swatch is too short for the dash pattern of a line, so it has one of its own, which fits in it (see
-//          legendLine()). Its thickness is that of the line, but it is bolder (like our legend swatches always were) and
-//          limited, so that it fits in a legend item and its dashes can still be told apart from its dots.
+//          legendLine()). Its thickness is that of the line, but it is bolder (like our legend swatches always were)
+//          and limited, so that it fits in a legend item and its dashes can still be told apart from its dots.
 
 export const LINE_TYPES = ['none', 'solid', 'dash', 'dot', 'dashDot', 'dashDotDot'] as const;
 
@@ -25,6 +25,27 @@ export interface ResolvedLineStyle {
 
 export const DEFAULT_LINE_THICKNESS = 2; // Like Plotly, in CSS pixels.
 
+// The default colours of our lines, i.e. Tableau 10's colours, which we use in turn.
+
+export const DEFAULT_LINE_COLORS = [
+  '#4e79a7', // Blue.
+  '#f28e2b', // Orange.
+  '#e15759', // Red.
+  '#76b7b2', // Teal.
+  '#59a14f', // Green.
+  '#edc948', // Yellow.
+  '#b07aa1', // Purple.
+  '#ff9da7', // Pink.
+  '#9c755f', // Brown.
+  '#bab0ac' // Grey.
+] as const;
+
+export const defaultLineColor = (index: number): string => {
+  // Return the default colour of the line of the trace with the given index (in our traces).
+
+  return DEFAULT_LINE_COLORS[index % DEFAULT_LINE_COLORS.length] ?? DEFAULT_LINE_COLORS[0];
+};
+
 const DASH = 4; // Length of a dash, in units (see Note #1 above).
 const DOT = 1; // Length of a dot, in units (see Note #1 above).
 const SPACE = 2; // Length of a gap, in units (see Note #1 above).
@@ -39,16 +60,18 @@ const DASH_PATTERNS: Record<LineType, readonly number[]> = {
   dashDotDot: [DASH, SPACE, DOT, SPACE, DOT, SPACE]
 };
 
-export const resolvedLineStyle = (style: LineStyle | undefined, defaultColor: string): ResolvedLineStyle => {
-  // Return the given line style, with a default type (i.e. solid), colour (i.e. the given one), and thickness for what
-  // it doesn't specify or what it specifies but is not valid (e.g., an unknown type or a non-positive thickness).
+export const resolvedLineStyle = (style: LineStyle | undefined, index: number): ResolvedLineStyle => {
+  // Return the given line style of the trace with the given index (in our traces), with a default type (i.e. solid),
+  // colour (see defaultLineColor()), and thickness for what it doesn't specify or what it specifies but is not valid
+  // (e.g., an unknown type, an empty colour, or a non-positive thickness).
 
   const type = style?.type;
+  const color = style?.color;
   const thickness = style?.thickness;
 
   return {
     type: type !== undefined && LINE_TYPES.includes(type) ? type : 'solid',
-    color: style?.color || defaultColor,
+    color: typeof color === 'string' && color.trim() ? color : defaultLineColor(index),
     thickness:
       typeof thickness === 'number' && Number.isFinite(thickness) && thickness > 0 ? thickness : DEFAULT_LINE_THICKNESS
   };
@@ -75,8 +98,8 @@ const LEGEND_DOT_MIN_LENGTH = 1.5; // So that the dots of a thin line still look
 const LEGEND_GAP_RATIO = 0.75; // Length of a gap, relative to the thickness of the line.
 const LEGEND_GAP_MIN_LENGTH = 2;
 
-// The dashes and dots of the line of a legend swatch, which starts and ends with a dash, so that it is as long as that of
-// a solid line, and is symmetric (except for a dot line, which has as many dots as fit in our legend swatch).
+// The dashes and dots of the line of a legend swatch, which starts and ends with a dash, so that it is as long as that
+// of a solid line, and is symmetric (except for a dot line, which has as many dots as fit in our legend swatch).
 
 const LEGEND_DASHES_AND_DOTS: Partial<Record<LineType, readonly ('dash' | 'dot')[]>> = {
   dash: ['dash', 'dash', 'dash'],
@@ -96,8 +119,8 @@ export const legendLine = (type: LineType, thickness: number): LegendLine | unde
   // where to where it goes (horizontally, within our legend swatch), how thick it is, and its dash pattern.
   // Note #1: our line has round ends, whatever its type, so it goes from half its thickness to our legend swatch width
   //          minus half its thickness, so that it looks as long as our legend swatch is wide. A dashed line goes up to
-  //          our legend swatch width, though, since browsers don't draw a dot (i.e. a dash of zero length) that is at
-  //          the very end of a line. This is fine since its extra half thickness is in the last gap of its dash pattern.
+  //          our legend swatch width, though, since browsers don't draw a dot (i.e. a dash of zero length) at the very
+  //          end of a line (its extra half thickness is in the last gap of its dash pattern, so it isn't drawn).
   // Note #2: the dashes and dots of a dashed line are laid out so that they span our whole legend swatch, i.e. the
   //          length of its dashes (or of its gaps, for a dot line) is whatever fills it. Their lengths are what they
   //          look like, so the dash pattern is shortened by the thickness of our line for a dash or a dot (since its

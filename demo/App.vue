@@ -152,7 +152,7 @@
         </label>
         <label class="demo-field">
           <span>Opacity</span>
-          <select v-model.number="lineOpacity" :disabled="lineType === 'none'">
+          <select v-model.number="lineOpacity">
             <option v-for="value in LINE_OPACITIES" :key="value" :value="value">{{ 100 * value }}%</option>
           </select>
         </label>
@@ -278,7 +278,7 @@ const xRange = vue.ref<'fixed' | 'growing'>('fixed');
 const yRange = vue.ref<'auto' | 'fromZero' | 'upToZero'>('auto'); // Whether one end of our Y axes is set to 0.
 const lineType = vue.ref<PlotLineType | 'mixed'>('mixed'); // The type of the line of our traces (see LINE_TYPES).
 const lineThickness = vue.ref<number>(2); // The thickness of the line of our traces (in pixels).
-const lineOpacity = vue.ref<number>(1); // The opacity of the line of our traces.
+const lineOpacity = vue.ref<number>(1); // The opacity of the line of our traces, and therefore of their markers.
 const defaultSettings = vue.ref<PlotAxesSettings>({
   x: { log: false, grid: true },
   y: { log: false, grid: true }
@@ -700,11 +700,12 @@ const plottedDatasets = vue.computed<PlotData[]>(() => {
     traces: data.traces.map((trace, traceIndex) => ({
       ...trace,
       line: {
+        ...trace.line,
         type:
           lineType.value === 'mixed'
             ? (MIXED_LINE_TYPES[traceIndex % MIXED_LINE_TYPES.length] ?? 'solid')
             : lineType.value,
-        color: transparentColor(trace.color, lineOpacity.value),
+        color: trace.line?.color && transparentColor(trace.line.color, lineOpacity.value),
         thickness: lineThickness.value
       }
     }))

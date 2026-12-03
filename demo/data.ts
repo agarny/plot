@@ -173,7 +173,7 @@ export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number,
       : lissajousValues(kind, nbOfPoints, phase, 1000 * instance + i, scale);
     const name = `Trace #${i + 1}`;
 
-    traces.push({ name, xValue: 'x', x: traceX, yValue: name, y: traceY, color: traceColor(i) });
+    traces.push({ name, xValue: 'x', x: traceX, yValue: name, y: traceY, line: { color: traceColor(i) } });
   }
 
   const [xAxisTitle, yAxisTitle] = AXIS_TITLES[kind];
