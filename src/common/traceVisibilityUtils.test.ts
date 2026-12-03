@@ -33,6 +33,12 @@ describe('isSoleVisibleTrace()', () => {
     expect(isSoleVisibleTrace([true], 0)).toBe(true);
     expect(isSoleVisibleTrace([false], 0)).toBe(false);
   });
+
+  it('ignores the traces that are not displayed', () => {
+    expect(isSoleVisibleTrace([true, true, false], 0, [true, false, true])).toBe(true);
+    expect(isSoleVisibleTrace([true, true, true], 0, [true, false, true])).toBe(false);
+    expect(isSoleVisibleTrace([true, true], 0, [true])).toBe(false);
+  });
 });
 
 // isolatedTraceVisibilities().
@@ -42,6 +48,12 @@ describe('isolatedTraceVisibilities()', () => {
     expect(isolatedTraceVisibilities([true, true, true], 1)).toEqual([false, true, false]);
     expect(isolatedTraceVisibilities([true, false, false], 1)).toEqual([false, true, false]);
     expect(isolatedTraceVisibilities([false, true, false], 1)).toEqual([true, true, true]);
+  });
+
+  it('ignores the traces that are not displayed, which keep their visibility', () => {
+    expect(isolatedTraceVisibilities([true, true, true], 0, [true, false, true])).toEqual([true, true, false]);
+    expect(isolatedTraceVisibilities([true, false, false], 0, [true, false, true])).toEqual([true, false, true]);
+    expect(isolatedTraceVisibilities([true, true, false], 0, [true, false, true])).toEqual([true, true, true]);
   });
 });
 
@@ -159,6 +171,24 @@ describe('legendTraceAction()', () => {
           }
         }
       }
+    });
+  });
+
+  it('ignores the traces that are not displayed', () => {
+    // A displayed trace with a trace that is not displayed is the only displayed trace, so it can only be hidden, while
+    // a trace that is the only visible displayed trace gets all the displayed traces shown again.
+
+    expect(legendTraceAction([true, true], 1, 0, [true, false])).toEqual({
+      label: 'Hide Trace',
+      visibilities: [false, true]
+    });
+    expect(legendTraceAction([true, true, false], 2, 0, [true, false, true])).toEqual({
+      label: 'Show All Traces',
+      visibilities: [true, true, true]
+    });
+    expect(legendTraceAction([true, false, true], 2, 0, [true, false, true])).toEqual({
+      label: 'Show Only This Trace',
+      visibilities: [true, false, false]
     });
   });
 

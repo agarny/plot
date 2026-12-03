@@ -1529,7 +1529,8 @@ const onLegendDoubleClick = (index: number): void => {
       traceVisibilities.value.map((visible: boolean, i: number) =>
         i === index && firstClickToggle ? firstClickToggle.previousVisibility : visible
       ),
-      index
+      index,
+      displayedTraces()
     )
   );
 };
@@ -1773,13 +1774,14 @@ const legendTraceMenuItem = (key: string, index: number): ContextMenuItem => {
   return {
     id: 'traceVisibility',
     icon: 'eye',
-    label: legendTraceAction(traceVisibilities.value, props.data.traces.length, index).label,
+    label: legendTraceAction(traceVisibilities.value, legendItems.value.length, index, displayedTraces()).label,
     command: () => {
       const currentIndex = legendTraceIndex(key);
 
       if (currentIndex !== -1) {
         setTraceVisibilities(
-          legendTraceAction(traceVisibilities.value, props.data.traces.length, currentIndex).visibilities
+          legendTraceAction(traceVisibilities.value, legendItems.value.length, currentIndex, displayedTraces())
+            .visibilities
         );
       }
     }
@@ -2956,6 +2958,12 @@ const isTraceDisplayed = (index: number): boolean => {
   // Return whether the given trace is displayed, i.e. whether it has a line or markers.
 
   return (traceLineStyles.value[index]?.type ?? 'none') !== 'none' || traceMarkers(index) !== undefined;
+};
+
+const displayedTraces = (): boolean[] => {
+  // Return whether each of our traces is displayed (see isTraceDisplayed()), i.e. whether it has an item in our legend.
+
+  return props.data.traces.map((_trace: PlotTrace, index: number) => isTraceDisplayed(index));
 };
 
 const isTraceShown = (index: number, visibilities: boolean[] = traceVisibilities.value): boolean => {
