@@ -3698,8 +3698,6 @@ const applyGroupZoom = (axisKey: AxisKey, zoomRange: Range | undefined, duration
     zoomRanges = { ...zoomRanges, [axisKey]: zoomRange };
   } else {
     delete zoomRanges[axisKey];
-
-    dropPendingWheelZoom([axisKey]);
   }
 
   animateScales({ [axisKey]: zoomRange ?? null }, duration);
@@ -3766,6 +3764,15 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
   return new AxisSyncer(axisKey, {
     onZoom: (zoomRange: Range | undefined, duration: number) => {
       if (!isUnmounted) {
+        // Note: another plot is resetting the zoom of our axis, if no zoom range is given, so we drop our axis from our
+        //       pending wheel zoom, if any (see dropPendingWheelZoom()). We don't do this in applyGroupZoom() since it
+        //       is also used to adopt the state of a group that we join (see joinAxisSyncGroup()), in which case the
+        //       user hasn't reset anything.
+
+        if (!zoomRange) {
+          dropPendingWheelZoom([axisKey]);
+        }
+
         applyGroupZoom(axisKey, zoomRange, duration);
       }
     },
@@ -5085,7 +5092,7 @@ const onRangeEditorPointerDown = (event: PointerEvent): void => {
 
 const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
   // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
-  // because a plot with which they are synchronised is resetting it, see resetZoom() and applyGroupZoom()) or changing
+  // because a plot with which they are synchronised is resetting it, see resetZoom() and axisSyncer()) or changing
   // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so
   // it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only
   // drop the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
