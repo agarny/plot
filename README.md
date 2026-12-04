@@ -96,7 +96,7 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | `PlotImageExportEvent` | `{ action: 'copy' \| 'export'; format: 'jpeg' \| 'png' \| 'svg' \| 'webp'; success: boolean }` | The payload of the [`imageExport`](#events) event: whether the plot was copied to the clipboard (always as PNG) or exported to an image file, in which format, and whether it worked. |
 | `PlotContextMenuEvent` | `{ clientX: number; clientY: number; usingKeyboard: boolean; items: ContextMenuItem[] }` | The payload of the [`contextMenu`](#events) event: where the context menu was requested (in client coordinates), whether it was requested using the keyboard (in which case the custom menu should take the keyboard focus), and the items that our context menu would have shown. These items reflect the plot as it was when the context menu was requested and don't get updated if the data changes while the custom context menu is shown, but their commands always act on the plot as it is when they are chosen. |
 | `ContextMenuItem` | `ContextMenuAction \| ContextMenuSeparator \| ContextMenuHeader` | An item of a context menu. |
-| `ContextMenuAction` | `{ id?: string; label: string; icon?: IconName; checked?: boolean; command?: () => void; items?: ContextMenuItem[] }` | An action: its `id` (so that it can be found, see [Context menu items](#context-menu-items)), its `label`, its `icon`, whether it is checked (only for a checkable action, e.g., to make an axis logarithmic), the `command` to call when it is chosen, and its submenu `items`, if any. |
+| `ContextMenuAction` | `{ id?: string; label: string; icon?: IconName; checked?: boolean; disabled?: boolean; command?: () => void; items?: ContextMenuItem[] }` | An action: its `id` (so that it can be found, see [Context menu items](#context-menu-items)), its `label`, its `icon`, whether it is checked (only for a checkable action, e.g., to make an axis logarithmic), whether it is disabled (i.e. greyed out, can't be chosen, and its submenu, if any, can't be opened, although it can still be focused, so that assistive technologies announce it as disabled, and it still shows whether it is checked), the `command` to call when it is chosen, and its submenu `items`, if any. |
 | `ContextMenuSeparator` | `{ separator: true }` | A separator. |
 | `ContextMenuHeader` | `{ header: string }` | A header that can't be chosen, e.g., the full name of a trace when the context menu is requested from its legend item. It can contain a little HTML (see [Data](#data)). |
 | `IconName` | `'angle-right' \| 'arrows-h' \| 'arrows-v' \| 'chart-line' \| 'check' \| 'copy' \| 'download' \| 'eye' \| 'image' \| 'list' \| 'pencil' \| 'refresh' \| 'search-minus' \| 'search-plus'` | The name of an icon (from [PrimeIcons](https://primevue.org/icons/)). |
@@ -313,7 +313,7 @@ To draw traces without our level of detail, use `:levelOfDetail="false"`. Our pa
 | `imageExport` | [`PlotImageExportEvent`](#types) | The plot has been copied to the clipboard or exported to an image (or has failed to be), so that the user can be told about it. |
 | `rangesUpdated` | [`PlotRanges`](#types) | The range of an axis has changed, or whether it is zoomed has. It is emitted at most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated. |
 | `update:showLegend` | `boolean` | The user has shown or hidden the legend using the context menu, so that the [`showLegend`](#props) prop can say the same (e.g., using `v-model:showLegend`). |
-| `contextMenu` | [`PlotContextMenuEvent`](#types) | Only with [`customContextMenu`](#props): the context menu was requested at `clientX`/`clientY`, with the `items` that our context menu would have shown. If `usingKeyboard` is true, the custom menu should take the keyboard focus. The custom menu should call the `command` of the chosen item while handling the click (or tap, or key press) that chose it, and it shouldn't move the keyboard focus afterwards (calling [`contextMenuHidden()`](#methods) instead), since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that closes when it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If it calls that `command` while handling a key press (e.g., Enter or Space), it should also prevent that key's default action (using `preventDefault()`), since the key would otherwise also be typed into such an editor, replacing its selected value. |
+| `contextMenu` | [`PlotContextMenuEvent`](#types) | Only with [`customContextMenu`](#props): the context menu was requested at `clientX`/`clientY`, with the `items` that our context menu would have shown. The custom menu should show the actions that are `disabled` (see [`ContextMenuAction`](#types)) as such, and not let them (or their submenu items) be chosen. If `usingKeyboard` is true, the custom menu should take the keyboard focus. The custom menu should call the `command` of the chosen item while handling the click (or tap, or key press) that chose it, and it shouldn't move the keyboard focus afterwards (calling [`contextMenuHidden()`](#methods) instead), since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that closes when it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If it calls that `command` while handling a key press (e.g., Enter or Space), it should also prevent that key's default action (using `preventDefault()`), since the key would otherwise also be typed into such an editor, replacing its selected value. |
 
 ### Methods
 
@@ -347,9 +347,19 @@ Copied and exported images always use the light colours (white background, dark 
 
 ### Context menu items
 
-The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items):
+The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items), and which is disabled when there is no other plot to synchronise with:
 
 ```ts
+import { type ContextMenuAction, type ContextMenuItem } from '@opencor/plot';
+
+import { ref } from 'vue';
+
+// The number of plots, which the app must keep up to date (e.g., using a computed from its list of plots), so that our
+// item gets disabled when there is no other plot to synchronise with.
+
+const nbOfPlots = ref(2);
+const linkedXAxes = ref(true);
+
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const xAxisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis');
 
@@ -360,7 +370,15 @@ const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
     {
       label: 'Linked',
       checked: linkedXAxes.value,
+      disabled: nbOfPlots.value < 2,
       command: () => {
+        // Note: the items don't get updated while a custom context menu (see customContextMenu) is shown, so this item
+        //       may still be chosen after the number of plots has dropped to one, hence we check it again.
+
+        if (nbOfPlots.value < 2) {
+          return;
+        }
+
         linkedXAxes.value = !linkedXAxes.value;
       }
     }

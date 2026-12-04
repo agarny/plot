@@ -123,9 +123,9 @@ export const traceColor = (
 };
 
 export const markerPadding = (style: ResolvedMarkerStyle): number => {
-  // Return the autorange padding (in CSS pixels) for markers of the given style, i.e., like Plotly, more than half their
-  // size, but at least 3 pixels and, unlike Plotly, at least how far they reach from their point (e.g., because of a
-  // thick outline, see markerDrawing()), so that they are fully shown.
+  // Return the autorange padding (in CSS pixels) for markers of the given style, i.e., like Plotly, more than half
+  // their size, but at least 3 pixels and, unlike Plotly, at least how far they reach from their point (e.g., because
+  // of a thick outline, see markerDrawing()), so that they are fully shown.
 
   return Math.max(style.size / 1.6, 3, markerDrawing(style)?.reach ?? 0);
 };

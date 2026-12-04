@@ -261,8 +261,10 @@
     >
       <li v-for="(item, index) in customMenu.items" :key="index">
         <strong v-if="item.header">{{ item.label }}</strong>
-        <hr v-else-if="!item.command" />
-        <button v-else type="button" @click="onCustomMenuItemClick(item.command)">{{ item.label }}</button>
+        <hr v-else-if="item.separator" />
+        <button v-else type="button" :aria-disabled="item.disabled ? 'true' : undefined" @click="onCustomMenuItemClick(item)">
+          <span>{{ item.label }}</span>
+        </button>
       </li>
     </ul>
   </div>
@@ -916,7 +918,8 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, at the end of the submenu of each axis (and separated from its other items).
+// synchronised from there too, at the end of the submenu of each axis (and separated from its other items). That item
+// is disabled when there is only one instance, since there is then no other instance to synchronise with.
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
@@ -931,7 +934,15 @@ const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
       {
         label: 'Linked',
         checked: linked.value,
+        disabled: nbOfInstances.value < 2,
         command: () => {
+          // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
+          //       may still be chosen after our number of instances has dropped to one, hence we check it again.
+
+          if (nbOfInstances.value < 2) {
+            return;
+          }
+
           linked.value = !linked.value;
         }
       }
@@ -1673,6 +1684,8 @@ const sectionBindings = (name: string): { open: boolean; onToggle: (event: Event
 interface CustomMenuItem {
   label: string;
   header?: boolean;
+  separator?: boolean;
+  disabled?: boolean;
   command?: () => void;
 }
 
@@ -1692,10 +1705,14 @@ const headerLabel = (header: string): string => {
   return body.textContent ?? '';
 };
 
-const flattenedItems = (items: ContextMenuItem[], prefix: string = ''): CustomMenuItem[] => {
+const flattenedItems = (items: ContextMenuItem[], prefix: string = '', disabled: boolean = false): CustomMenuItem[] => {
+  // Note #1: the items of the submenu of a disabled action are also disabled, since that submenu can't be opened.
+  // Note #2: a separator is flagged as such rather than being an item without a command, since an action may have no
+  //          command (e.g., a disabled action that is only there to give some information).
+
   return items.flatMap((item: ContextMenuItem): CustomMenuItem[] => {
     if ('separator' in item) {
-      return [{ label: '' }];
+      return [{ label: '', separator: true }];
     }
 
     if ('header' in item) {
@@ -1704,7 +1721,11 @@ const flattenedItems = (items: ContextMenuItem[], prefix: string = ''): CustomMe
 
     const label = `${prefix}${item.label}${item.checked ? ' ✓' : ''}`;
 
-    return item.items ? flattenedItems(item.items, `${label} › `) : [{ label, command: item.command }];
+    const itemDisabled = disabled || !!item.disabled;
+
+    return item.items
+      ? flattenedItems(item.items, `${label} › `, itemDisabled)
+      : [{ label, disabled: itemDisabled, command: item.command }];
   });
 };
 
@@ -1734,10 +1755,18 @@ const hideCustomMenu = (): void => {
   plotRefs[instance]?.contextMenuHidden();
 };
 
-const onCustomMenuItemClick = (command: () => void): void => {
+const onCustomMenuItemClick = (item: CustomMenuItem): void => {
+  // Note: a disabled item is flagged using aria-disabled rather than the disabled attribute, so that it can still be
+  //       focused and gets announced (as disabled) by assistive technologies, like in our context menu. This means that
+  //       we must ignore it ourselves and keep our custom context menu open (again, like in our context menu).
+
+  if (item.disabled) {
+    return;
+  }
+
   hideCustomMenu();
 
-  command();
+  item.command?.();
 };
 
 const onWindowPointerDown = (event: PointerEvent): void => {
@@ -2023,7 +2052,20 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     cursor: pointer;
   }
 
-  .demo-custom-menu button:hover,
+  /**
+   * Note: only the label of a disabled item is greyed out, so that its background and focus ring are as visible as
+   *       those of an enabled item, like in our context menu.
+   */
+
+  .demo-custom-menu button[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  .demo-custom-menu button[aria-disabled='true'] span {
+    opacity: 0.6;
+  }
+
+  .demo-custom-menu button:not([aria-disabled='true']):hover,
   .demo-custom-menu button:focus-visible {
     background-color: var(--demo-border);
   }

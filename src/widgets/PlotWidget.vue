@@ -543,6 +543,9 @@ export interface PlotMemoryUsage {
  * `customContextMenu` prop is set, so that a custom context menu can be shown instead. Once it has been hidden, call
  * the `contextMenuHidden()` method, so that the plot can get the keyboard focus back, if needed.
  *
+ * The custom context menu should show the actions that are `disabled` (see `ContextMenuAction`) as such, and not let
+ * them (or their submenu items) be chosen.
+ *
  * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g., a
  * click) that chose it, and it shouldn't move the keyboard focus afterwards (calling `contextMenuHidden()` instead),
  * since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that gets closed when
@@ -3771,8 +3774,8 @@ const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined
   // and replot our data (see plotData()).
   // Note #1: we forget the last autorange of the axis since it is in the old scale of the axis.
   // Note #2: we drop the axis from our pending wheel zoom, if any, since it comes from wheel events that happened
-  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the axis
-  //          logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
+  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the
+  //          axis logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
 
   finishRangeAnimation();
   dropPendingWheelZoom([axisKey]);
@@ -5206,9 +5209,9 @@ const onRangeEditorPointerDown = (event: PointerEvent): void => {
 const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
   // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
   // because a plot with which they are synchronised is resetting it, see resetZoom() and axisSyncer()) or changing
-  // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so
-  // it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only
-  // drop the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
+  // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so it
+  // would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only drop
+  // the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
 
   if (!pendingWheelZoom) {
     return;

@@ -24,10 +24,12 @@
           <li v-else :id="itemId(levelIndex, index)" class="context-menu-item"
             :class="{
               'context-menu-item-focused': level.focusedIndex === index,
-              'context-menu-item-active': isSubmenuOpen(levelIndex, index)
+              'context-menu-item-active': isSubmenuOpen(levelIndex, index),
+              'context-menu-item-disabled': item.disabled
             }"
             :role="item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'"
             :aria-checked="item.checked"
+            :aria-disabled="item.disabled ? 'true' : undefined"
             :aria-haspopup="item.items ? 'menu' : undefined"
             :aria-expanded="item.items ? isSubmenuOpen(levelIndex, index) : undefined"
             @pointerenter="onItemPointerEnter(levelIndex, index)"
@@ -71,7 +73,11 @@ import IconWidget from './IconWidget.vue';
 //          and it wraps rather than makes our context menu wider. A menu can only contain items, groups, and
 //          separators, so a header is hidden from assistive technologies, but it labels its menu (or submenu), so that
 //          it gets announced when its menu gets the keyboard focus.
-// Note #3: only one context menu should be shown at any given time, so we let our other context menus know when we are
+// Note #3: a disabled action (e.g., one that makes sense in general, but not right now) is greyed out, can't be chosen
+//          (be it with the mouse or the keyboard), and its submenu, if any, can't be opened. It can still be focused,
+//          like in the WAI-ARIA menu pattern, so that it gets announced (as disabled) by assistive technologies rather
+//          than being silently skipped. It also still shows whether it is checked, if it is checkable.
+// Note #4: only one context menu should be shown at any given time, so we let our other context menus know when we are
 //          about to be shown, and we hide ourselves when another context menu is about to be shown.
 
 /** An action of a context menu. */
@@ -88,6 +94,11 @@ export interface ContextMenuAction {
   icon?: IconName;
   /** Whether the action is checked, only for a checkable action (e.g., to make an axis logarithmic). */
   checked?: boolean;
+  /**
+   * Whether the action is disabled, i.e. greyed out and can't be chosen (nor its submenu, if any, opened), even though
+   * it may still be checked.
+   */
+  disabled?: boolean;
   /** The command to call when the action is chosen, if any. */
   command?: () => void;
   /** The items of the submenu of the action, if any. */
@@ -183,6 +194,12 @@ const actionAt = (levelIndex: number, index: number): ContextMenuAction | undefi
   return item && isAction(item) ? item : undefined;
 };
 
+const enabledActionAt = (levelIndex: number, index: number): ContextMenuAction | undefined => {
+  const item = actionAt(levelIndex, index);
+
+  return item && !item.disabled ? item : undefined;
+};
+
 const hasCheckColumn = (level: Level): boolean => {
   return level.items.some((item: ContextMenuItem) => isAction(item) && item.checked === true);
 };
@@ -254,7 +271,7 @@ const closeLevelsAfter = (levelIndex: number): void => {
 };
 
 const openSubmenu = async (levelIndex: number, index: number, focusFirstItem: boolean): Promise<void> => {
-  const item = actionAt(levelIndex, index);
+  const item = enabledActionAt(levelIndex, index);
 
   if (!item?.items) {
     return;
@@ -283,8 +300,8 @@ const openSubmenu = async (levelIndex: number, index: number, focusFirstItem: bo
 // Navigation within a level.
 
 const nextItemIndex = (level: Level, fromIndex: number, step: 1 | -1): number => {
-  // Return the index of the next (previous) item that is not a separator, starting from the given index, or the given
-  // index if there is none (i.e. we don't wrap around, like PrimeVue).
+  // Return the index of the next (previous) action, be it enabled or disabled (see Note #3 above), starting from the
+  // given index, or the given index if there is none (i.e. we don't wrap around, like PrimeVue).
 
   for (let index = fromIndex + step; index >= 0 && index < level.items.length; index += step) {
     const item = level.items[index];
@@ -298,9 +315,13 @@ const nextItemIndex = (level: Level, fromIndex: number, step: 1 | -1): number =>
 };
 
 const focusItem = (levelIndex: number, index: number): void => {
-  const level = levels.value[levelIndex];
+  // Focus the given item, but only if it is an action. This is notably not the case when nextItemIndex() finds no
+  // action, in which case it returns the index it started from, which may be -1 or our number of items.
 
-  if (!level || index < 0) {
+  const level = levels.value[levelIndex];
+  const item = level?.items[index];
+
+  if (!level || !item || !isAction(item)) {
     return;
   }
 
@@ -346,7 +367,7 @@ const searchItem = (levelIndex: number, character: string): void => {
 // Selection of an item, i.e. running its command and hiding our context menu, or opening its submenu.
 
 const selectItem = (levelIndex: number, index: number, usingKeyboard: boolean): void => {
-  const item = actionAt(levelIndex, index);
+  const item = enabledActionAt(levelIndex, index);
 
   if (!item) {
     return;
@@ -366,6 +387,9 @@ const selectItem = (levelIndex: number, index: number, usingKeyboard: boolean): 
 // Mouse and keyboard handling.
 
 const onItemPointerEnter = (levelIndex: number, index: number): void => {
+  // Focus the hovered item, even if it is a disabled action (like using the keyboard would), and open its submenu, if
+  // any, unless it is a disabled action (see Note #3 above).
+
   focusItem(levelIndex, index);
   focusLevel(levelIndex);
 
@@ -504,13 +528,13 @@ const show = async (event: MouseEvent, usingKeyboard: boolean = false): Promise<
 // Note: our items may change while our context menu is shown (e.g., the label of an item may depend on some data that
 //       gets updated in the meantime), in which case we update our levels. Our items may get recreated, so we identify
 //       an item by its label, but only if no other item of its level has the same label, both before and after the
-//       update: the focused item of a level remains focused (even if it has moved) as long as it can be identified, and
-//       so does an open submenu as long as its parent item can be identified and still has a submenu. Otherwise, that
-//       item is no longer focused (so that choosing the focused item can never run another action than the one that was
-//       focused) and that submenu gets closed. If that submenu had the keyboard focus, then the focus would be lost
-//       (since that submenu's list is gone), so we give it to our last remaining level, so that our context menu can
-//       still be used with the keyboard (and hidden using Escape). We then position our levels again since their size
-//       may have changed.
+//       update: the focused item of a level remains focused (even if it has moved or got disabled) as long as it can be
+//       identified, and so does an open submenu as long as its parent item can be identified, is enabled, and still has
+//       a submenu. Otherwise, that item is no longer focused (so that choosing the focused item can never run another
+//       action than the one that was focused) and that submenu gets closed. If that submenu had the keyboard focus,
+//       then the focus would be lost (since that submenu's list is gone), so we give it to our last remaining level, so
+//       that our context menu can still be used with the keyboard (and hidden using Escape). We then position our
+//       levels again since their size may have changed.
 
 const actionIndexes = (items: ContextMenuItem[], label: string): number[] => {
   // Return the indexes of the actions with the given label in the given items.
@@ -563,7 +587,7 @@ const updateLevels = async (items: ContextMenuItem[]): Promise<void> => {
 
     const parentItem: ContextMenuItem | undefined = levelItems[parentIndex];
 
-    if (!parentItem || !isAction(parentItem) || !parentItem.items) {
+    if (!parentItem || !isAction(parentItem) || parentItem.disabled || !parentItem.items) {
       break;
     }
 
@@ -702,6 +726,20 @@ defineExpose({ show, hide });
     padding: 0.375rem 0.5rem;
     border-radius: var(--theme-border-radius);
     cursor: pointer;
+  }
+
+  /**
+   * Note: a disabled item is greyed out, like in OpenCOR's (i.e. PrimeVue's) context menus. Only its content is greyed
+   *       out, so that its background and focus ring (since it can be focused, see Note #3 at the top of our script)
+   *       are as visible as those of an enabled item.
+   */
+
+  .context-menu-item-disabled {
+    cursor: default;
+  }
+
+  .context-menu-item-disabled > * {
+    opacity: 0.6;
   }
 
   /**
