@@ -354,6 +354,9 @@ import { type ContextMenuAction, type ContextMenuItem } from '@opencor/plot';
 
 import { ref } from 'vue';
 
+// The number of plots, which the app must keep up to date (e.g., using a computed from its list of plots), so that our
+// item gets disabled when there is no other plot to synchronise with.
+
 const nbOfPlots = ref(2);
 const linkedXAxes = ref(true);
 
