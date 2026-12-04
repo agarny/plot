@@ -936,6 +936,13 @@ const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
         checked: linked.value,
         disabled: nbOfInstances.value < 2,
         command: () => {
+          // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
+          //       may still be chosen after our number of instances has dropped to one, hence we check it again.
+
+          if (nbOfInstances.value < 2) {
+            return;
+          }
+
           linked.value = !linked.value;
         }
       }
