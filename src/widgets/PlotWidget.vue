@@ -543,6 +543,9 @@ export interface PlotMemoryUsage {
  * `customContextMenu` prop is set, so that a custom context menu can be shown instead. Once it has been hidden, call
  * the `contextMenuHidden()` method, so that the plot can get the keyboard focus back, if needed.
  *
+ * The custom context menu should show the actions that are `disabled` (see `ContextMenuAction`) as such, and not let
+ * them (or their submenu items) be chosen.
+ *
  * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g., a
  * click) that chose it, and it shouldn't move the keyboard focus afterwards (calling `contextMenuHidden()` instead),
  * since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that gets closed when
