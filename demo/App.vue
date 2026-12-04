@@ -262,7 +262,9 @@
       <li v-for="(item, index) in customMenu.items" :key="index">
         <strong v-if="item.header">{{ item.label }}</strong>
         <hr v-else-if="item.separator" />
-        <button v-else type="button" :disabled="item.disabled" @click="onCustomMenuItemClick(item.command)">{{ item.label }}</button>
+        <button v-else type="button" :aria-disabled="item.disabled ? 'true' : undefined" @click="onCustomMenuItemClick(item)">
+          {{ item.label }}
+        </button>
       </li>
     </ul>
   </div>
@@ -1746,10 +1748,18 @@ const hideCustomMenu = (): void => {
   plotRefs[instance]?.contextMenuHidden();
 };
 
-const onCustomMenuItemClick = (command: (() => void) | undefined): void => {
+const onCustomMenuItemClick = (item: CustomMenuItem): void => {
+  // Note: a disabled item is flagged using aria-disabled rather than the disabled attribute, so that it can still be
+  //       focused and gets announced (as disabled) by assistive technologies, like in our context menu. This means that
+  //       we must ignore it ourselves and keep our custom context menu open (again, like in our context menu).
+
+  if (item.disabled) {
+    return;
+  }
+
   hideCustomMenu();
 
-  command?.();
+  item.command?.();
 };
 
 const onWindowPointerDown = (event: PointerEvent): void => {
@@ -2035,12 +2045,12 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     cursor: pointer;
   }
 
-  .demo-custom-menu button:disabled {
+  .demo-custom-menu button[aria-disabled='true'] {
     opacity: 0.6;
     cursor: default;
   }
 
-  .demo-custom-menu button:enabled:hover,
+  .demo-custom-menu button:not([aria-disabled='true']):hover,
   .demo-custom-menu button:focus-visible {
     background-color: var(--demo-border);
   }

@@ -3771,8 +3771,8 @@ const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined
   // and replot our data (see plotData()).
   // Note #1: we forget the last autorange of the axis since it is in the old scale of the axis.
   // Note #2: we drop the axis from our pending wheel zoom, if any, since it comes from wheel events that happened
-  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the axis
-  //          logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
+  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the
+  //          axis logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
 
   finishRangeAnimation();
   dropPendingWheelZoom([axisKey]);
@@ -5206,9 +5206,9 @@ const onRangeEditorPointerDown = (event: PointerEvent): void => {
 const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
   // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
   // because a plot with which they are synchronised is resetting it, see resetZoom() and axisSyncer()) or changing
-  // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so
-  // it would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only
-  // drop the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
+  // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so it
+  // would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only drop
+  // the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
 
   if (!pendingWheelZoom) {
     return;
