@@ -73,9 +73,10 @@ import IconWidget from './IconWidget.vue';
 //          and it wraps rather than makes our context menu wider. A menu can only contain items, groups, and
 //          separators, so a header is hidden from assistive technologies, but it labels its menu (or submenu), so that
 //          it gets announced when its menu gets the keyboard focus.
-// Note #3: a disabled action (e.g., one that makes sense in general, but not right now) is greyed out, can't be focused
-//          or chosen (be it with the mouse or the keyboard), and its submenu, if any, can't be opened. It still shows
-//          whether it is checked, if it is checkable, and it is described as disabled to assistive technologies.
+// Note #3: a disabled action (e.g., one that makes sense in general, but not right now) is greyed out, can't be chosen
+//          (be it with the mouse or the keyboard), and its submenu, if any, can't be opened. It can still be focused,
+//          like in the WAI-ARIA menu pattern, so that it gets announced (as disabled) by assistive technologies rather
+//          than being silently skipped. It also still shows whether it is checked, if it is checkable.
 // Note #4: only one context menu should be shown at any given time, so we let our other context menus know when we are
 //          about to be shown, and we hide ourselves when another context menu is about to be shown.
 
@@ -193,10 +194,6 @@ const actionAt = (levelIndex: number, index: number): ContextMenuAction | undefi
   return item && isAction(item) ? item : undefined;
 };
 
-const isEnabledAction = (item: ContextMenuItem | undefined): item is ContextMenuAction => {
-  return !!item && isAction(item) && !item.disabled;
-};
-
 const enabledActionAt = (levelIndex: number, index: number): ContextMenuAction | undefined => {
   const item = actionAt(levelIndex, index);
 
@@ -303,11 +300,13 @@ const openSubmenu = async (levelIndex: number, index: number, focusFirstItem: bo
 // Navigation within a level.
 
 const nextItemIndex = (level: Level, fromIndex: number, step: 1 | -1): number => {
-  // Return the index of the next (previous) enabled action, starting from the given index, or the given index if there
-  // is none (i.e. we don't wrap around, like PrimeVue).
+  // Return the index of the next (previous) action, be it enabled or disabled (see Note #3 above), starting from the
+  // given index, or the given index if there is none (i.e. we don't wrap around, like PrimeVue).
 
   for (let index = fromIndex + step; index >= 0 && index < level.items.length; index += step) {
-    if (isEnabledAction(level.items[index])) {
+    const item = level.items[index];
+
+    if (item && isAction(item)) {
       return index;
     }
   }
@@ -316,12 +315,13 @@ const nextItemIndex = (level: Level, fromIndex: number, step: 1 | -1): number =>
 };
 
 const focusItem = (levelIndex: number, index: number): void => {
-  // Focus the given item, but only if it is an enabled action. This is notably not the case when nextItemIndex() finds
-  // no enabled action, in which case it returns the index it started from, which may be -1 or our number of items.
+  // Focus the given item, but only if it is an action. This is notably not the case when nextItemIndex() finds no
+  // action, in which case it returns the index it started from, which may be -1 or our number of items.
 
   const level = levels.value[levelIndex];
+  const item = level?.items[index];
 
-  if (!level || !isEnabledAction(level.items[index])) {
+  if (!level || !item || !isAction(item)) {
     return;
   }
 
@@ -356,7 +356,7 @@ const searchItem = (levelIndex: number, character: string): void => {
     const index = (level.focusedIndex + i + nbOfItems) % nbOfItems;
     const item = level.items[index];
 
-    if (isEnabledAction(item) && item.label.toLocaleLowerCase().startsWith(searchString)) {
+    if (item && isAction(item) && item.label.toLocaleLowerCase().startsWith(searchString)) {
       focusItem(levelIndex, index);
 
       return;
@@ -387,21 +387,8 @@ const selectItem = (levelIndex: number, index: number, usingKeyboard: boolean): 
 // Mouse and keyboard handling.
 
 const onItemPointerEnter = (levelIndex: number, index: number): void => {
-  // Hovering a disabled action doesn't focus it, but it unfocuses the focused item of its level and closes the open
-  // submenu, if any, like hovering another item would (see Note #3 above).
-
-  if (!enabledActionAt(levelIndex, index)) {
-    const level = levels.value[levelIndex];
-
-    if (level) {
-      level.focusedIndex = -1;
-    }
-
-    closeLevelsAfter(levelIndex);
-    focusLevel(levelIndex);
-
-    return;
-  }
+  // Focus the hovered item, even if it is a disabled action (like using the keyboard would), and open its submenu, if
+  // any, unless it is a disabled action (see Note #3 above).
 
   focusItem(levelIndex, index);
   focusLevel(levelIndex);
@@ -541,8 +528,8 @@ const show = async (event: MouseEvent, usingKeyboard: boolean = false): Promise<
 // Note: our items may change while our context menu is shown (e.g., the label of an item may depend on some data that
 //       gets updated in the meantime), in which case we update our levels. Our items may get recreated, so we identify
 //       an item by its label, but only if no other item of its level has the same label, both before and after the
-//       update: the focused item of a level remains focused (even if it has moved) as long as it can be identified and
-//       is enabled, and so does an open submenu as long as its parent item can be identified, is enabled, and still has
+//       update: the focused item of a level remains focused (even if it has moved or got disabled) as long as it can be
+//       identified, and so does an open submenu as long as its parent item can be identified, is enabled, and still has
 //       a submenu. Otherwise, that item is no longer focused (so that choosing the focused item can never run another
 //       action than the one that was focused) and that submenu gets closed. If that submenu had the keyboard focus,
 //       then the focus would be lost (since that submenu's list is gone), so we give it to our last remaining level, so
@@ -559,9 +546,8 @@ const actionIndexes = (items: ContextMenuItem[], label: string): number[] => {
 
 const matchingActionIndex = (items: ContextMenuItem[], oldItems: ContextMenuItem[], oldIndex: number): number => {
   // Return the index, in the given items, of the action that has the same label as the action at the given index in the
-  // given old items, or -1 if there is no such action, if that label is not unique in the given items or old items (in
-  // which case we can't tell which action is which), or if that action is now disabled (in which case it can't be
-  // focused and its submenu, if any, can't be open).
+  // given old items, or -1 if there is no such action or if that label is not unique in the given items or old items
+  // (in which case we can't tell which action is which).
 
   const oldItem = oldItems[oldIndex];
 
@@ -570,9 +556,8 @@ const matchingActionIndex = (items: ContextMenuItem[], oldItems: ContextMenuItem
   }
 
   const indexes = actionIndexes(items, oldItem.label);
-  const index = indexes.length === 1 ? (indexes[0] as number) : -1;
 
-  return isEnabledAction(items[index]) ? index : -1;
+  return indexes.length === 1 ? (indexes[0] as number) : -1;
 };
 
 const updateLevels = async (items: ContextMenuItem[]): Promise<void> => {
@@ -602,7 +587,7 @@ const updateLevels = async (items: ContextMenuItem[]): Promise<void> => {
 
     const parentItem: ContextMenuItem | undefined = levelItems[parentIndex];
 
-    if (!parentItem || !isAction(parentItem) || !parentItem.items) {
+    if (!parentItem || !isAction(parentItem) || parentItem.disabled || !parentItem.items) {
       break;
     }
 
