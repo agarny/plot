@@ -729,12 +729,17 @@ defineExpose({ show, hide });
   }
 
   /**
-   * Note: a disabled item is greyed out, like in OpenCOR's (i.e. PrimeVue's) context menus.
+   * Note: a disabled item is greyed out, like in OpenCOR's (i.e. PrimeVue's) context menus. Only its content is greyed
+   *       out, so that its background and focus ring (since it can be focused, see Note #3 at the top of our script)
+   *       are as visible as those of an enabled item.
    */
 
   .context-menu-item-disabled {
-    opacity: 0.6;
     cursor: default;
+  }
+
+  .context-menu-item-disabled > * {
+    opacity: 0.6;
   }
 
   /**

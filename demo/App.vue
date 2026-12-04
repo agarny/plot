@@ -263,7 +263,7 @@
         <strong v-if="item.header">{{ item.label }}</strong>
         <hr v-else-if="item.separator" />
         <button v-else type="button" :aria-disabled="item.disabled ? 'true' : undefined" @click="onCustomMenuItemClick(item)">
-          {{ item.label }}
+          <span>{{ item.label }}</span>
         </button>
       </li>
     </ul>
@@ -2045,9 +2045,17 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     cursor: pointer;
   }
 
+  /**
+   * Note: only the label of a disabled item is greyed out, so that its background and focus ring are as visible as
+   *       those of an enabled item, like in our context menu.
+   */
+
   .demo-custom-menu button[aria-disabled='true'] {
-    opacity: 0.6;
     cursor: default;
+  }
+
+  .demo-custom-menu button[aria-disabled='true'] span {
+    opacity: 0.6;
   }
 
   .demo-custom-menu button:not([aria-disabled='true']):hover,
