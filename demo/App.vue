@@ -261,7 +261,7 @@
     >
       <li v-for="(item, index) in customMenu.items" :key="index">
         <strong v-if="item.header">{{ item.label }}</strong>
-        <hr v-else-if="!item.command" />
+        <hr v-else-if="item.separator" />
         <button v-else type="button" :disabled="item.disabled" @click="onCustomMenuItemClick(item.command)">{{ item.label }}</button>
       </li>
     </ul>
@@ -1675,6 +1675,7 @@ const sectionBindings = (name: string): { open: boolean; onToggle: (event: Event
 interface CustomMenuItem {
   label: string;
   header?: boolean;
+  separator?: boolean;
   disabled?: boolean;
   command?: () => void;
 }
@@ -1696,11 +1697,13 @@ const headerLabel = (header: string): string => {
 };
 
 const flattenedItems = (items: ContextMenuItem[], prefix: string = '', disabled: boolean = false): CustomMenuItem[] => {
-  // Note: the items of the submenu of a disabled action are also disabled, since that submenu can't be opened.
+  // Note #1: the items of the submenu of a disabled action are also disabled, since that submenu can't be opened.
+  // Note #2: a separator is flagged as such rather than being an item without a command, since an action may have no
+  //          command (e.g., a disabled action that is only there to give some information).
 
   return items.flatMap((item: ContextMenuItem): CustomMenuItem[] => {
     if ('separator' in item) {
-      return [{ label: '' }];
+      return [{ label: '', separator: true }];
     }
 
     if ('header' in item) {
@@ -1743,10 +1746,10 @@ const hideCustomMenu = (): void => {
   plotRefs[instance]?.contextMenuHidden();
 };
 
-const onCustomMenuItemClick = (command: () => void): void => {
+const onCustomMenuItemClick = (command: (() => void) | undefined): void => {
   hideCustomMenu();
 
-  command();
+  command?.();
 };
 
 const onWindowPointerDown = (event: PointerEvent): void => {
