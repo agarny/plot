@@ -316,9 +316,12 @@ const nextItemIndex = (level: Level, fromIndex: number, step: 1 | -1): number =>
 };
 
 const focusItem = (levelIndex: number, index: number): void => {
+  // Focus the given item, but only if it is an enabled action. This is notably not the case when nextItemIndex() finds
+  // no enabled action, in which case it returns the index it started from, which may be -1 or our number of items.
+
   const level = levels.value[levelIndex];
 
-  if (!level || index < 0) {
+  if (!level || !isEnabledAction(level.items[index])) {
     return;
   }
 
