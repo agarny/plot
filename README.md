@@ -372,6 +372,13 @@ const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
       checked: linkedXAxes.value,
       disabled: nbOfPlots.value < 2,
       command: () => {
+        // Note: the items don't get updated while a custom context menu (see customContextMenu) is shown, so this item
+        //       may still be chosen after the number of plots has dropped to one, hence we check it again.
+
+        if (nbOfPlots.value < 2) {
+          return;
+        }
+
         linkedXAxes.value = !linkedXAxes.value;
       }
     }
