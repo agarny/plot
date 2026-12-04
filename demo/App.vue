@@ -262,7 +262,7 @@
       <li v-for="(item, index) in customMenu.items" :key="index">
         <strong v-if="item.header">{{ item.label }}</strong>
         <hr v-else-if="!item.command" />
-        <button v-else type="button" @click="onCustomMenuItemClick(item.command)">{{ item.label }}</button>
+        <button v-else type="button" :disabled="item.disabled" @click="onCustomMenuItemClick(item.command)">{{ item.label }}</button>
       </li>
     </ul>
   </div>
@@ -916,7 +916,8 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, at the end of the submenu of each axis (and separated from its other items).
+// synchronised from there too, at the end of the submenu of each axis (and separated from its other items). That item
+// is disabled when there is only one instance, since there is then no other instance to synchronise with.
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
@@ -931,6 +932,7 @@ const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
       {
         label: 'Linked',
         checked: linked.value,
+        disabled: nbOfInstances.value < 2,
         command: () => {
           linked.value = !linked.value;
         }
@@ -1673,6 +1675,7 @@ const sectionBindings = (name: string): { open: boolean; onToggle: (event: Event
 interface CustomMenuItem {
   label: string;
   header?: boolean;
+  disabled?: boolean;
   command?: () => void;
 }
 
@@ -1692,7 +1695,9 @@ const headerLabel = (header: string): string => {
   return body.textContent ?? '';
 };
 
-const flattenedItems = (items: ContextMenuItem[], prefix: string = ''): CustomMenuItem[] => {
+const flattenedItems = (items: ContextMenuItem[], prefix: string = '', disabled: boolean = false): CustomMenuItem[] => {
+  // Note: the items of the submenu of a disabled action are also disabled, since that submenu can't be opened.
+
   return items.flatMap((item: ContextMenuItem): CustomMenuItem[] => {
     if ('separator' in item) {
       return [{ label: '' }];
@@ -1704,7 +1709,11 @@ const flattenedItems = (items: ContextMenuItem[], prefix: string = ''): CustomMe
 
     const label = `${prefix}${item.label}${item.checked ? ' ✓' : ''}`;
 
-    return item.items ? flattenedItems(item.items, `${label} › `) : [{ label, command: item.command }];
+    const itemDisabled = disabled || !!item.disabled;
+
+    return item.items
+      ? flattenedItems(item.items, `${label} › `, itemDisabled)
+      : [{ label, disabled: itemDisabled, command: item.command }];
   });
 };
 
@@ -2023,7 +2032,12 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     cursor: pointer;
   }
 
-  .demo-custom-menu button:hover,
+  .demo-custom-menu button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .demo-custom-menu button:enabled:hover,
   .demo-custom-menu button:focus-visible {
     background-color: var(--demo-border);
   }
