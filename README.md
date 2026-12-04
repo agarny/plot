@@ -350,6 +350,13 @@ Copied and exported images always use the light colours (white background, dark 
 The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items), and which is disabled when there is no other plot to synchronise with:
 
 ```ts
+import { type ContextMenuAction, type ContextMenuItem } from '@opencor/plot';
+
+import { ref } from 'vue';
+
+const nbOfPlots = ref(2);
+const linkedXAxes = ref(true);
+
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const xAxisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis');
 
