@@ -602,6 +602,9 @@ const props = withDefaults(
      * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
      * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
      * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
+     * It is used when the plot is created and whenever it changes. In between, the user can still change it using the
+     * context menu of any plot of our group, which changes it for all of them (use `v-model:syncHoverTooltip` to keep
+     * it in sync).
      */
     syncHoverTooltip?: boolean;
     /**
@@ -641,11 +644,12 @@ const props = withDefaults(
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
      * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
-     * `'xGridLines'`, and `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`,
-     * and `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
-     * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
-     * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
-     * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
+     * `'xGridLines'`, `'logarithmicXAxis'`, and, if the X axis is synchronised, `'syncHoverTooltip'`), `'yAxis'` (with
+     * `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and `'logarithmicYAxis'`), `'copyToClipboard'`,
+     * `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`, `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`),
+     * and `'exportDataToCsv'`. It gets called whenever our items are built (e.g., when our context menu is requested),
+     * so the items that it adds can reflect the current state of the app (e.g., whether an item is checked). Its items
+     * are also those of the `contextMenu` event.
      */
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
@@ -702,6 +706,12 @@ const emit = defineEmits<{
    * (e.g., using `v-model:showLegend`).
    */
   'update:showLegend': [shown: boolean];
+  /**
+   * The user has chosen, using the context menu of the plot or of another plot of its X axis synchronisation group,
+   * whether the plot shows its hover tooltip when another plot of its group is hovered, so that the `syncHoverTooltip`
+   * prop can say the same (e.g., using `v-model:syncHoverTooltip`).
+   */
+  'update:syncHoverTooltip': [shown: boolean];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -1860,7 +1870,9 @@ const legendTraceMenuHeader = (index: number): ContextMenuItem[] => {
 
 const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
   // Return the item of our context menu for the given axis, i.e. a submenu to edit the range of that axis, and to show
-  // or hide its grid lines and make it logarithmic (or not).
+  // or hide its grid lines and make it logarithmic (or not). If our X axis is synchronised with that of other plots,
+  // then its submenu also lets the user choose whether the plots of our group show their hover tooltip when another
+  // plot of our group is hovered (see toggleSyncHoverTooltip()).
 
   const axisName = axisKey.toUpperCase();
   const isXAxis = axisKey === 'x';
@@ -1894,7 +1906,20 @@ const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
         label: 'Logarithmic',
         checked: logAxes.value[axisKey],
         command: () => toggleLogAxis(axisKey)
-      }
+      },
+      ...(isXAxis && props.xAxisSync !== undefined
+        ? [
+            {
+              separator: true as const
+            },
+            {
+              id: 'syncHoverTooltip',
+              label: 'Linked Hover Tooltips',
+              checked: hoverTooltipSynced.value,
+              command: () => toggleSyncHoverTooltip()
+            }
+          ]
+        : [])
     ]
   };
 };
@@ -3908,7 +3933,15 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
         updateNaturalRangeAsync(axisKey);
       }
     },
-    onHover: axisKey === 'x' ? onGroupHover : undefined
+    onHover: axisKey === 'x' ? onGroupHover : undefined,
+    onHoverTooltip:
+      axisKey === 'x'
+        ? (shown: boolean) => {
+            if (!isUnmounted) {
+              hoverTooltipSynced.value = shown;
+            }
+          }
+        : undefined
   });
 };
 
@@ -7721,6 +7754,44 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
   }
 });
 
+// Whether we show our hover tooltip when another plot of our X axis synchronisation group is hovered (see Note #3 of
+// the hover functionality section), i.e. what our syncHoverTooltip prop says, unless the user has since changed it
+// using the context menu of a plot of our group (see toggleSyncHoverTooltip()).
+// Note: like for our legend (see legendEnabled), we tell our parent when the user changes it, so that our
+//       syncHoverTooltip prop can say the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip
+//       prop doesn't already say it.
+
+const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
+
+const toggleSyncHoverTooltip = (): void => {
+  // Show (or not) our hover tooltip when another plot of our group is hovered, and have the other plots of our group do
+  // the same, since the user most likely wants it for the whole group (e.g., to make hovering many plots less busy).
+
+  hoverTooltipSynced.value = !hoverTooltipSynced.value;
+
+  axisSyncers.x.setHoverTooltip(hoverTooltipSynced.value);
+};
+
+vue.watch(
+  () => props.syncHoverTooltip,
+  (syncHoverTooltip: boolean) => {
+    hoverTooltipSynced.value = syncHoverTooltip;
+  }
+);
+
+vue.watch(hoverTooltipSynced, (synced: boolean) => {
+  // Tell our parent about our new setting, if needed, and show (or hide) our hover tooltip if another plot of our group
+  // is hovered.
+
+  if (synced !== props.syncHoverTooltip) {
+    emit('update:syncHoverTooltip', synced);
+  }
+
+  if (groupHover) {
+    queueHoverUpdate();
+  }
+});
+
 const formatHoverValue = (value: number): string => {
   // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
   // of precision.
@@ -8023,7 +8094,7 @@ const updateHover = (): void => {
 
   const plotLeft = mainDivRect.left + rect.left;
   const plotTop = mainDivRect.top + rect.top;
-  const synced = !local && props.syncHoverTooltip;
+  const synced = !local && hoverTooltipSynced.value;
   const bounds = synced
     ? common.visibleBounds(mainDiv, {
         left: plotLeft,
@@ -8881,18 +8952,6 @@ vue.watch(
   () => props.live,
   () => {
     updateLivePoints(plot);
-  }
-);
-
-// Show (or hide) our hover tooltip when we are to show it (or not) while another plot of our X axis synchronisation
-// group is hovered (see Note #3 of the hover functionality section).
-
-vue.watch(
-  () => props.syncHoverTooltip,
-  () => {
-    if (groupHover) {
-      queueHoverUpdate();
-    }
   }
 );
 

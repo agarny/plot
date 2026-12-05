@@ -12,7 +12,7 @@
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
           :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
-          :syncHoverTooltip="linkedHoverTooltips"
+          v-model:syncHoverTooltip="linkedHoverTooltips"
           :yAxisAlign="alignedYAxes ? ALIGN_GROUP : undefined"
           :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
@@ -325,7 +325,8 @@ const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // 
 const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
-// Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered.
+// Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered,
+// which the user can also change using the context menu of any of them (hence v-model:syncHoverTooltip).
 const linkedHoverTooltips = vue.ref<boolean>(true);
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
 const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).
@@ -931,35 +932,50 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, at the end of the submenu of each axis (and separated from its other items). That item
-// is disabled when there is only one instance, since there is then no other instance to synchronise with.
+// synchronised from there too, in the submenu of each axis, separated from its other items and just before the item
+// that only makes sense when it is, if any (i.e. the syncHoverTooltip item of a synchronised X axis). That item is
+// disabled when there is only one instance, since there is then no other instance to synchronise with.
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
 
   for (const [id, linked] of Object.entries(linkedAxes)) {
     const axisItem = items.find((item: ContextMenuItem): item is ContextMenuAction => 'id' in item && item.id === id);
+    const axisItems = axisItem?.items;
 
-    axisItem?.items?.push(
-      {
-        separator: true
-      },
-      {
-        label: 'Linked',
-        checked: linked.value,
-        disabled: nbOfInstances.value < 2,
-        command: () => {
-          // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
-          //       may still be chosen after our number of instances has dropped to one, hence we check it again.
+    if (!axisItems) {
+      continue;
+    }
 
-          if (nbOfInstances.value < 2) {
-            return;
-          }
+    const linkedItem: ContextMenuAction = {
+      label: 'Linked',
+      checked: linked.value,
+      disabled: nbOfInstances.value < 2,
+      command: () => {
+        // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
+        //       may still be chosen after our number of instances has dropped to one, hence we check it again.
 
-          linked.value = !linked.value;
+        if (nbOfInstances.value < 2) {
+          return;
         }
+
+        linked.value = !linked.value;
       }
-    );
+    };
+    const syncHoverTooltipIndex = axisItems.findIndex((item: ContextMenuItem) => {
+      return 'id' in item && item.id === 'syncHoverTooltip';
+    });
+
+    if (syncHoverTooltipIndex === -1) {
+      axisItems.push(
+        {
+          separator: true
+        },
+        linkedItem
+      );
+    } else {
+      axisItems.splice(syncHoverTooltipIndex, 0, linkedItem);
+    }
   }
 
   return items;

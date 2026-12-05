@@ -43,6 +43,8 @@ export interface AxisSyncerHandlers {
   onNaturalRangeChanged: () => void;
   /** Another plot is hovered at the given place (or is not hovered anymore, if `undefined`). */
   onHover?: (hover: SyncHover | undefined) => void;
+  /** Another plot is to show (or not) its hover tooltip when another plot is hovered, so the plot is to do the same. */
+  onHoverTooltip?: (shown: boolean) => void;
 }
 
 export const sameRange = (firstRange: Range | undefined, secondRange: Range | undefined): boolean => {
@@ -88,7 +90,7 @@ export class AxisSyncer {
   // natural range of its plot (i.e. the range that it would autorange its axis to on its own) and gives it the natural
   // range of its group, i.e. the union of the natural ranges of the plots in its group, so that they all autorange
   // their axis to the same range. Finally, it tells the other plots in its group where its plot is hovered, if
-  // anywhere.
+  // anywhere, and whether they are to show their hover tooltip when another plot is hovered.
   // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
 
   private groupKey: PlotGroup | undefined;
@@ -194,6 +196,21 @@ export class AxisSyncer {
 
     for (const member of this.otherMembers(group)) {
       member.handlers.onHover?.(hover && { x: hover.x, yFraction: hover.yFraction });
+    }
+  }
+
+  setHoverTooltip(shown: boolean): void {
+    // Our plot is to show (or not) its hover tooltip when another plot of our group is hovered (e.g., because the user
+    // chose so using its context menu), so tell the other plots in our group, if any, so that they do the same.
+
+    const group = this.group();
+
+    if (!group) {
+      return;
+    }
+
+    for (const member of this.otherMembers(group)) {
+      member.handlers.onHoverTooltip?.(shown);
     }
   }
 
