@@ -1,6 +1,6 @@
 <template>
   <div class="demo">
-    <main class="demo-main" :style="gridStyle">
+    <main class="demo-main" :class="{ 'demo-main-scrollable': layout === 'scrollable' }" :style="gridStyle">
       <div v-for="(data, index) in plottedDatasets" :key="index" class="demo-plot">
         <OpenCORPlot :ref="(plot) => setPlotRef(plot, index)"
           :data="data"
@@ -146,6 +146,7 @@
           <select v-model="layout">
             <option value="grid">Grid</option>
             <option value="stacked">Stacked</option>
+            <option value="scrollable">Stacked (scrollable)</option>
           </select>
         </label>
         <label class="demo-field">
@@ -315,7 +316,8 @@ const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
-const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
+// Whether our instances are in a grid, stacked (in one column), or stacked in a scrollable column (see gridStyle).
+const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
@@ -890,16 +892,20 @@ const setPlotRef = (plot: unknown, index: number): void => {
 
 const gridStyle = vue.computed(() => {
   // Return the style of our grid, i.e. one column if our instances are stacked or, otherwise, as many columns as needed
-  // for our grid to be as square as possible, and as many rows as needed for all of our instances.
+  // for our grid to be as square as possible, and as many rows as needed for all of our instances. If our instances are
+  // stacked in a scrollable column, then our rows have a fixed height (rather than share the height of our grid), so
+  // that, with enough instances, some of them are scrolled out of view (e.g., to check that hovering an instance which
+  // X axis is linked to those of the others doesn't show the hover tooltip of those that are not visible).
 
-  const nbOfColumns = layout.value === 'stacked' ? 1 : Math.ceil(Math.sqrt(datasets.value.length));
+  const nbOfColumns = layout.value === 'grid' ? Math.ceil(Math.sqrt(datasets.value.length)) : 1;
   const nbOfRows = Math.ceil(datasets.value.length / Math.max(1, nbOfColumns));
+  const rowHeight = layout.value === 'scrollable' ? 'var(--demo-scrollable-row-height)' : 'minmax(0, 1fr)';
 
   const scale = benchmarkResizeScale.value;
 
   return {
     gridTemplateColumns: `repeat(${nbOfColumns}, minmax(0, 1fr))`,
-    gridTemplateRows: `repeat(${nbOfRows}, minmax(0, 1fr))`,
+    gridTemplateRows: `repeat(${nbOfRows}, ${rowHeight})`,
     width: scale !== 1 ? `${100 * scale}%` : undefined,
     height: scale !== 1 ? `${100 * scale}%` : undefined
   };
@@ -1793,6 +1799,17 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     gap: 0.5rem;
     min-height: 0;
     padding: 1rem;
+  }
+
+  /**
+   * Our plots stacked in a scrollable column, each of them being as tall as a third of our window (but no less than
+   * 12rem), so that only a few of them are visible at once (see gridStyle).
+   */
+
+  .demo-main-scrollable {
+    --demo-scrollable-row-height: max(12rem, 33vh);
+
+    overflow-y: auto;
   }
 
   .demo-plot {

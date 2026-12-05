@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test';
 
 import {
+  type ClientBounds,
   cancelFrame,
   cssColor,
   downloadFile,
@@ -10,6 +11,8 @@ import {
   requestFrame,
   sanitiseHtml,
   sleep,
+  visibleBounds,
+  windowSize,
   waitForNextPaint
 } from './common';
 
@@ -520,6 +523,299 @@ describe('cssColor()', () => {
     document.body.innerHTML = '<div></div>';
 
     expect(cssColor('var(--undefined-color)', document.querySelector('div') as Element)).toBe('var(--undefined-color)');
+  });
+});
+
+// windowSize().
+
+describe('windowSize()', () => {
+  const setScrollingElement = (element: Element | null): void => {
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: element });
+  };
+  const setClientSize = (element: Element, width: number, height: number): void => {
+    Object.defineProperties(element, {
+      clientWidth: { configurable: true, value: width },
+      clientHeight: { configurable: true, value: height }
+    });
+  };
+
+  beforeEach(() => {
+    setClientSize(document.documentElement, 1000, 3000);
+    setClientSize(document.body, 985, 785);
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'scrollingElement');
+  });
+
+  it('returns the client size of the scrolling element of our document', () => {
+    // Note: in quirks mode, the scrolling element of our document is its body, and the client size of its root element
+    //       is that of our whole page.
+
+    setScrollingElement(document.body);
+
+    expect(windowSize(document)).toEqual({ width: 985, height: 785 });
+  });
+
+  it('returns the client size of the root element of our document if it has no scrolling element', () => {
+    setScrollingElement(null);
+
+    expect(windowSize(document)).toEqual({ width: 1000, height: 3000 });
+  });
+});
+
+// visibleBounds().
+
+describe('visibleBounds()', () => {
+  // Note: happy-dom doesn't lay out our elements, so we give them the geometry that a browser would give them. It also
+  //       doesn't expand the overflow shorthand, so we use overflow-x and overflow-y instead, nor does it assign an
+  //       element to a slot, so we do it ourselves.
+
+  const setGeometry = (
+    element: Element,
+    [left, top, width, height]: [number, number, number, number],
+    border = 0,
+    scrollbar = 0
+  ): void => {
+    spyOn(element, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(left, top, width + 2 * border + scrollbar, height + 2 * border + scrollbar)
+    );
+
+    Object.defineProperties(element, {
+      clientLeft: { configurable: true, value: border },
+      clientTop: { configurable: true, value: border },
+      clientWidth: { configurable: true, value: width },
+      clientHeight: { configurable: true, value: height }
+    });
+  };
+
+  const bounds = (left: number, top: number, right: number, bottom: number): ClientBounds => {
+    return { left, top, right, bottom };
+  };
+
+  beforeEach(() => {
+    setGeometry(document.documentElement, [0, 0, 1000, 800]);
+
+    Object.defineProperty(document, 'scrollingElement', { configurable: true, value: document.documentElement });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+
+    Reflect.deleteProperty(document, 'scrollingElement');
+  });
+
+  it('clips an area to our window', () => {
+    document.body.innerHTML = '<div></div>';
+
+    const element = document.querySelector('div') as Element;
+
+    expect(visibleBounds(element, bounds(100, 200, 300, 400))).toEqual(bounds(100, 200, 300, 400));
+    expect(visibleBounds(element, bounds(-100, -200, 1100, 900))).toEqual(bounds(0, 0, 1000, 800));
+    expect(visibleBounds(element, bounds(900, 700, 1100, 900))).toEqual(bounds(900, 700, 1000, 800));
+    expect(visibleBounds(element, bounds(1000, 100, 1100, 200))).toBeUndefined();
+    expect(visibleBounds(element, bounds(100, -200, 200, 0))).toBeUndefined();
+  });
+
+  it('does not change the given area', () => {
+    document.body.innerHTML = '<div></div>';
+
+    const area = bounds(-100, -200, 1100, 900);
+
+    visibleBounds(document.querySelector('div') as Element, area);
+
+    expect(area).toEqual(bounds(-100, -200, 1100, 900));
+  });
+
+  it('clips an area to the padding box of an ancestor which overflow is not visible', () => {
+    document.body.innerHTML =
+      '<div id="scroll" style="overflow-x: auto; overflow-y: auto"><div id="plain"><div id="plot"></div></div></div>';
+
+    const scroll = document.getElementById('scroll') as Element;
+    const plain = document.getElementById('plain') as Element;
+    const plot = document.getElementById('plot') as Element;
+
+    // Note: an ancestor which overflow is visible doesn't clip anything, whatever its geometry.
+
+    setGeometry(scroll, [100, 100, 300, 200], 2, 15);
+    setGeometry(plain, [0, 0, 0, 0]);
+
+    expect(visibleBounds(plot, bounds(150, 150, 250, 250))).toEqual(bounds(150, 150, 250, 250));
+    expect(visibleBounds(plot, bounds(50, 250, 500, 600))).toEqual(bounds(102, 250, 402, 302));
+    expect(visibleBounds(plot, bounds(150, 400, 250, 500))).toBeUndefined();
+  });
+
+  it('only clips an area along an axis which overflow is not visible', () => {
+    document.body.innerHTML =
+      '<div id="x" style="overflow-x: clip; overflow-y: visible"><div id="y" style="overflow-x: visible; overflow-y: clip"><div id="plot"></div></div></div>';
+
+    const x = document.getElementById('x') as Element;
+    const y = document.getElementById('y') as Element;
+    const plot = document.getElementById('plot') as Element;
+
+    setGeometry(x, [100, 100, 100, 100]);
+    setGeometry(y, [300, 300, 100, 100]);
+
+    expect(visibleBounds(plot, bounds(0, 0, 500, 500))).toEqual(bounds(100, 300, 200, 400));
+  });
+
+  it('ignores the overflow of our root element and of our body, which applies to our window', () => {
+    document.body.innerHTML = '<div></div>';
+
+    const element = document.querySelector('div') as Element;
+
+    (document.documentElement as HTMLElement).style.overflowY = 'hidden';
+    document.body.style.overflowY = 'hidden';
+    setGeometry(document.body, [0, 0, 0, 0]);
+
+    try {
+      expect(visibleBounds(element, bounds(100, 200, 300, 400))).toEqual(bounds(100, 200, 300, 400));
+    } finally {
+      (document.documentElement as HTMLElement).style.overflowY = '';
+      document.body.style.overflowY = '';
+    }
+  });
+
+  it('does not clip an area to an ancestor which overflow does not apply', () => {
+    for (const display of ['contents', 'inline']) {
+      document.body.innerHTML =
+        `<div id="clip" style="display: ${display}; overflow-x: hidden; overflow-y: hidden">` +
+        '<div id="plot"></div></div>';
+
+      setGeometry(document.getElementById('clip') as Element, [0, 0, 0, 0]);
+
+      expect(visibleBounds(document.getElementById('plot') as Element, bounds(100, 200, 300, 400))).toEqual(
+        bounds(100, 200, 300, 400)
+      );
+    }
+  });
+
+  it('does not clip an area to an ancestor that something absolutely positioned is not positioned relative to', () => {
+    // Note: our plot (or our panel, which contains our plot) is absolutely positioned, our clip element clips its
+    //       contents, and our outer element also clips its contents, but it only clips our plot if our plot is
+    //       positioned relative to our clip element or to something in between.
+
+    const visibleBoundsWith = (
+      plotStyle: string,
+      panelStyle: string,
+      clipStyle: string,
+      outerStyle = ''
+    ): ClientBounds | undefined => {
+      document.body.innerHTML =
+        `<div id="outer" style="overflow-x: hidden; overflow-y: hidden; ${outerStyle}">` +
+        `<div id="clip" style="overflow-x: hidden; overflow-y: hidden; ${clipStyle}">` +
+        `<div id="panel" style="${panelStyle}"><div id="plot" style="${plotStyle}"></div></div></div></div>`;
+
+      setGeometry(document.getElementById('outer') as Element, [0, 0, 600, 600]);
+      setGeometry(document.getElementById('clip') as Element, [0, 0, 100, 100]);
+
+      return visibleBounds(document.getElementById('plot') as Element, bounds(50, 50, 700, 700));
+    };
+    const unclipped = bounds(50, 50, 700, 700);
+    const clippedByOuter = bounds(50, 50, 600, 600);
+    const clipped = bounds(50, 50, 100, 100);
+
+    // Something that is not absolutely positioned is clipped by all of its ancestors.
+
+    expect(visibleBoundsWith('', '', '')).toEqual(clipped);
+    expect(visibleBoundsWith('position: relative', '', '')).toEqual(clipped);
+    expect(visibleBoundsWith('position: sticky', '', '')).toEqual(clipped);
+
+    // Something which position is absolute is only clipped by what it is positioned relative to and its ancestors.
+
+    expect(visibleBoundsWith('position: absolute', '', '')).toEqual(unclipped);
+    expect(visibleBoundsWith('', 'position: absolute', '')).toEqual(unclipped);
+    expect(visibleBoundsWith('position: absolute', '', 'position: static')).toEqual(unclipped);
+    expect(visibleBoundsWith('position: absolute', '', 'position: relative')).toEqual(clipped);
+    expect(visibleBoundsWith('position: absolute', 'position: relative', '')).toEqual(clipped);
+    expect(visibleBoundsWith('position: absolute', 'position: absolute', '')).toEqual(unclipped);
+    expect(visibleBoundsWith('position: absolute', 'position: absolute', 'position: absolute')).toEqual(clipped);
+    expect(visibleBoundsWith('position: absolute', 'position: fixed', 'position: relative')).toEqual(unclipped);
+
+    // Something which position is fixed is not positioned relative to something that is just positioned.
+
+    expect(visibleBoundsWith('position: fixed', '', '')).toEqual(unclipped);
+    expect(visibleBoundsWith('position: fixed', '', 'position: relative')).toEqual(unclipped);
+    expect(visibleBoundsWith('position: fixed', 'position: relative', 'position: absolute')).toEqual(unclipped);
+
+    // Something which position is absolute or fixed is positioned relative to something that is transformed or filtered
+    // (or about to be), or that contains its layout or painting.
+
+    for (const position of ['absolute', 'fixed']) {
+      for (const clipStyle of [
+        'transform: scale(2)',
+        'translate: 10px',
+        'rotate: 10deg',
+        'scale: 2',
+        'perspective: 100px',
+        'filter: blur(1px)',
+        'backdrop-filter: blur(1px)',
+        'contain: paint',
+        'contain: size layout',
+        'contain: strict',
+        'contain: content',
+        'will-change: transform',
+        'will-change: opacity, filter',
+        'content-visibility: auto'
+      ]) {
+        expect(visibleBoundsWith(`position: ${position}`, '', clipStyle)).toEqual(clipped);
+      }
+
+      for (const clipStyle of [
+        'transform: none',
+        'filter: none',
+        'contain: size',
+        'contain: none',
+        'will-change: opacity',
+        'container-type: inline-size',
+        'content-visibility: visible'
+      ]) {
+        expect(visibleBoundsWith(`position: ${position}`, '', clipStyle)).toEqual(unclipped);
+      }
+    }
+
+    // Something that is positioned relative to an ancestor further up is clipped by that ancestor, but not by the
+    // ancestors in between.
+
+    expect(visibleBoundsWith('position: absolute', '', '', 'position: relative')).toEqual(clippedByOuter);
+    expect(visibleBoundsWith('position: fixed', '', 'position: relative', 'transform: scale(2)')).toEqual(
+      clippedByOuter
+    );
+
+    // Something that is positioned relative to an ancestor is then clipped like that ancestor.
+
+    expect(visibleBoundsWith('position: fixed', 'transform: scale(2)', '')).toEqual(clipped);
+    expect(visibleBoundsWith('position: absolute', 'position: relative', 'transform: scale(2)')).toEqual(clipped);
+    expect(visibleBoundsWith('position: absolute', 'position: absolute', '', 'position: relative')).toEqual(
+      clippedByOuter
+    );
+  });
+
+  it('goes through the slots and the shadow roots in which an element is', () => {
+    document.body.innerHTML =
+      '<div id="clip" style="overflow-x: hidden; overflow-y: hidden"><div id="host"><div id="plot"></div></div></div>';
+
+    const clip = document.getElementById('clip') as Element;
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    shadowRoot.innerHTML =
+      '<div id="slotClip" style="overflow-x: hidden; overflow-y: hidden"><slot></slot></div><div id="inner"></div>';
+
+    const slotClip = shadowRoot.getElementById('slotClip') as Element;
+    const inner = shadowRoot.getElementById('inner') as Element;
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    setGeometry(clip, [100, 100, 300, 300]);
+    setGeometry(slotClip, [200, 200, 100, 100]);
+
+    // Our slotted plot gets clipped by the ancestors of its slot and then by those of the host, while an element in our
+    // shadow root (but not in the slot) only gets clipped by the ancestors of the host.
+
+    expect(visibleBounds(plot, bounds(0, 0, 1000, 800))).toEqual(bounds(200, 200, 300, 300));
+    expect(visibleBounds(inner, bounds(0, 0, 1000, 800))).toEqual(bounds(100, 100, 400, 400));
   });
 });
 

@@ -278,6 +278,138 @@ export const cssColor = (color: string, element: Element): string => {
   return cssVariable ? getComputedStyle(element).getPropertyValue(cssVariable).trim() || color : color;
 };
 
+// A method to determine the size of our window, i.e. of the part of our viewport that is not covered by its scrollbars,
+// if any, which is where something that is fixed (e.g., a hover tooltip) can be seen.
+// Note #1: this is the client area of the scrolling element of our document, i.e. of its root element or, in quirks
+//          mode (i.e. for a page without a doctype), of its body. (In quirks mode, the client area of the root element
+//          of our document is that of the whole page, which may be much taller than our viewport.)
+// Note #2: this must only be called from a browser since it uses the DOM.
+
+export interface WindowSize {
+  width: number;
+  height: number;
+}
+
+export const windowSize = (document: Document): WindowSize => {
+  const element = document.scrollingElement ?? document.documentElement;
+
+  return { width: element.clientWidth, height: element.clientHeight };
+};
+
+// A method to determine the visible part of an area (in client coordinates) of an element, i.e. the part of the area
+// that is within our window (see windowSize()) and not clipped by any of the ancestors of the element (e.g., a
+// scrollable container that the element got partly or fully scrolled out of), or undefined if none of the area is
+// visible.
+// Note #1: we go through the ancestors of the element as they are laid out, i.e. through the slot into which it is
+//          assigned, if any, and the host of the shadow root that it is in, if any.
+// Note #2: we don't check the root element and the body of our document since their overflow (usually) applies to our
+//          window, which we check ourselves.
+// Note #3: an ancestor clips its contents along an axis if its overflow along that axis is not visible (i.e. if it is
+//          auto, clip, hidden, overlay, or scroll), and it clips them to its padding box, i.e. within its borders and
+//          without its scrollbars, if any. An ancestor that has no box of its own (i.e. which display is contents) or
+//          that is inline doesn't clip anything, though, since its overflow doesn't apply.
+// Note #4: an ancestor doesn't clip something that is absolutely positioned (i.e. which position is absolute or fixed)
+//          relative to something outside of that ancestor (e.g., a floating panel in a container that clips its
+//          contents, but that is not positioned), so we skip the ancestors of something that is absolutely positioned
+//          until we reach the one that it is positioned relative to, i.e. its containing block (see
+//          containsPositioned()).
+// Note #5: this must only be called from a browser since it uses the DOM.
+
+export interface ClientBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const CLIPPING_OVERFLOW = /^(auto|clip|hidden|overlay|scroll)$/;
+const NON_CLIPPING_DISPLAY = /^(contents|inline)$/;
+const CONTAINING_PROPERTIES = ['transform', 'translate', 'rotate', 'scale', 'perspective', 'filter', 'backdrop-filter'];
+const CONTAINING_CONTAIN = /layout|paint|strict|content/;
+const CONTAINING_WILL_CHANGE = /transform|translate|rotate|scale|perspective|filter/;
+
+const layoutParent = (element: Element): Element | null => {
+  const parentNode = element.parentNode;
+
+  return element.assignedSlot ?? element.parentElement ?? (parentNode instanceof ShadowRoot ? parentNode.host : null);
+};
+
+const isAbsolutelyPositioned = (position: string): boolean => {
+  return position === 'absolute' || position === 'fixed';
+};
+
+const containsPositioned = (style: CSSStyleDeclaration, position: string): boolean => {
+  // Return whether an element with the given (computed) style is what its descendants with the given position (i.e.
+  // absolute or fixed) are positioned relative to, i.e. whether it is their containing block. This is the case if it is
+  // positioned itself (but only for descendants which position is absolute), if it is transformed or filtered (or about
+  // to be), or if it contains its layout or painting.
+  // Note: a property that is not set may be an empty string (rather than its initial value), depending on our DOM.
+
+  const isSet = (value: string, initialValue: string): boolean => value !== '' && value !== initialValue;
+
+  return (
+    (position === 'absolute' && isSet(style.position, 'static')) ||
+    CONTAINING_PROPERTIES.some((property: string) => isSet(style.getPropertyValue(property), 'none')) ||
+    CONTAINING_CONTAIN.test(style.contain) ||
+    CONTAINING_WILL_CHANGE.test(style.willChange) ||
+    style.getPropertyValue('content-visibility') === 'auto'
+  );
+};
+
+export const visibleBounds = (element: Element, bounds: ClientBounds): ClientBounds | undefined => {
+  const res: ClientBounds = { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom };
+  const clip = (clipsX: boolean, clipsY: boolean, left: number, top: number, width: number, height: number): void => {
+    if (clipsX) {
+      res.left = Math.max(res.left, left);
+      res.right = Math.min(res.right, left + width);
+    }
+
+    if (clipsY) {
+      res.top = Math.max(res.top, top);
+      res.bottom = Math.min(res.bottom, top + height);
+    }
+  };
+  const document = element.ownerDocument;
+  const { width, height } = windowSize(document);
+
+  clip(true, true, 0, 0, width, height);
+
+  let position = getComputedStyle(element).position; // The position of what our ancestors may clip.
+
+  for (let ancestor = layoutParent(element); ancestor; ancestor = layoutParent(ancestor)) {
+    if (ancestor === document.documentElement || ancestor === document.body) {
+      continue;
+    }
+
+    const style = getComputedStyle(ancestor);
+
+    if (isAbsolutelyPositioned(position) && !containsPositioned(style, position)) {
+      continue;
+    }
+
+    position = style.position;
+
+    const clips = !NON_CLIPPING_DISPLAY.test(style.display);
+    const clipsX = clips && CLIPPING_OVERFLOW.test(style.overflowX);
+    const clipsY = clips && CLIPPING_OVERFLOW.test(style.overflowY);
+
+    if (clipsX || clipsY) {
+      const rect = ancestor.getBoundingClientRect();
+
+      clip(
+        clipsX,
+        clipsY,
+        rect.left + ancestor.clientLeft,
+        rect.top + ancestor.clientTop,
+        ancestor.clientWidth,
+        ancestor.clientHeight
+      );
+    }
+  }
+
+  return res.left < res.right && res.top < res.bottom ? res : undefined;
+};
+
 // An empty array of values (e.g., for a plot without any trace).
 
 export const EMPTY_FLOAT64_ARRAY = Object.freeze(new Float64Array(0));
