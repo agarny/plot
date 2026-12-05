@@ -590,14 +590,20 @@ const props = withDefaults(
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
-     * guide and tooltip of the others at the same X value (or, for a plot that has no point there, at its closest
-     * point, as when it is hovered itself), so that the values of all of them can be read at once. For a trace whose X
-     * values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer
-     * would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is close enough
-     * to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same
-     * string.
+     * guide and tooltip (see `syncHoverTooltip`) of the others at the same X value (or, for a plot that has no point
+     * there, at its closest point, as when it is hovered itself), so that the values of all of them can be read at
+     * once. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest
+     * to where the mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse
+     * pointer), if any is close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the
+     * same group by using the same string.
      */
     xAxisSync?: PlotGroup;
+    /**
+     * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
+     * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
+     * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
+     */
+    syncHoverTooltip?: boolean;
     /**
      * The group of plots (a string or a symbol) whose Y axes are to line up with ours, i.e. whose plotting areas are to
      * have the same top and bottom edges as ours (e.g., when they are side by side). A symbol is unique, so that
@@ -657,6 +663,7 @@ const props = withDefaults(
   {
     showLegend: true,
     theme: 'system',
+    syncHoverTooltip: true,
     customContextMenu: false,
     levelOfDetail: true,
     live: false
@@ -7650,12 +7657,13 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          shows the X value of its values. Also, for a trace which X values are not sorted (see Note #1), we use its
 //          point that is closest to that position, if any is close enough to it.
 // Note #3: our hover tooltip is appended outside of our plot (see appendTo), so it doesn't get clipped with it. So, if
-//          another plot of our X axis synchronisation group is hovered, then we only show our hover tooltip if some of
-//          our highlighted points are visible, i.e. within the visible part of our plotting area (see
-//          common.visibleBounds()), and we keep it within that visible part (as much as possible). Otherwise (e.g., if
-//          we are in a scrollable container and got partly or fully scrolled out of view), our hover tooltip could be
-//          shown at the edge of our window, on top of those of the other plots of our group that are not visible
-//          either. Our hover guide and points are still shown, though, since they get clipped with our plot.
+//          another plot of our X axis synchronisation group is hovered, then we only show our hover tooltip if we are
+//          to (see syncHoverTooltip) and if some of our highlighted points are visible, i.e. within the visible part of
+//          our plotting area (see common.visibleBounds()), and we keep it within that visible part (as much as
+//          possible). Otherwise (e.g., if we are in a scrollable container and got partly or fully scrolled out of
+//          view), our hover tooltip could be shown at the edge of our window, on top of those of the other plots of our
+//          group that are not visible either. Our hover guide and points are still shown, though, since they get
+//          clipped with our plot.
 // Note #4: the hover tooltips of several plots may be shown at once (see Note #2), in which case they could overlap one
 //          another (e.g., the hover tooltip of a plot may extend over a plot next to it, where the hover tooltip of
 //          that plot is). So, like Plotly with its hover labels, we move them up or down, as little as possible, so
@@ -8010,21 +8018,27 @@ const updateHover = (): void => {
   const guideWidth = lineWidth(pxRatio);
   const guideX = (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio;
 
+  // Determine whether we show our hover tooltip (see Note #3 of the hover functionality section), only checking which
+  // part of our plotting area is visible if another plot of our group is hovered and we are to show it then.
+
   const plotLeft = mainDivRect.left + rect.left;
   const plotTop = mainDivRect.top + rect.top;
-  const bounds = local
-    ? undefined
-    : common.visibleBounds(mainDiv, {
+  const synced = !local && props.syncHoverTooltip;
+  const bounds = synced
+    ? common.visibleBounds(mainDiv, {
         left: plotLeft,
         top: plotTop,
         right: plotLeft + rect.width,
         bottom: plotTop + rect.height
-      });
-  const tooltip = tooltipUtils.isHoverTooltipShown(
-    local,
-    bounds,
-    points.map((point: HoverPoint) => ({ x: plotLeft + point.x, y: plotTop + point.y }))
-  );
+      })
+    : undefined;
+  const tooltip =
+    (local || synced) &&
+    tooltipUtils.isHoverTooltipShown(
+      local,
+      bounds,
+      points.map((point: HoverPoint) => ({ x: plotLeft + point.x, y: plotTop + point.y }))
+    );
 
   if (tooltip && !hover.value?.tooltip) {
     updateOverlayThemeStyle();
@@ -8867,6 +8881,18 @@ vue.watch(
   () => props.live,
   () => {
     updateLivePoints(plot);
+  }
+);
+
+// Show (or hide) our hover tooltip when we are to show it (or not) while another plot of our X axis synchronisation
+// group is hovered (see Note #3 of the hover functionality section).
+
+vue.watch(
+  () => props.syncHoverTooltip,
+  () => {
+    if (groupHover) {
+      queueHoverUpdate();
+    }
   }
 );
 

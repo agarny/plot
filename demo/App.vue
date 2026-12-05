@@ -12,6 +12,7 @@
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
           :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
+          :syncHoverTooltip="linkedHoverTooltips"
           :yAxisAlign="alignedYAxes ? ALIGN_GROUP : undefined"
           :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
@@ -202,6 +203,10 @@
             />
           </template>
         </div>
+        <label class="demo-check">
+          <input v-model="linkedHoverTooltips" type="checkbox" :disabled="!linkedXAxes" />
+          Linked hover tooltips
+        </label>
       </details>
       <details class="demo-section" v-bind="sectionBindings('lines')">
         <summary><h2>Lines</h2></summary>
@@ -320,6 +325,8 @@ const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // 
 const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
+// Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered.
+const linkedHoverTooltips = vue.ref<boolean>(true);
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
 const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).
 const live = vue.ref<boolean>(false);
