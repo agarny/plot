@@ -29,6 +29,7 @@ interface TestSyncer {
   zooms: [Range | undefined, number][];
   logs: SyncAxisState[];
   hovers: (SyncHover | undefined)[];
+  hoverTooltips: boolean[];
   nbOfNaturalRangeChanges: () => number;
 }
 
@@ -46,6 +47,7 @@ const testSyncer = (
   const zooms: [Range | undefined, number][] = [];
   const logs: SyncAxisState[] = [];
   const hovers: (SyncHover | undefined)[] = [];
+  const hoverTooltips: boolean[] = [];
   let nbOfNaturalRangeChanges = 0;
   const handlers: AxisSyncerHandlers = {
     onZoom: (zoomRange: Range | undefined, duration: number) => {
@@ -61,6 +63,9 @@ const testSyncer = (
     },
     onHover: (hover: SyncHover | undefined) => {
       hovers.push(hover);
+    },
+    onHoverTooltip: (shown: boolean) => {
+      hoverTooltips.push(shown);
     }
   };
   const syncer = new AxisSyncer(axis, handlers);
@@ -69,7 +74,7 @@ const testSyncer = (
 
   syncer.setGroup(group, state);
 
-  return { syncer, zooms, logs, hovers, nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges };
+  return { syncer, zooms, logs, hovers, hoverTooltips, nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges };
 };
 
 // sameRange().
@@ -98,7 +103,10 @@ describe('AxisSyncer', () => {
 
     plot.syncer.setZoom([1, 2], 100);
     plot.syncer.setLog({ zoomRange: undefined, log: true });
+    plot.syncer.setHover({ x: 5, yFraction: 0.25 });
+    plot.syncer.setHoverTooltip(false);
 
+    expect(plot.hoverTooltips).toEqual([]);
     expect(plot.syncer.naturalRange([3, 4])).toEqual([3, 4]);
     expect(plot.syncer.naturalRange(undefined)).toBeUndefined();
   });
@@ -500,7 +508,24 @@ describe('AxisSyncer', () => {
 
     expect(() => {
       plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
+      plot1.syncer.setHoverTooltip(false);
     }).not.toThrow();
+  });
+
+  it('tells the other plots in its group whether to show their hover tooltip when another plot is hovered', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+    const plot4 = testSyncer(Symbol('otherGroup'));
+
+    plot1.syncer.setHoverTooltip(false);
+    plot2.syncer.setHoverTooltip(true);
+
+    expect(plot1.hoverTooltips).toEqual([true]);
+    expect(plot2.hoverTooltips).toEqual([false]);
+    expect(plot3.hoverTooltips).toEqual([false, true]);
+    expect(plot4.hoverTooltips).toEqual([]);
   });
 
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {

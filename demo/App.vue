@@ -1,6 +1,6 @@
 <template>
   <div class="demo">
-    <main class="demo-main" :style="gridStyle">
+    <main class="demo-main" :class="{ 'demo-main-scrollable': layout === 'scrollable' }" :style="gridStyle">
       <div v-for="(data, index) in plottedDatasets" :key="index" class="demo-plot">
         <OpenCORPlot :ref="(plot) => setPlotRef(plot, index)"
           :data="data"
@@ -12,6 +12,7 @@
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
           :xAxisSync="linkedXAxes ? SYNC_GROUP : undefined"
+          v-model:syncHoverTooltip="linkedHoverTooltips"
           :yAxisAlign="alignedYAxes ? ALIGN_GROUP : undefined"
           :yAxisSync="linkedYAxes ? SYNC_GROUP : undefined"
           @contextMenu="(event) => onContextMenu(event, index)"
@@ -146,6 +147,7 @@
           <select v-model="layout">
             <option value="grid">Grid</option>
             <option value="stacked">Stacked</option>
+            <option value="scrollable">Stacked (scrollable)</option>
           </select>
         </label>
         <label class="demo-field">
@@ -201,6 +203,10 @@
             />
           </template>
         </div>
+        <label class="demo-check">
+          <input v-model="linkedHoverTooltips" type="checkbox" :disabled="!linkedXAxes" />
+          Linked hover tooltips
+        </label>
       </details>
       <details class="demo-section" v-bind="sectionBindings('lines')">
         <summary><h2>Lines</h2></summary>
@@ -315,9 +321,13 @@ const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
-const layout = vue.ref<'grid' | 'stacked'>('grid'); // Whether our instances are in a grid or stacked (in one column).
+// Whether our instances are in a grid, stacked (in one column), or stacked in a scrollable column (see gridStyle).
+const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
+// Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered,
+// which the user can also change using the context menu of any of them (hence v-model:syncHoverTooltip).
+const linkedHoverTooltips = vue.ref<boolean>(true);
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
 const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).
 const live = vue.ref<boolean>(false);
@@ -890,16 +900,20 @@ const setPlotRef = (plot: unknown, index: number): void => {
 
 const gridStyle = vue.computed(() => {
   // Return the style of our grid, i.e. one column if our instances are stacked or, otherwise, as many columns as needed
-  // for our grid to be as square as possible, and as many rows as needed for all of our instances.
+  // for our grid to be as square as possible, and as many rows as needed for all of our instances. If our instances are
+  // stacked in a scrollable column, then our rows have a fixed height (rather than share the height of our grid), so
+  // that, with enough instances, some of them are scrolled out of view (e.g., to check that hovering an instance which
+  // X axis is linked to those of the others doesn't show the hover tooltip of those that are not visible).
 
-  const nbOfColumns = layout.value === 'stacked' ? 1 : Math.ceil(Math.sqrt(datasets.value.length));
+  const nbOfColumns = layout.value === 'grid' ? Math.ceil(Math.sqrt(datasets.value.length)) : 1;
   const nbOfRows = Math.ceil(datasets.value.length / Math.max(1, nbOfColumns));
+  const rowHeight = layout.value === 'scrollable' ? 'var(--demo-scrollable-row-height)' : 'minmax(0, 1fr)';
 
   const scale = benchmarkResizeScale.value;
 
   return {
     gridTemplateColumns: `repeat(${nbOfColumns}, minmax(0, 1fr))`,
-    gridTemplateRows: `repeat(${nbOfRows}, minmax(0, 1fr))`,
+    gridTemplateRows: `repeat(${nbOfRows}, ${rowHeight})`,
     width: scale !== 1 ? `${100 * scale}%` : undefined,
     height: scale !== 1 ? `${100 * scale}%` : undefined
   };
@@ -918,35 +932,50 @@ const ALIGN_GROUP = Symbol('demo');
 const SYNC_GROUP = Symbol('demo');
 
 // Customise the context menu of our instances, so that the user can choose whether their X and/or Y axes are
-// synchronised from there too, at the end of the submenu of each axis (and separated from its other items). That item
-// is disabled when there is only one instance, since there is then no other instance to synchronise with.
+// synchronised from there too, in the submenu of each axis, separated from its other items and just before the item
+// that only makes sense when it is, if any (i.e. the syncHoverTooltip item of a synchronised X axis). That item is
+// disabled when there is only one instance, since there is then no other instance to synchronise with.
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
   const linkedAxes = { xAxis: linkedXAxes, yAxis: linkedYAxes };
 
   for (const [id, linked] of Object.entries(linkedAxes)) {
     const axisItem = items.find((item: ContextMenuItem): item is ContextMenuAction => 'id' in item && item.id === id);
+    const axisItems = axisItem?.items;
 
-    axisItem?.items?.push(
-      {
-        separator: true
-      },
-      {
-        label: 'Linked',
-        checked: linked.value,
-        disabled: nbOfInstances.value < 2,
-        command: () => {
-          // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
-          //       may still be chosen after our number of instances has dropped to one, hence we check it again.
+    if (!axisItems) {
+      continue;
+    }
 
-          if (nbOfInstances.value < 2) {
-            return;
-          }
+    const linkedItem: ContextMenuAction = {
+      label: 'Linked',
+      checked: linked.value,
+      disabled: nbOfInstances.value < 2,
+      command: () => {
+        // Note: our items don't get updated while a custom context menu (see onContextMenu()) is shown, so this item
+        //       may still be chosen after our number of instances has dropped to one, hence we check it again.
 
-          linked.value = !linked.value;
+        if (nbOfInstances.value < 2) {
+          return;
         }
+
+        linked.value = !linked.value;
       }
-    );
+    };
+    const syncHoverTooltipIndex = axisItems.findIndex((item: ContextMenuItem) => {
+      return 'id' in item && item.id === 'syncHoverTooltip';
+    });
+
+    if (syncHoverTooltipIndex === -1) {
+      axisItems.push(
+        {
+          separator: true
+        },
+        linkedItem
+      );
+    } else {
+      axisItems.splice(syncHoverTooltipIndex, 0, linkedItem);
+    }
   }
 
   return items;
@@ -1793,6 +1822,17 @@ const onWindowPointerDown = (event: PointerEvent): void => {
     gap: 0.5rem;
     min-height: 0;
     padding: 1rem;
+  }
+
+  /**
+   * Our plots stacked in a scrollable column, each of them being as tall as a third of our window (but no less than
+   * 12rem), so that only a few of them are visible at once (see gridStyle).
+   */
+
+  .demo-main-scrollable {
+    --demo-scrollable-row-height: max(12rem, 33vh);
+
+    overflow-y: auto;
   }
 
   .demo-plot {

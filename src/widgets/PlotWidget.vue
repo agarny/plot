@@ -177,7 +177,7 @@
       </div>
     </div>
     <ContextMenuWidget v-if="!customContextMenu" ref="contextMenuRef" :items="menuItems" :appendTo="appendTo" :darkMode="isDarkMode" :themeStyle="overlayThemeStyle" @hide="onContextMenuHide" />
-    <Teleport v-if="hover" :to="appendTo ?? 'body'">
+    <Teleport v-if="hover?.tooltip" :to="appendTo ?? 'body'">
       <div ref="hoverTooltipRef" class="opencor-plot-theme hover-tooltip" :class="{ 'opencor-plot-dark-mode': isDarkMode }" :style="overlayThemeStyle">
         <div class="hover-tooltip-header">
           <span v-if="data.xAxis?.title" class="hover-tooltip-name" v-html="common.sanitiseHtml(data.xAxis?.title)" />
@@ -224,6 +224,7 @@ import * as markerStyleUtils from '../common/markerStyleUtils';
 import { SimplifiedPath, TraceSmoothness } from '../common/simplifiedPathUtils';
 import { AxisSyncer, type SyncAxisState, type SyncHover, sameRange } from '../common/syncUtils';
 import { roundDTick, ticksBetween } from '../common/ticksUtils';
+import * as tooltipUtils from '../common/tooltipUtils';
 import {
   type LogValues,
   type ValuesStatistics,
@@ -589,14 +590,23 @@ const props = withDefaults(
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
      * to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which,
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
-     * guide and tooltip of the others at the same X value (or, for a plot that has no point there, at its closest
-     * point, as when it is hovered itself), so that the values of all of them can be read at once. For a trace whose X
-     * values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer
-     * would be (i.e. at their guide line and at the same relative height as the mouse pointer), if any is close enough
-     * to it. A symbol is unique, so that unrelated parts of a page can't end up in the same group by using the same
-     * string.
+     * guide and tooltip (see `syncHoverTooltip`) of the others at the same X value (or, for a plot that has no point
+     * there, at its closest point, as when it is hovered itself), so that the values of all of them can be read at
+     * once. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest
+     * to where the mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse
+     * pointer), if any is close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the
+     * same group by using the same string.
      */
     xAxisSync?: PlotGroup;
+    /**
+     * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
+     * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
+     * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
+     * It is used when the plot is created and whenever it changes. In between, the user can still change it using the
+     * context menu of any plot of our group, which changes it for all of them (use `v-model:syncHoverTooltip` to keep
+     * it in sync).
+     */
+    syncHoverTooltip?: boolean;
     /**
      * The group of plots (a string or a symbol) whose Y axes are to line up with ours, i.e. whose plotting areas are to
      * have the same top and bottom edges as ours (e.g., when they are side by side). A symbol is unique, so that
@@ -634,11 +644,12 @@ const props = withDefaults(
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
      * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
-     * `'xGridLines'`, and `'logarithmicXAxis'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`,
-     * and `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
-     * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
-     * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
-     * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
+     * `'xGridLines'`, `'logarithmicXAxis'`, and, if the X axis is synchronised, `'syncHoverTooltip'`), `'yAxis'` (with
+     * `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and `'logarithmicYAxis'`), `'copyToClipboard'`,
+     * `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`, `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`),
+     * and `'exportDataToCsv'`. It gets called whenever our items are built (e.g., when our context menu is requested),
+     * so the items that it adds can reflect the current state of the app (e.g., whether an item is checked). Its items
+     * are also those of the `contextMenu` event.
      */
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
@@ -656,6 +667,7 @@ const props = withDefaults(
   {
     showLegend: true,
     theme: 'system',
+    syncHoverTooltip: true,
     customContextMenu: false,
     levelOfDetail: true,
     live: false
@@ -694,6 +706,12 @@ const emit = defineEmits<{
    * (e.g., using `v-model:showLegend`).
    */
   'update:showLegend': [shown: boolean];
+  /**
+   * The user has chosen, using the context menu of the plot or of another plot of its X axis synchronisation group,
+   * whether the plot shows its hover tooltip when another plot of its group is hovered, so that the `syncHoverTooltip`
+   * prop can say the same (e.g., using `v-model:syncHoverTooltip`).
+   */
+  'update:syncHoverTooltip': [shown: boolean];
 }>();
 
 // Some constants (in CSS pixels, where relevant).
@@ -743,8 +761,6 @@ const HOVER_POINT_RADIUS = 4; // Radius of the points that we highlight when hov
 const HOVER_MARKER_SCALE = 4 / 3; // How much bigger a marker that we highlight is (e.g., 8 pixels for a 6-pixel one).
 const HOVER_MARKER_MIN_SIZE = 2 * HOVER_POINT_RADIUS; // Minimum size of a marker that we highlight.
 const HOVER_HALO_WIDTH = 2; // Width of the halo (in our background colour) around a point that we highlight.
-const HOVER_TOOLTIP_OFFSET = 16; // Distance between the mouse pointer and our hover tooltip.
-const HOVER_TOOLTIP_MARGIN = 4; // Minimum distance between our hover tooltip and the edges of the window.
 const HOVER_TOOLTIP_MAX_ROWS = 12; // Maximum number of traces listed in our hover tooltip.
 const CSV_EXPORT_YIELD_INTERVAL = 25; // Time (in milliseconds) after which we yield to the browser in a CSV export.
 
@@ -1854,7 +1870,9 @@ const legendTraceMenuHeader = (index: number): ContextMenuItem[] => {
 
 const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
   // Return the item of our context menu for the given axis, i.e. a submenu to edit the range of that axis, and to show
-  // or hide its grid lines and make it logarithmic (or not).
+  // or hide its grid lines and make it logarithmic (or not). If our X axis is synchronised with that of other plots,
+  // then its submenu also lets the user choose whether the plots of our group show their hover tooltip when another
+  // plot of our group is hovered (see toggleSyncHoverTooltip()).
 
   const axisName = axisKey.toUpperCase();
   const isXAxis = axisKey === 'x';
@@ -1888,7 +1906,20 @@ const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
         label: 'Logarithmic',
         checked: logAxes.value[axisKey],
         command: () => toggleLogAxis(axisKey)
-      }
+      },
+      ...(isXAxis && props.xAxisSync !== undefined
+        ? [
+            {
+              separator: true as const
+            },
+            {
+              id: 'syncHoverTooltip',
+              label: 'Linked Hover Tooltips',
+              checked: hoverTooltipSynced.value,
+              command: () => toggleSyncHoverTooltip()
+            }
+          ]
+        : [])
     ]
   };
 };
@@ -3902,7 +3933,15 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
         updateNaturalRangeAsync(axisKey);
       }
     },
-    onHover: axisKey === 'x' ? onGroupHover : undefined
+    onHover: axisKey === 'x' ? onGroupHover : undefined,
+    onHoverTooltip:
+      axisKey === 'x'
+        ? (shown: boolean) => {
+            if (!isUnmounted) {
+              hoverTooltipSynced.value = shown;
+            }
+          }
+        : undefined
   });
 };
 
@@ -7650,6 +7689,24 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          not the same as those of the hovered plot), so that it goes through our highlighted points and our tooltip
 //          shows the X value of its values. Also, for a trace which X values are not sorted (see Note #1), we use its
 //          point that is closest to that position, if any is close enough to it.
+// Note #3: our hover tooltip is appended outside of our plot (see appendTo), so it doesn't get clipped with it. So, if
+//          another plot of our X axis synchronisation group is hovered, then we only show our hover tooltip if we are
+//          to (see syncHoverTooltip) and if some of our highlighted points are visible, i.e. within the visible part of
+//          our plotting area (see common.visibleBounds()), and we keep it within that visible part (as much as
+//          possible). Otherwise (e.g., if we are in a scrollable container and got partly or fully scrolled out of
+//          view), our hover tooltip could be shown at the edge of our window, on top of those of the other plots of our
+//          group that are not visible either. Our hover guide and points are still shown, though, since they get
+//          clipped with our plot.
+// Note #4: the hover tooltips of several plots may be shown at once (see Note #2), in which case they could overlap one
+//          another (e.g., the hover tooltip of a plot may extend over a plot next to it, where the hover tooltip of
+//          that plot is). So, like Plotly with its hover labels, we move them up or down, as little as possible, so
+//          that they don't (see tooltipUtils.layOutTooltips()). They are stacked in the order of what they point to
+//          (i.e. the mouse pointer or finger in the plot that is hovered and our guide line in the others, see
+//          tooltipUtils.hoverTooltipBox()), so that the hover tooltip of a plot that is above another plot is always
+//          above that of that other plot. The hover tooltip of the plot that is hovered moves as little as possible
+//          (since it follows the mouse pointer or finger), so the others move around it, unless there isn't enough room
+//          for them. They also stay within their bounds (see Note #3), if possible, and within our window, so that they
+//          are fully visible, which means that they may still overlap if there isn't enough room for them.
 
 interface HoverPoint {
   seriesIndex: number;
@@ -7672,6 +7729,8 @@ interface Hover {
   yFraction: number; // The relative height of the mouse pointer (or finger) in the hovered plot.
   clientX: number;
   clientY: number;
+  tooltip: boolean; // Whether we show our hover tooltip (see Note #3 of the hover functionality section).
+  bounds: common.ClientBounds | undefined; // Where our hover tooltip must be (see Note #3), if not just in our window.
   aboveFinger: boolean;
   guideX: number;
   guideWidth: number;
@@ -7684,6 +7743,54 @@ interface Hover {
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
 let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
+const hoverTooltipKey = {}; // What identifies our hover tooltip when laying out hover tooltips (see Note #4 above).
+
+vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
+  // Stop our hover tooltip from being laid out with those of other plots once it is not shown anymore (see Note #4 of
+  // the hover functionality section).
+
+  if (!tooltip) {
+    tooltipUtils.removeTooltip(hoverTooltipKey);
+  }
+});
+
+// Whether we show our hover tooltip when another plot of our X axis synchronisation group is hovered (see Note #3 of
+// the hover functionality section), i.e. what our syncHoverTooltip prop says, unless the user has since changed it
+// using the context menu of a plot of our group (see toggleSyncHoverTooltip()).
+// Note: like for our legend (see legendEnabled), we tell our parent when the user changes it, so that our
+//       syncHoverTooltip prop can say the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip
+//       prop doesn't already say it.
+
+const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
+
+const toggleSyncHoverTooltip = (): void => {
+  // Show (or not) our hover tooltip when another plot of our group is hovered, and have the other plots of our group do
+  // the same, since the user most likely wants it for the whole group (e.g., to make hovering many plots less busy).
+
+  hoverTooltipSynced.value = !hoverTooltipSynced.value;
+
+  axisSyncers.x.setHoverTooltip(hoverTooltipSynced.value);
+};
+
+vue.watch(
+  () => props.syncHoverTooltip,
+  (syncHoverTooltip: boolean) => {
+    hoverTooltipSynced.value = syncHoverTooltip;
+  }
+);
+
+vue.watch(hoverTooltipSynced, (synced: boolean) => {
+  // Tell our parent about our new setting, if needed, and show (or hide) our hover tooltip if another plot of our group
+  // is hovered.
+
+  if (synced !== props.syncHoverTooltip) {
+    emit('update:syncHoverTooltip', synced);
+  }
+
+  if (groupHover) {
+    queueHoverUpdate();
+  }
+});
 
 const formatHoverValue = (value: number): string => {
   // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
@@ -7982,7 +8089,29 @@ const updateHover = (): void => {
   const guideWidth = lineWidth(pxRatio);
   const guideX = (Math.round((xValue - cssArea.xMin) * xFactor * pxRatio) + 0.5 * (guideWidth % 2)) / pxRatio;
 
-  if (!hover.value) {
+  // Determine whether we show our hover tooltip (see Note #3 of the hover functionality section), only checking which
+  // part of our plotting area is visible if another plot of our group is hovered and we are to show it then.
+
+  const plotLeft = mainDivRect.left + rect.left;
+  const plotTop = mainDivRect.top + rect.top;
+  const synced = !local && hoverTooltipSynced.value;
+  const bounds = synced
+    ? common.visibleBounds(mainDiv, {
+        left: plotLeft,
+        top: plotTop,
+        right: plotLeft + rect.width,
+        bottom: plotTop + rect.height
+      })
+    : undefined;
+  const tooltip =
+    (local || synced) &&
+    tooltipUtils.isHoverTooltipShown(
+      local,
+      bounds,
+      points.map((point: HoverPoint) => ({ x: plotLeft + point.x, y: plotTop + point.y }))
+    );
+
+  if (tooltip && !hover.value?.tooltip) {
     updateOverlayThemeStyle();
   }
 
@@ -7990,8 +8119,10 @@ const updateHover = (): void => {
     local,
     xValue,
     yFraction: top / cssArea.height,
-    clientX: mainDivRect.left + rect.left + (local ? left : guideX),
-    clientY: mainDivRect.top + rect.top + top,
+    clientX: plotLeft + (local ? left : guideX),
+    clientY: plotTop + top,
+    tooltip,
+    bounds,
     aboveFinger: local && isDirectPointer(lastPointerType),
     guideX,
     guideWidth: guideWidth / pxRatio,
@@ -8006,6 +8137,23 @@ const updateHover = (): void => {
   void vue.nextTick().then(placeHoverTooltip);
 };
 
+const showHoverTooltip = (tooltip: HTMLElement, box: tooltipUtils.TooltipBox): void => {
+  // Show our hover tooltip where it would like to be, moved up or down, if needed, so that it doesn't overlap the hover
+  // tooltips of other plots (see Note #4 of the hover functionality section).
+  // Note #1: we only position our hover tooltip once the hover tooltips of all the plots that are hovered at once have
+  //          been placed (see tooltipUtils.placeTooltip()), so that the browser doesn't have to lay out our page again
+  //          each time one of those plots measures its hover tooltip (see placeHoverTooltip()).
+  // Note #2: like tooltipUtils.layOutTooltips() does vertically, we place our hover tooltip at a whole number of pixels
+  //          horizontally, so that its contents are crisp.
+
+  const left = Math.round(box.left);
+
+  tooltipUtils.placeTooltip(hoverTooltipKey, { ...box, left }, (top: number) => {
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  });
+};
+
 const placeHoverTooltip = (): void => {
   // Make sure that our hover tooltip has been rendered and that we are still hovering.
 
@@ -8013,42 +8161,32 @@ const placeHoverTooltip = (): void => {
   const currentHover = hover.value;
 
   if (!tooltip || !currentHover) {
+    tooltipUtils.removeTooltip(hoverTooltipKey);
+
     return;
   }
 
-  // Place our hover tooltip above a finger (or a pen), horizontally centred on it, so that it doesn't get hidden by it,
-  // if there is enough room for it.
+  // Place our hover tooltip next to what it is about (see tooltipUtils.hoverTooltipBox()), within our window (see
+  // common.windowSize()), and let it be moved up or down, if needed, so that it doesn't overlap the hover tooltips of
+  // other plots (see Note #4 of the hover functionality section).
 
   const { width, height } = tooltip.getBoundingClientRect();
-  const aboveTop = currentHover.clientY - TOUCH_TARGET_SIZE - height;
+  const { width: windowWidth, height: windowHeight } = common.windowSize(tooltip.ownerDocument);
 
-  if (currentHover.aboveFinger && aboveTop >= HOVER_TOOLTIP_MARGIN) {
-    const aboveLeft = Math.min(
-      Math.max(currentHover.clientX - 0.5 * width, HOVER_TOOLTIP_MARGIN),
-      window.innerWidth - width - HOVER_TOOLTIP_MARGIN
-    );
-
-    tooltip.style.left = `${Math.max(aboveLeft, HOVER_TOOLTIP_MARGIN)}px`;
-    tooltip.style.top = `${aboveTop}px`;
-
-    return;
-  }
-
-  // Otherwise, place our hover tooltip to the right of the mouse pointer or, if there isn't enough room for it, to its
-  // left, and vertically centred on it, while keeping it within the window.
-
-  const rightLeft = currentHover.clientX + HOVER_TOOLTIP_OFFSET;
-  const left =
-    rightLeft + width + HOVER_TOOLTIP_MARGIN <= window.innerWidth
-      ? rightLeft
-      : currentHover.clientX - HOVER_TOOLTIP_OFFSET - width;
-  const top = Math.min(
-    Math.max(currentHover.clientY - 0.5 * height, HOVER_TOOLTIP_MARGIN),
-    window.innerHeight - height - HOVER_TOOLTIP_MARGIN
+  showHoverTooltip(
+    tooltip,
+    tooltipUtils.hoverTooltipBox({
+      x: currentHover.clientX,
+      y: currentHover.clientY,
+      width,
+      height,
+      hovered: currentHover.local,
+      aboveFinger: currentHover.aboveFinger,
+      bounds: currentHover.bounds,
+      windowWidth,
+      windowHeight
+    })
   );
-
-  tooltip.style.left = `${Math.max(left, HOVER_TOOLTIP_MARGIN)}px`;
-  tooltip.style.top = `${top}px`;
 };
 
 const queueHoverUpdate = (): void => {
@@ -8628,6 +8766,8 @@ vue.onBeforeUnmount(() => {
 
     rangesFrameId = undefined;
   }
+
+  tooltipUtils.removeTooltip(hoverTooltipKey);
 
   stopDrag();
   stopLegendPress();

@@ -220,7 +220,7 @@ Also set the [`live`](#props) prop while the data is live, so that the last poin
 
 Plots can be shown together (e.g., stacked or side by side) and made to work as one, using a [`PlotGroup`](#types), i.e. a string or a symbol, which all the plots of a group share:
 - **Aligned axes:** the plots of an [`xAxisAlign`](#props) group get the same left and right margins, so that their plotting areas line up when they are stacked, while those of a [`yAxisAlign`](#props) group get the same top and bottom margins, so that their plotting areas line up when they are side by side. This is also the case if some of them have a title and others don't, or if their titles are at different positions. In that case, a plot leaves room for the title of the plots that have one on the left (or right), so that its Y axis title (or legend) lines up with theirs.
-- **Synchronised axes:** the plots of an [`xAxisSync`](#props) (or [`yAxisSync`](#props)) group share the range and the scale (i.e. linear or logarithmic) of their X (or Y) axis. Zooming, panning, or resetting the zoom of one of them, or making its axis logarithmic (or not), does the same to the others, be it done by the user or using [`setRanges()`](#methods). Until one of them gets zoomed or panned, their axes fit the data of all of them. With a synchronised X axis, hovering one of them also shows the hover guide and tooltip of the others, at the same X value (or, for a plot that has no point there, at its closest point, as when it is hovered itself).
+- **Synchronised axes:** the plots of an [`xAxisSync`](#props) (or [`yAxisSync`](#props)) group share the range and the scale (i.e. linear or logarithmic) of their X (or Y) axis. Zooming, panning, or resetting the zoom of one of them, or making its axis logarithmic (or not), does the same to the others, be it done by the user or using [`setRanges()`](#methods). Until one of them gets zoomed or panned, their axes fit the data of all of them. With a synchronised X axis, hovering one of them also shows the hover guide and tooltip (unless [`syncHoverTooltip`](#props) is `false`) of the others, at the same X value (or, for a plot that has no point there, at its closest point, as when it is hovered itself).
 
 Aligning and synchronising are independent of each other: plots can be aligned without being synchronised (e.g., when they show different X values), and synchronised without being aligned (e.g., when they are not shown next to each other). A plot can also be in different groups for its X and Y axes, and the groups of X axes are separate from those of Y axes, so the same group can be used for both.
 
@@ -293,7 +293,8 @@ To keep track of the ranges of the axes of a plot (e.g., to restore them later),
 | `showLegend` | `boolean` | `true` | Whether to show the legend. The legend takes at most 40% of the width of the plot (with long trace names truncated, and shown in full when hovered or in the context menu of their legend item), and is hidden if the plot is too narrow for it to be useful. It is used when the plot is created and whenever it changes. In between, the user can still show or hide the legend using the context menu (use `v-model:showLegend` to keep it in sync). |
 | `theme` | [`PlotTheme`](#types) | `'system'` | Whether to use light or dark mode, or whatever the system uses. |
 | `xAxisAlign` | [`PlotGroup`](#types) | | The group of plots whose X axes are to line up with this plot's, i.e. whose plotting areas are to have the same left and right edges (e.g., when they are stacked). |
-| `xAxisSync` | [`PlotGroup`](#types) | | The group of plots whose X axis is to be synchronised with this plot's, i.e. which share the range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which, until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover guide and tooltip of the others at the same X value (next to their guide line, at the same relative height as the mouse pointer or finger), so that the values of all of them can be read at once. Like the hovered plot, a plot that has no point at that X value shows its closest point instead, so that its guide line goes through its highlighted points and its tooltip shows the X value of its values. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer would be, i.e. at their guide line and at that relative height, if any is close enough to it. |
+| `xAxisSync` | [`PlotGroup`](#types) | | The group of plots whose X axis is to be synchronised with this plot's, i.e. which share the range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same to the others, as does making its X axis logarithmic (or not). Their X axes always show the same range, which, until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover guide and tooltip (see [`syncHoverTooltip`](#props)) of the others at the same X value (next to their guide line, at the same relative height as the mouse pointer or finger), so that the values of all of them can be read at once. Like the hovered plot, a plot that has no point at that X value shows its closest point instead, so that its guide line goes through its highlighted points and its tooltip shows the X value of its values. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest to where the mouse pointer would be, i.e. at their guide line and at that relative height, if any is close enough to it. |
+| `syncHoverTooltip` | `boolean` | `true` | Whether to show this plot's hover tooltip when another plot of its [`xAxisSync`](#props) group is hovered. Either way, its hover guide and highlighted points are shown then, and its hover tooltip is shown when it is hovered itself. Not showing it makes hovering many synchronised plots less busy. It is used when the plot is created and whenever it changes. In between, the user can still change it using the context menu of any plot of the group, which changes it for all of them (use `v-model:syncHoverTooltip` to keep it in sync). |
 | `yAxisAlign` | [`PlotGroup`](#types) | | The group of plots whose Y axes are to line up with this plot's, i.e. whose plotting areas are to have the same top and bottom edges (e.g., when they are side by side). |
 | `yAxisSync` | [`PlotGroup`](#types) | | The group of plots whose Y axis is to be synchronised with this plot's, i.e. which share the range and the scale of their Y axis, so that zooming, panning, or resetting the zoom of one of them does the same to the others, as does making its Y axis logarithmic (or not). Their Y axes always show the same range, which, until one of them gets zoomed or panned, fits the data of all of them. |
 | `appendTo` | `HTMLElement \| string` | `body` | Where to append our overlays (context menu, hover tooltip, etc.). |
@@ -313,6 +314,7 @@ To draw traces without our level of detail, use `:levelOfDetail="false"`. Our pa
 | `imageExport` | [`PlotImageExportEvent`](#types) | The plot has been copied to the clipboard or exported to an image (or has failed to be), so that the user can be told about it. |
 | `rangesUpdated` | [`PlotRanges`](#types) | The range of an axis has changed, or whether it is zoomed has. It is emitted at most once per frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated. |
 | `update:showLegend` | `boolean` | The user has shown or hidden the legend using the context menu, so that the [`showLegend`](#props) prop can say the same (e.g., using `v-model:showLegend`). |
+| `update:syncHoverTooltip` | `boolean` | The user has chosen, using the context menu of this plot or of another plot of its [`xAxisSync`](#props) group, whether this plot shows its hover tooltip when another plot of its group is hovered, so that the [`syncHoverTooltip`](#props) prop can say the same (e.g., using `v-model:syncHoverTooltip`). |
 | `contextMenu` | [`PlotContextMenuEvent`](#types) | Only with [`customContextMenu`](#props): the context menu was requested at `clientX`/`clientY`, with the `items` that our context menu would have shown. The custom menu should show the actions that are `disabled` (see [`ContextMenuAction`](#types)) as such, and not let them (or their submenu items) be chosen. If `usingKeyboard` is true, the custom menu should take the keyboard focus. The custom menu should call the `command` of the chosen item while handling the click (or tap, or key press) that chose it, and it shouldn't move the keyboard focus afterwards (calling [`contextMenuHidden()`](#methods) instead), since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that closes when it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If it calls that `command` while handling a key press (e.g., Enter or Space), it should also prevent that key's default action (using `preventDefault()`), since the key would otherwise also be typed into such an editor, replacing its selected value. |
 
 ### Methods
@@ -347,7 +349,7 @@ Copied and exported images always use the light colours (white background, dark 
 
 ### Context menu items
 
-The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, at the end of the submenu of the X axis (and separated from its other items), and which is disabled when there is no other plot to synchronise with:
+The items of the context menu can be customised using the [`contextMenuItems`](#props) prop, e.g., to add an item that lets the user choose whether the X axes of some plots are synchronised, in the submenu of the X axis (separated from its other items and just before the `syncHoverTooltip` item, which is only there when the X axis is synchronised), and which is disabled when there is no other plot to synchronise with:
 
 ```ts
 import { type ContextMenuAction, type ContextMenuItem } from '@opencor/plot';
@@ -361,28 +363,34 @@ const nbOfPlots = ref(2);
 const linkedXAxes = ref(true);
 
 const contextMenuItems = (items: ContextMenuItem[]): ContextMenuItem[] => {
-  const xAxisItem = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis');
+  const xAxisItems = items.find((item): item is ContextMenuAction => 'id' in item && item.id === 'xAxis')?.items;
 
-  xAxisItem?.items?.push(
-    {
-      separator: true
-    },
-    {
-      label: 'Linked',
-      checked: linkedXAxes.value,
-      disabled: nbOfPlots.value < 2,
-      command: () => {
-        // Note: the items don't get updated while a custom context menu (see customContextMenu) is shown, so this item
-        //       may still be chosen after the number of plots has dropped to one, hence we check it again.
+  if (!xAxisItems) {
+    return items;
+  }
 
-        if (nbOfPlots.value < 2) {
-          return;
-        }
+  const linkedItem: ContextMenuAction = {
+    label: 'Linked',
+    checked: linkedXAxes.value,
+    disabled: nbOfPlots.value < 2,
+    command: () => {
+      // Note: the items don't get updated while a custom context menu (see customContextMenu) is shown, so this item
+      //       may still be chosen after the number of plots has dropped to one, hence we check it again.
 
-        linkedXAxes.value = !linkedXAxes.value;
+      if (nbOfPlots.value < 2) {
+        return;
       }
+
+      linkedXAxes.value = !linkedXAxes.value;
     }
-  );
+  };
+  const syncHoverTooltipIndex = xAxisItems.findIndex((item) => 'id' in item && item.id === 'syncHoverTooltip');
+
+  if (syncHoverTooltipIndex === -1) {
+    xAxisItems.push({ separator: true }, linkedItem);
+  } else {
+    xAxisItems.splice(syncHoverTooltipIndex, 0, linkedItem);
+  }
 
   return items;
 };
@@ -400,6 +408,7 @@ The plot's actions have an `id`, so that they can be found whatever their label:
 | `xAxisMinimum`, `xAxisMaximum`, `yAxisMinimum`, `yAxisMaximum` | Edit the minimum or maximum of an axis. |
 | `xGridLines`, `yGridLines` | Show or hide the grid lines along an axis. |
 | `logarithmicXAxis`, `logarithmicYAxis` | Make an axis logarithmic (or not). |
+| `syncHoverTooltip` | Show (or not) the hover tooltip of the plots of the [`xAxisSync`](#props) group when another plot of the group is hovered (only in the submenu of the X axis, and only when it is synchronised, after a separator). |
 | `copyToClipboard` | Copy the plot to the clipboard. |
 | `exportPlot` | Export the plot, with `exportPlotAsJpeg`, `exportPlotAsPng`, `exportPlotAsSvg`, and `exportPlotAsWebp` in its submenu. |
 | `exportDataToCsv` | Export the data to CSV. |
