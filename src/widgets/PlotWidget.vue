@@ -8268,8 +8268,38 @@ const queueHoverUpdate = (): void => {
 // Note #3: a resize of our container gets handled through our plot being redrawn (see our draw hook in createPlot()),
 //          but the window may get resized without our container being resized (e.g., the visible part of our plotting
 //          area may change).
+// Note #4: if we are hovered by a mouse, then the mouse pointer remains where it was in client coordinates, unlike our
+//          plotting area, which uPlot only takes into account the next time that the mouse pointer moves, i.e. uPlot's
+//          cursor (and therefore our hover, see updateHover()) would otherwise follow our plotting area, and we would
+//          keep telling the other plots of our group that we are hovered where the mouse pointer was over our plotting
+//          area. So, we move uPlot's cursor to where the mouse pointer now is over our plotting area or, if it isn't
+//          over it anymore, we hide uPlot's cursor (as uPlot does when the mouse pointer leaves our plotting area). A
+//          hover shown using a finger (or a pen), on the other hand, is meant to remain where it was in our plotting
+//          area (see the scrubbing section above), so we leave uPlot's cursor where it is then.
 
 let isTrackingHoverLayout = false;
+
+const onHoverLayoutChange = (): void => {
+  // Move uPlot's cursor to where the mouse pointer now is, if we are hovered by a mouse (see Note #4 above), which
+  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise.
+
+  const currentHover = hover.value;
+  const rect = plotRect.value;
+  const mainDiv = mainDivRef.value;
+
+  if (!plot || !currentHover?.local || !rect || !mainDiv || isDirectPointer(lastPointerType)) {
+    queueHoverUpdate();
+
+    return;
+  }
+
+  const mainDivRect = mainDiv.getBoundingClientRect();
+  const left = currentHover.clientX - mainDivRect.left - rect.left;
+  const top = currentHover.clientY - mainDivRect.top - rect.top;
+  const over = left >= 0 && left <= rect.width && top >= 0 && top <= rect.height;
+
+  plot.setCursor(over ? { left, top } : { left: -10, top: -10 });
+};
 
 const trackHoverLayout = (track: boolean): void => {
   if (track === isTrackingHoverLayout) {
@@ -8279,11 +8309,11 @@ const trackHoverLayout = (track: boolean): void => {
   isTrackingHoverLayout = track;
 
   if (track) {
-    window.addEventListener('scroll', queueHoverUpdate, { capture: true, passive: true });
-    window.addEventListener('resize', queueHoverUpdate, { passive: true });
+    window.addEventListener('scroll', onHoverLayoutChange, { capture: true, passive: true });
+    window.addEventListener('resize', onHoverLayoutChange, { passive: true });
   } else {
-    window.removeEventListener('scroll', queueHoverUpdate, { capture: true });
-    window.removeEventListener('resize', queueHoverUpdate);
+    window.removeEventListener('scroll', onHoverLayoutChange, { capture: true });
+    window.removeEventListener('resize', onHoverLayoutChange);
   }
 };
 
