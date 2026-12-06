@@ -7804,6 +7804,12 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 //          back to what our syncHoverTooltip prop says, which is also what we give to a new group that we create (see
 //          joinAxisSyncGroup()). With v-model:syncHoverTooltip, our syncHoverTooltip prop says the same as our setting
 //          anyway (see Note #2), so we keep the setting of our previous group then.
+// Note #6: our syncHoverTooltip prop may change to what our setting already is, i.e. what our group already has (e.g.,
+//          with v-model:syncHoverTooltip, our parent sets our prop to the setting that we told it about, see Note #2,
+//          after we got it from another plot of our group or the user changed it using our context menu). Giving it to
+//          our group again would have each of its plots give it to all the others when they all use
+//          v-model:syncHoverTooltip (i.e. the number of updates would grow with the square of the number of plots in
+//          our group), so we don't do it then.
 
 const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
 
@@ -7822,10 +7828,17 @@ const toggleSyncHoverTooltip = (): void => {
 vue.watch(
   () => props.syncHoverTooltip,
   (syncHoverTooltip: boolean) => {
+    // Use our new setting and give it to our group, unless our group already has it (see Note #6 above), or let
+    // joinAxisSyncGroup() give it to our new group if our xAxisSync prop changed at the same time (see Note #4 above).
+
+    const changed = syncHoverTooltip !== hoverTooltipSynced.value;
+
     hoverTooltipSynced.value = syncHoverTooltip;
 
     if (props.xAxisSync === xAxisSyncGroup) {
-      axisSyncers.x.setHoverTooltip(syncHoverTooltip);
+      if (changed) {
+        axisSyncers.x.setHoverTooltip(syncHoverTooltip);
+      }
     } else {
       hoverTooltipPropPending = true;
     }
