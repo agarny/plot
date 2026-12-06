@@ -602,10 +602,11 @@ const props = withDefaults(
      * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
      * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
      * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
-     * It is the setting of the plot until it joins a group, after which the setting of the group applies, whatever
-     * this prop says. The first plot of a group gives it its setting, which then changes for all the plots of the group
-     * whenever the user changes it using the context menu of any of them or this prop of any of them changes. Use
-     * `v-model:syncHoverTooltip` only to know about it (e.g., to persist it).
+     * It is the setting of the plot until it joins a group, after which the setting of the group applies, whatever this
+     * prop says. The first plot of a group gives it its setting, which then changes for all the plots of the group
+     * whenever the user changes it using the context menu of any of them or this prop of any of them changes. This prop
+     * is only used when it changes, so use `v-model:syncHoverTooltip` to keep it in sync, since setting it to the value
+     * it already has (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise do nothing.
      */
     syncHoverTooltip?: boolean;
     /**
@@ -7775,7 +7776,10 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 // Note #2: like for our legend (see legendEnabled), we tell our parent when our setting changes (e.g., because the user
 //          changed it or because we adopted that of a group that we joined), so that our syncHoverTooltip prop can say
 //          the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip prop doesn't already say
-//          it.
+//          it, i.e. not if our parent already set it to our new setting.
+// Note #3: our syncHoverTooltip prop is only used when it changes (see its watcher below), so our parent must keep it
+//          in sync with our setting (see Note #2) to be able to set it to the value that it already has (e.g., to hide
+//          our hover tooltip after we adopted the setting of a group that we joined while our prop was false).
 
 const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
 
