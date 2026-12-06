@@ -5590,6 +5590,11 @@ let penTouchEvents = false;
 // Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
 // than like a finger (e.g., our hover follows it, see onHoverLayoutChange()), until it touches our panel or leaves it
 // (or gets lifted out of its hover range).
+// Note: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was in
+//       our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's cursor
+//       follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover our panel
+//       from then on, and not as soon as it moves over our panel without touching it (e.g., over one of our axes, where
+//       it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
 
 let penHovering = false;
 
@@ -5629,7 +5634,10 @@ const onPanelPointerMove = (event: PointerEvent): void => {
   // Note: this doesn't affect our double-taps (see the double-taps section above) since the mouse events that the
   //       browser emulates after a tap aren't pointer events.
 
-  trackPointerType(event.pointerType, event.buttons === 0);
+  trackPointerType(
+    event.pointerType,
+    event.buttons === 0 && (penHovering || !!plot?.over.contains(event.target as Node))
+  );
   trackPointerClient(event);
 };
 
