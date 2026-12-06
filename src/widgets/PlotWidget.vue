@@ -5590,12 +5590,16 @@ let penTouchEvents = false;
 // Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
 // than like a finger (e.g., our hover follows it, see onHoverLayoutChange()), until it touches our panel or leaves it
 // (or gets lifted out of its hover range).
-// Note: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was in
-//       our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's cursor
-//       follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover our panel
-//       from then on, and not as soon as it moves over our panel without touching it (e.g., over one of our axes, where
-//       it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
+// Note #1: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was
+//          in our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's
+//          cursor follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover
+//          our panel from then on, and not as soon as it moves over our panel without touching it (e.g., over one of
+//          our axes, where it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
+// Note #2: a pen touches us with its tip or its eraser (see PEN_CONTACT_BUTTONS), whereas a pen that hovers us may have
+//          its barrel button held, in which case its buttons aren't 0 (e.g., 2 rather than 0), so we only check whether
+//          its tip or its eraser is in contact to decide whether it hovers us (see onPanelPointerMove()).
 
+const PEN_CONTACT_BUTTONS = 1 | 32; // Buttons of a pen whose tip (1) or eraser (32) is in contact (see Note #2 above).
 let penHovering = false;
 
 // Where, in client coordinates, the mouse pointer (or the pen) last was, as told by its pointer events rather than as
@@ -5636,7 +5640,7 @@ const onPanelPointerMove = (event: PointerEvent): void => {
 
   trackPointerType(
     event.pointerType,
-    event.buttons === 0 && (penHovering || !!plot?.over.contains(event.target as Node))
+    (event.buttons & PEN_CONTACT_BUTTONS) === 0 && (penHovering || !!plot?.over.contains(event.target as Node))
   );
   trackPointerClient(event);
 };
