@@ -8221,6 +8221,44 @@ const queueHoverUpdate = (): void => {
   });
 };
 
+// Update our hover whenever we may have moved, or the visible part of our plotting area may have changed, without our
+// plot having changed, i.e. when the page or any of our ancestors gets scrolled or when the window gets resized, but
+// only while we show a hover (see the hover functionality section).
+// Note #1: our hover tooltip is positioned using client coordinates and, if another plot of our X axis synchronisation
+//          group is hovered, kept within the visible part of our plotting area (see Note #3 of the hover functionality
+//          section), both of which are only computed in updateHover(). So, without this, our hover tooltip would remain
+//          where it was (e.g., if we got scrolled out of view while another plot of our group remained hovered).
+// Note #2: a scroll event doesn't bubble, so we listen to it during its capture phase, so that we get told about the
+//          scrolling of any of our ancestors (and not just of our document).
+// Note #3: a resize of our container gets handled through our plot being redrawn (see our draw hook in createPlot()),
+//          but the window may get resized without our container being resized (e.g., the visible part of our plotting
+//          area may change).
+
+let isTrackingHoverLayout = false;
+
+const trackHoverLayout = (track: boolean): void => {
+  if (track === isTrackingHoverLayout) {
+    return;
+  }
+
+  isTrackingHoverLayout = track;
+
+  if (track) {
+    window.addEventListener('scroll', queueHoverUpdate, { capture: true, passive: true });
+    window.addEventListener('resize', queueHoverUpdate, { passive: true });
+  } else {
+    window.removeEventListener('scroll', queueHoverUpdate, { capture: true });
+    window.removeEventListener('resize', queueHoverUpdate);
+  }
+};
+
+vue.watch(
+  () => hover.value !== null,
+  (hovered: boolean) => {
+    trackHoverLayout(hovered && !isUnmounted);
+  }
+);
+
 // Logarithmic axes.
 // Note: rather than use a logarithmic scale for a logarithmic axis (in which case all our range computations, e.g., to
 //       autorange, zoom, pan, or pinch, would have to be done in logarithmic space), we plot the decimal logarithm of
@@ -8786,6 +8824,7 @@ vue.onBeforeUnmount(() => {
   }
 
   tooltipUtils.removeTooltip(hoverTooltipKey);
+  trackHoverLayout(false);
 
   stopDrag();
   stopLegendPress();
