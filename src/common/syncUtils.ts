@@ -71,10 +71,12 @@ interface Group {
   naturalRange: Range | undefined;
   hoveredMember: AxisSyncer | undefined;
   hover: SyncHover | undefined;
+  hoverTooltip: boolean | undefined;
 }
 
 // Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, their
-// natural range, and which of them is hovered and where, if any.
+// natural range, which of them is hovered and where, if any, and whether they show their hover tooltip when another of
+// them is hovered, if any of them has said so yet (see groupHoverTooltip()).
 // Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both
 //          without the X axis of a plot being synchronised with the Y axis of another.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
@@ -154,7 +156,8 @@ export class AxisSyncer {
         state: copiedState(state),
         naturalRange: undefined,
         hoveredMember: undefined,
-        hover: undefined
+        hover: undefined,
+        hoverTooltip: undefined
       });
 
       return undefined;
@@ -199,15 +202,37 @@ export class AxisSyncer {
     }
   }
 
+  groupHoverTooltip(shown: boolean): boolean {
+    // Return whether the plots of our group show their hover tooltip when another plot of our group is hovered, which
+    // our plot must adopt (e.g., when it joins a group whose setting the user has changed using the context menu of one
+    // of its plots). If our group doesn't have that setting yet (i.e. our plot is its first plot to ask), then it gets
+    // the given one (i.e. that of our plot). If we are not in a group, then return the given setting.
+    // Note: this is not part of SyncAxisState since it only makes sense for an X axis (see the hover functionality
+    //       section of PlotWidget.vue).
+
+    const group = this.group();
+
+    if (!group) {
+      return shown;
+    }
+
+    group.hoverTooltip ??= shown;
+
+    return group.hoverTooltip;
+  }
+
   setHoverTooltip(shown: boolean): void {
     // Our plot is to show (or not) its hover tooltip when another plot of our group is hovered (e.g., because the user
-    // chose so using its context menu), so tell the other plots in our group, if any, so that they do the same.
+    // chose so using its context menu), so keep track of it, so that a plot that joins our group later on adopts it
+    // (see groupHoverTooltip()), and tell the other plots in our group, if any, so that they do the same.
 
     const group = this.group();
 
     if (!group) {
       return;
     }
+
+    group.hoverTooltip = shown;
 
     for (const member of this.otherMembers(group)) {
       member.handlers.onHoverTooltip?.(shown);
