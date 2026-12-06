@@ -5593,6 +5593,17 @@ let penTouchEvents = false;
 
 let penHovering = false;
 
+// Where, in client coordinates, the mouse pointer (or the pen) last was, as told by its pointer events rather than as
+// derived from uPlot's cursor (see Note #8 of hoverLayoutWindow). A finger can't hover us, so we ignore its events.
+
+let pointerClient: { x: number; y: number } | undefined;
+
+const trackPointerClient = (event: PointerEvent): void => {
+  if (event.pointerType !== 'touch') {
+    pointerClient = { x: event.clientX, y: event.clientY };
+  }
+};
+
 const trackPointerType = (pointerType: string, hovering = false): void => {
   lastPointerType = pointerType;
   penPointer.value = pointerType === 'pen' && !penTouchEvents;
@@ -5607,6 +5618,7 @@ const onPanelPointerDown = (event: PointerEvent): void => {
   ignoreNextContextMenu = false;
 
   trackPointerType(event.pointerType);
+  trackPointerClient(event);
 };
 
 const onPanelPointerMove = (event: PointerEvent): void => {
@@ -5618,6 +5630,7 @@ const onPanelPointerMove = (event: PointerEvent): void => {
   //       browser emulates after a tap aren't pointer events.
 
   trackPointerType(event.pointerType, event.buttons === 0);
+  trackPointerClient(event);
 };
 
 const onPanelPointerLeave = (event: PointerEvent): void => {
@@ -8353,6 +8366,14 @@ const flushHoverUpdate = (): void => {
 //          only be done on the next animation frame (see common.requestFrame()), i.e. our hover would lag one frame
 //          behind the scrolling or the resizing, and would visibly jitter during a smooth scroll. So, we update our
 //          hover straight away instead (see flushHoverUpdate()).
+// Note #8: we can't work out where the mouse pointer (or the pen) is from our hover, since its client coordinates are
+//          derived from uPlot's cursor and from where our plotting area was when updateHover() was last called. Indeed,
+//          a hover update that was queued earlier (e.g., by our draw hook for a live trace or an animated zoom) may get
+//          done in the same frame as, but before, our animation frame callback, in which case our hover would combine
+//          our new plotting area with uPlot's old cursor, i.e. it would follow our plotting area. So, we keep track of
+//          where the mouse pointer (or the pen) is using its pointer events instead (see pointerClient), and we also
+//          listen to them on the window of our document, so that we still get told about them if the mouse pointer
+//          leaves our panel while dragging (e.g., to zoom).
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 let hoverLayoutRafId: number | undefined;
@@ -8368,26 +8389,32 @@ const onHoverLayoutChange = (): void => {
 };
 
 const updateHoverLayout = (): void => {
-  // Move uPlot's cursor to where the mouse pointer (or the pen) now is, if we are hovered by a mouse (or a pen), which
-  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above),
-  // after having resized our plot to fit its container, if needed (see Note #3 above). Either way, we update our hover
-  // straight away (see Note #7 above).
+  // Move uPlot's cursor to where the mouse pointer (or the pen) now is (see Note #8 above), if we are hovered by a
+  // mouse (or a pen), which updates our hover (see our setCursor hook in createPlot()), or just update our hover
+  // otherwise (see Note #4 above), after having resized our plot to fit its container, if needed (see Note #3 above).
+  // Either way, we update our hover straight away (see Note #7 above).
 
   resize();
 
-  const currentHover = hover.value;
   const rect = plotRect.value;
   const mainDiv = mainDivRef.value;
 
-  if (!plot || !currentHover?.local || !rect || !mainDiv || (isDirectPointer(lastPointerType) && !penHovering)) {
+  if (
+    !plot ||
+    !hover.value?.local ||
+    !pointerClient ||
+    !rect ||
+    !mainDiv ||
+    (isDirectPointer(lastPointerType) && !penHovering)
+  ) {
     flushHoverUpdate();
 
     return;
   }
 
   const mainDivRect = mainDiv.getBoundingClientRect();
-  const left = currentHover.clientX - mainDivRect.left - rect.left;
-  const top = currentHover.clientY - mainDivRect.top - rect.top;
+  const left = pointerClient.x - mainDivRect.left - rect.left;
+  const top = pointerClient.y - mainDivRect.top - rect.top;
   const over = left >= 0 && left <= rect.width && top >= 0 && top <= rect.height;
 
   plot.setCursor(over ? { left, top } : { left: -10, top: -10 });
@@ -8396,9 +8423,10 @@ const updateHoverLayout = (): void => {
 };
 
 const trackHoverLayout = (track: boolean): void => {
-  // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), stopping
-  // tracking those of the window that we were tracking, if any, whatever our document now is, and forgetting about any
-  // pending hover layout change (see Note #6 above), which doesn't matter anymore once we don't show a hover.
+  // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), as well as the
+  // pointer moves over it (see Note #8 above), stopping tracking those of the window that we were tracking, if any,
+  // whatever our document now is, and forgetting about any pending hover layout change (see Note #6 above), which
+  // doesn't matter anymore once we don't show a hover.
 
   if (track === (hoverLayoutWindow !== null)) {
     return;
@@ -8409,9 +8437,11 @@ const trackHoverLayout = (track: boolean): void => {
 
     hoverLayoutWindow.addEventListener('scroll', onHoverLayoutChange, { capture: true, passive: true });
     hoverLayoutWindow.addEventListener('resize', onHoverLayoutChange, { passive: true });
+    hoverLayoutWindow.addEventListener('pointermove', trackPointerClient, { capture: true, passive: true });
   } else {
     hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutChange, { capture: true });
     hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutChange);
+    hoverLayoutWindow?.removeEventListener('pointermove', trackPointerClient, { capture: true });
 
     hoverLayoutWindow = null;
 
