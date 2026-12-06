@@ -602,11 +602,12 @@ const props = withDefaults(
      * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
      * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
      * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
-     * It is the setting of the plot until it joins a group, after which the setting of the group applies, whatever this
-     * prop says. The first plot of a group gives it its setting, which then changes for all the plots of the group
-     * whenever the user changes it using the context menu of any of them or this prop of any of them changes. This prop
-     * is only used when it changes, so use `v-model:syncHoverTooltip` to keep it in sync, since setting it to the value
-     * it already has (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise do nothing.
+     * It is the setting of the plot while it is not in a group (i.e. until it joins one and once it leaves it), whereas
+     * the setting of the group applies while it is in one, whatever this prop says. The first plot of a group gives it
+     * its setting, which then changes for all the plots of the group whenever the user changes it using the context
+     * menu of any of them or this prop of any of them changes. This prop is only used when it changes, so use
+     * `v-model:syncHoverTooltip` to keep it in sync, since setting it to the value it already has (e.g., `false` after
+     * the plot adopted the `true` setting of its group) would otherwise do nothing.
      */
     syncHoverTooltip?: boolean;
     /**
@@ -3971,9 +3972,10 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
   }
 
   // Adopt whether the plots of our new X axis synchronisation group show their hover tooltip when another plot of our
-  // group is hovered (or give it ours if we are its first plot), so that we behave like the other plots of our group,
-  // unless our syncHoverTooltip prop changed at the same time as our xAxisSync prop, in which case we give it ours (see
-  // Note #4 of hoverTooltipSynced).
+  // group is hovered, so that we behave like the other plots of our group, unless our syncHoverTooltip prop changed at
+  // the same time as our xAxisSync prop, in which case we give it ours (see Note #4 of hoverTooltipSynced). If we are
+  // the first plot of our new group or if we are not in a group anymore, then use what our syncHoverTooltip prop says
+  // rather than the setting of our previous group, if any (see Note #5 of hoverTooltipSynced).
 
   if (axisKey === 'x') {
     xAxisSyncGroup = group;
@@ -3983,7 +3985,7 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
 
       axisSyncers.x.setHoverTooltip(hoverTooltipSynced.value);
     } else {
-      hoverTooltipSynced.value = axisSyncers.x.groupHoverTooltip(hoverTooltipSynced.value);
+      hoverTooltipSynced.value = axisSyncers.x.groupHoverTooltip(props.syncHoverTooltip);
     }
   }
 
@@ -7775,10 +7777,10 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 });
 
 // Whether we show our hover tooltip when another plot of our X axis synchronisation group is hovered (see Note #3 of
-// the hover functionality section), i.e. what our syncHoverTooltip prop says until we join a group, after which it is
-// what our group says (see joinAxisSyncGroup()), unless the user has since changed it using the context menu of a plot
-// of our group (see toggleSyncHoverTooltip()) or our syncHoverTooltip prop has since changed, in which case it gets
-// changed for our whole group.
+// the hover functionality section), i.e. what our syncHoverTooltip prop says while we are not in a group, and what our
+// group says while we are in one (see joinAxisSyncGroup()), unless the user has since changed it using the context menu
+// of a plot of our group (see toggleSyncHoverTooltip()) or our syncHoverTooltip prop has since changed, in which case
+// it gets changed for our whole group.
 // Note #1: the setting is kept by our group rather than by each of its plots, so that a plot that joins our group
 //          behaves like the other plots of our group, whatever its syncHoverTooltip prop says (as for the range and the
 //          scale of our X axis).
@@ -7798,6 +7800,10 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 //          group gets changed first, then we adopt the setting of our new group, before our syncHoverTooltip prop
 //          watcher gives it our new setting. Either way, our new setting applies to our new group, as if our
 //          syncHoverTooltip prop had changed after our xAxisSync prop.
+// Note #5: the setting of a group is only that of its plots while they are in it, so when we leave our group, we go
+//          back to what our syncHoverTooltip prop says, which is also what we give to a new group that we create (see
+//          joinAxisSyncGroup()). With v-model:syncHoverTooltip, our syncHoverTooltip prop says the same as our setting
+//          anyway (see Note #2), so we keep the setting of our previous group then.
 
 const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
 
