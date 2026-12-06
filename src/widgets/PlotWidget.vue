@@ -5584,9 +5584,16 @@ const followsRelease = (event: Event): boolean => {
 const penPointer = vue.shallowRef(false);
 let penTouchEvents = false;
 
-const trackPointerType = (pointerType: string): void => {
+// Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
+// than like a finger (e.g., our hover follows it, see onHoverLayoutChange()), until it touches our panel or leaves it
+// (or gets lifted out of its hover range).
+
+let penHovering = false;
+
+const trackPointerType = (pointerType: string, hovering = false): void => {
   lastPointerType = pointerType;
   penPointer.value = pointerType === 'pen' && !penTouchEvents;
+  penHovering = pointerType === 'pen' && hovering;
 };
 
 const onPanelPointerDown = (event: PointerEvent): void => {
@@ -5603,19 +5610,21 @@ const onPanelPointerMove = (event: PointerEvent): void => {
   // Keep track of the type of the pointer that is moving over our panel since it may not be the one that was last
   // pressed, e.g., a mouse that hovers our plot after it was tapped, in which case our hover tooltip should be shown to
   // the right of the mouse pointer rather than above it (see updateHover()), or a pen that is about to touch our
-  // plotting area (see penPointer).
+  // plotting area (see penPointer) or that hovers our panel (see penHovering).
   // Note: this doesn't affect our double-taps (see the double-taps section above) since the mouse events that the
   //       browser emulates after a tap aren't pointer events.
 
-  trackPointerType(event.pointerType);
+  trackPointerType(event.pointerType, event.buttons === 0);
 };
 
 const onPanelPointerLeave = (event: PointerEvent): void => {
   // A pen that has left our panel (or has been lifted out of its hover range) isn't about to touch our plotting area
-  // anymore, so let the browser handle the gestures of a finger again (see penPointer).
+  // anymore, so let the browser handle the gestures of a finger again (see penPointer), and it doesn't hover our panel
+  // anymore (see penHovering).
 
   if (event.pointerType === 'pen') {
     penPointer.value = false;
+    penHovering = false;
   }
 };
 
@@ -8300,9 +8309,11 @@ const queueHoverUpdate = (): void => {
 //          cursor (and therefore our hover, see updateHover()) would otherwise follow our plotting area, and we would
 //          keep telling the other plots of our group that we are hovered where the mouse pointer was over our plotting
 //          area. So, we move uPlot's cursor to where the mouse pointer now is over our plotting area or, if it isn't
-//          over it anymore, we hide uPlot's cursor (as uPlot does when the mouse pointer leaves our plotting area). A
-//          hover shown using a finger (or a pen), on the other hand, is meant to remain where it was in our plotting
-//          area (see the scrubbing section above), so we leave uPlot's cursor where it is then.
+//          over it anymore, we hide uPlot's cursor (as uPlot does when the mouse pointer leaves our plotting area). The
+//          same goes for a pen that hovers us (see penHovering), since it also remains where it was in client
+//          coordinates. A hover shown using a finger (or a pen that touched us), on the other hand, is meant to remain
+//          where it was in our plotting area (see the scrubbing section above), so we leave uPlot's cursor where it is
+//          then.
 // Note #5: we may not be in the document of the window that runs us (e.g., if we are in an iframe or in a window opened
 //          using window.open()), so we track the scrolling and resizing of the window of our document rather than of
 //          the window that runs us (as placeHoverTooltip() uses the size of the window of the document of our hover
@@ -8311,14 +8322,14 @@ const queueHoverUpdate = (): void => {
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 
 const onHoverLayoutChange = (): void => {
-  // Move uPlot's cursor to where the mouse pointer now is, if we are hovered by a mouse (see Note #4 above), which
-  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise.
+  // Move uPlot's cursor to where the mouse pointer (or the pen) now is, if we are hovered by a mouse (or a pen), which
+  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above).
 
   const currentHover = hover.value;
   const rect = plotRect.value;
   const mainDiv = mainDivRef.value;
 
-  if (!plot || !currentHover?.local || !rect || !mainDiv || isDirectPointer(lastPointerType)) {
+  if (!plot || !currentHover?.local || !rect || !mainDiv || (isDirectPointer(lastPointerType) && !penHovering)) {
     queueHoverUpdate();
 
     return;
