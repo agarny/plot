@@ -7,6 +7,7 @@ import {
   downloadFile,
   EMPTY_FLOAT64_ARRAY,
   formatError,
+  isLayoutAncestor,
   observeSize,
   requestFrame,
   sanitiseHtml,
@@ -816,6 +817,60 @@ describe('visibleBounds()', () => {
 
     expect(visibleBounds(plot, bounds(0, 0, 1000, 800))).toEqual(bounds(200, 200, 300, 300));
     expect(visibleBounds(inner, bounds(0, 0, 1000, 800))).toEqual(bounds(100, 100, 400, 400));
+  });
+});
+
+// isLayoutAncestor().
+
+describe('isLayoutAncestor()', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('accepts an element, its ancestors, and its document, but nothing else', () => {
+    document.body.innerHTML = '<div id="outer"><div id="inner"><div id="plot"></div></div></div><div id="other"></div>';
+
+    const outer = document.getElementById('outer') as Element;
+    const inner = document.getElementById('inner') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const other = document.getElementById('other') as Element;
+
+    expect(isLayoutAncestor(plot, plot)).toBe(true);
+    expect(isLayoutAncestor(inner, plot)).toBe(true);
+    expect(isLayoutAncestor(outer, plot)).toBe(true);
+    expect(isLayoutAncestor(document.body, plot)).toBe(true);
+    expect(isLayoutAncestor(document, plot)).toBe(true);
+
+    expect(isLayoutAncestor(other, plot)).toBe(false);
+    expect(isLayoutAncestor(plot, inner)).toBe(false);
+    expect(isLayoutAncestor(window, plot)).toBe(false);
+    expect(isLayoutAncestor(null, plot)).toBe(false);
+  });
+
+  it('goes through the slots and the shadow roots in which an element is', () => {
+    document.body.innerHTML = '<div id="outer"><div id="host"><div id="plot"></div></div></div>';
+
+    const outer = document.getElementById('outer') as Element;
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    shadowRoot.innerHTML = '<div id="slotParent"><slot></slot></div><div id="inner"><div id="shadowPlot"></div></div>';
+
+    const slotParent = shadowRoot.getElementById('slotParent') as Element;
+    const inner = shadowRoot.getElementById('inner') as Element;
+    const shadowPlot = shadowRoot.getElementById('shadowPlot') as Element;
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    // Our slotted plot is laid out in the parent of its slot, and an element in our shadow root is laid out in the
+    // ancestors of the host, which a scroller outside of our shadow root may be (unlike what contains() says).
+
+    expect(isLayoutAncestor(slotParent, plot)).toBe(true);
+    expect(isLayoutAncestor(inner, plot)).toBe(false);
+    expect(isLayoutAncestor(inner, shadowPlot)).toBe(true);
+    expect(isLayoutAncestor(outer, shadowPlot)).toBe(true);
+    expect(outer.contains(shadowPlot)).toBe(false);
   });
 });
 

@@ -410,6 +410,26 @@ export const visibleBounds = (element: Element, bounds: ClientBounds): ClientBou
   return res.left < res.right && res.top < res.bottom ? res : undefined;
 };
 
+// Return whether the given event target is the given element, one of its ancestors as they are laid out (see
+// layoutParent() and Note #1 of visibleBounds()), or its document, i.e. whether a scroll event that has the given
+// target may be that of a scroller that has moved the element (e.g., the page or one of the containers of the element,
+// as opposed to an unrelated side panel).
+// Note: this must only be called from a browser since it uses the DOM.
+
+export const isLayoutAncestor = (target: EventTarget | null, element: Element): boolean => {
+  if (target === element.ownerDocument) {
+    return true;
+  }
+
+  for (let ancestor: Element | null = element; ancestor; ancestor = layoutParent(ancestor)) {
+    if (ancestor === target) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 // An empty array of values (e.g., for a plot without any trace).
 
 export const EMPTY_FLOAT64_ARRAY = Object.freeze(new Float64Array(0));
