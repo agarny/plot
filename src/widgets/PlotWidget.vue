@@ -8306,9 +8306,13 @@ const queueHoverUpdate = (): void => {
 //          where it was (e.g., if we got scrolled out of view while another plot of our group remained hovered).
 // Note #2: a scroll event doesn't bubble, so we listen to it during its capture phase, so that we get told about the
 //          scrolling of any of our ancestors (and not just of our document).
-// Note #3: a resize of our container gets handled through our plot being redrawn (see our draw hook in createPlot()),
-//          but the window may get resized without our container being resized (e.g., the visible part of our plotting
-//          area may change).
+// Note #3: a resize of our container gets handled through our plot being resized (see onMounted()), but the window may
+//          get resized without our container being resized (e.g., the visible part of our plotting area may change).
+//          Also, our container may get resized at the same time as the window, in which case we get told about the
+//          resize of the window (in our animation frame callback) before our resize observer tells us about that of our
+//          container (after layout). So, we resize our plot first, so that we don't check where the mouse pointer is
+//          against our old plotting area (e.g., we would otherwise move uPlot's cursor outside our new plotting area if
+//          the window got narrower). Our resize observer then has nothing left to do.
 // Note #4: if we are hovered by a mouse, then the mouse pointer remains where it was in client coordinates, unlike our
 //          plotting area, which uPlot only takes into account the next time that the mouse pointer moves, i.e. uPlot's
 //          cursor (and therefore our hover, see updateHover()) would otherwise follow our plotting area, and we would
@@ -8345,7 +8349,10 @@ const onHoverLayoutChange = (): void => {
 
 const updateHoverLayout = (): void => {
   // Move uPlot's cursor to where the mouse pointer (or the pen) now is, if we are hovered by a mouse (or a pen), which
-  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above).
+  // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above),
+  // after having resized our plot to fit its container, if needed (see Note #3 above).
+
+  resize();
 
   const currentHover = hover.value;
   const rect = plotRect.value;
@@ -8891,6 +8898,13 @@ vue.onMounted(() => {
 
   stopTrackingContainerSize = trackElementSize(mainDivRef, () => {
     resize();
+
+    // Update our hover if we show one, since our plotting area may have moved or changed size while the mouse pointer
+    // (or the pen) remained where it was in client coordinates (see Note #4 of hoverLayoutWindow).
+
+    if (hoverLayoutWindow) {
+      updateHoverLayout();
+    }
   });
 
   // Start tracking the size of our legend so that we can update the layout of our plot when its width changes since it
