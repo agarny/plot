@@ -8276,8 +8276,12 @@ const queueHoverUpdate = (): void => {
 //          over it anymore, we hide uPlot's cursor (as uPlot does when the mouse pointer leaves our plotting area). A
 //          hover shown using a finger (or a pen), on the other hand, is meant to remain where it was in our plotting
 //          area (see the scrubbing section above), so we leave uPlot's cursor where it is then.
+// Note #5: we may not be in the document of the window that runs us (e.g., if we are in an iframe or in a window opened
+//          using window.open()), so we track the scrolling and resizing of the window of our document rather than of
+//          the window that runs us (as placeHoverTooltip() uses the size of the window of the document of our hover
+//          tooltip rather than that of the window that runs us).
 
-let isTrackingHoverLayout = false;
+let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 
 const onHoverLayoutChange = (): void => {
   // Move uPlot's cursor to where the mouse pointer now is, if we are hovered by a mouse (see Note #4 above), which
@@ -8302,18 +8306,23 @@ const onHoverLayoutChange = (): void => {
 };
 
 const trackHoverLayout = (track: boolean): void => {
-  if (track === isTrackingHoverLayout) {
+  // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), stopping
+  // tracking those of the window that we were tracking, if any, whatever our document now is.
+
+  if (track === (hoverLayoutWindow !== null)) {
     return;
   }
 
-  isTrackingHoverLayout = track;
-
   if (track) {
-    window.addEventListener('scroll', onHoverLayoutChange, { capture: true, passive: true });
-    window.addEventListener('resize', onHoverLayoutChange, { passive: true });
+    hoverLayoutWindow = mainDivRef.value?.ownerDocument.defaultView ?? window;
+
+    hoverLayoutWindow.addEventListener('scroll', onHoverLayoutChange, { capture: true, passive: true });
+    hoverLayoutWindow.addEventListener('resize', onHoverLayoutChange, { passive: true });
   } else {
-    window.removeEventListener('scroll', onHoverLayoutChange, { capture: true });
-    window.removeEventListener('resize', onHoverLayoutChange);
+    hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutChange, { capture: true });
+    hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutChange);
+
+    hoverLayoutWindow = null;
   }
 };
 
