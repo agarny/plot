@@ -8299,6 +8299,19 @@ const queueHoverUpdate = (): void => {
   });
 };
 
+const flushHoverUpdate = (): void => {
+  // Update our hover straight away rather than on the next animation frame, forgetting about any pending hover update
+  // request, which would otherwise update our hover again on the next animation frame for nothing.
+
+  if (hoverRafId !== undefined) {
+    common.cancelFrame(hoverRafId);
+
+    hoverRafId = undefined;
+  }
+
+  updateHover();
+};
+
 // Update our hover whenever we may have moved, or the visible part of our plotting area may have changed, without our
 // plot having changed, i.e. when the page or any of our ancestors gets scrolled or when the window gets resized, but
 // only while we show a hover (see the hover functionality section).
@@ -8335,6 +8348,11 @@ const queueHoverUpdate = (): void => {
 //          so only the first of them would move our hover, and the others would just read the layout of our page again
 //          (see updateHoverLayout()). So, we update our hover once per frame (as queueHoverUpdate() does), rather than
 //          for every event.
+// Note #7: we update our hover in an animation frame callback, so if we were to queue a hover update (e.g., through our
+//          setCursor hook when we move uPlot's cursor, or through our draw hook when we resize our plot), then it would
+//          only be done on the next animation frame (see common.requestFrame()), i.e. our hover would lag one frame
+//          behind the scrolling or the resizing, and would visibly jitter during a smooth scroll. So, we update our
+//          hover straight away instead (see flushHoverUpdate()).
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 let hoverLayoutRafId: number | undefined;
@@ -8352,7 +8370,8 @@ const onHoverLayoutChange = (): void => {
 const updateHoverLayout = (): void => {
   // Move uPlot's cursor to where the mouse pointer (or the pen) now is, if we are hovered by a mouse (or a pen), which
   // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above),
-  // after having resized our plot to fit its container, if needed (see Note #3 above).
+  // after having resized our plot to fit its container, if needed (see Note #3 above). Either way, we update our hover
+  // straight away (see Note #7 above).
 
   resize();
 
@@ -8361,7 +8380,7 @@ const updateHoverLayout = (): void => {
   const mainDiv = mainDivRef.value;
 
   if (!plot || !currentHover?.local || !rect || !mainDiv || (isDirectPointer(lastPointerType) && !penHovering)) {
-    updateHover();
+    flushHoverUpdate();
 
     return;
   }
@@ -8372,6 +8391,8 @@ const updateHoverLayout = (): void => {
   const over = left >= 0 && left <= rect.width && top >= 0 && top <= rect.height;
 
   plot.setCursor(over ? { left, top } : { left: -10, top: -10 });
+
+  flushHoverUpdate();
 };
 
 const trackHoverLayout = (track: boolean): void => {
