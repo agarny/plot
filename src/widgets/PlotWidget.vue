@@ -8318,10 +8318,27 @@ const queueHoverUpdate = (): void => {
 //          using window.open()), so we track the scrolling and resizing of the window of our document rather than of
 //          the window that runs us (as placeHoverTooltip() uses the size of the window of the document of our hover
 //          tooltip rather than that of the window that runs us).
+// Note #6: a browser fires at most one scroll event per frame for a given scroller, but several scrollers may get
+//          scrolled in the same frame (e.g., nested ones, or ones that are not our ancestors, see Note #2), and the
+//          window may also get resized then. Their events are all fired once the scrolling of that frame has been done,
+//          so only the first of them would move our hover, and the others would just read the layout of our page again
+//          (see updateHoverLayout()). So, we update our hover once per frame (as queueHoverUpdate() does), rather than
+//          for every event.
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
+let hoverLayoutRafId: number | undefined;
 
 const onHoverLayoutChange = (): void => {
+  // Coalesce multiple hover layout changes into a single common.requestFrame() callback (see Note #6 above).
+
+  hoverLayoutRafId ??= common.requestFrame(() => {
+    hoverLayoutRafId = undefined;
+
+    updateHoverLayout();
+  });
+};
+
+const updateHoverLayout = (): void => {
   // Move uPlot's cursor to where the mouse pointer (or the pen) now is, if we are hovered by a mouse (or a pen), which
   // updates our hover (see our setCursor hook in createPlot()), or just update our hover otherwise (see Note #4 above).
 
@@ -8330,7 +8347,7 @@ const onHoverLayoutChange = (): void => {
   const mainDiv = mainDivRef.value;
 
   if (!plot || !currentHover?.local || !rect || !mainDiv || (isDirectPointer(lastPointerType) && !penHovering)) {
-    queueHoverUpdate();
+    updateHover();
 
     return;
   }
@@ -8345,7 +8362,8 @@ const onHoverLayoutChange = (): void => {
 
 const trackHoverLayout = (track: boolean): void => {
   // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), stopping
-  // tracking those of the window that we were tracking, if any, whatever our document now is.
+  // tracking those of the window that we were tracking, if any, whatever our document now is, and forgetting about any
+  // pending hover layout change (see Note #6 above), which doesn't matter anymore once we don't show a hover.
 
   if (track === (hoverLayoutWindow !== null)) {
     return;
@@ -8361,6 +8379,12 @@ const trackHoverLayout = (track: boolean): void => {
     hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutChange);
 
     hoverLayoutWindow = null;
+
+    if (hoverLayoutRafId !== undefined) {
+      common.cancelFrame(hoverLayoutRafId);
+
+      hoverLayoutRafId = undefined;
+    }
   }
 };
 
