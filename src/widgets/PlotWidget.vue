@@ -608,7 +608,9 @@ const props = withDefaults(
      * whenever the user changes it using the context menu of any of them or this prop of any of them changes. A plot
      * that is created without this prop set adopts the setting of its group. This prop is otherwise only used when it
      * changes, so use `v-model:syncHoverTooltip` to keep it in sync, since setting it to the value it already has
-     * (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise do nothing.
+     * (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise do nothing. Similarly, if
+     * the parent doesn't apply `update:syncHoverTooltip`, then this prop and the setting of the plot differ until this
+     * prop changes.
      */
     syncHoverTooltip?: boolean;
     /**
@@ -7804,7 +7806,10 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 // Note #3: our syncHoverTooltip prop is only used when we get created (see Note #7) and when it changes (see its
 //          watcher below), so our parent must keep it in sync with our setting (see Note #2) to be able to set it to
 //          the value that it already has (e.g., to hide our hover tooltip after we adopted the setting of a group that
-//          we joined while our prop was false).
+//          we joined while our prop was false). If our parent doesn't apply our update:syncHoverTooltip event (e.g., if
+//          it keeps our prop at true after the user or another plot of our group changed our setting to false), then
+//          our prop and our setting differ until our parent changes our prop, at which point we use it (as for our
+//          legend, see legendEnabled).
 // Note #4: our parent may change our syncHoverTooltip and xAxisSync props at the same time (e.g., when restoring some
 //          saved settings), in which case the watchers of both props get triggered in an order that depends on the
 //          order in which our props got set. Our props are all set by then, so if our syncHoverTooltip prop watcher
@@ -7823,7 +7828,9 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 //          after we got it from another plot of our group or the user changed it using our context menu). Giving it to
 //          our group again would have each of its plots give it to all the others when they all use
 //          v-model:syncHoverTooltip (i.e. the number of updates would grow with the square of the number of plots in
-//          our group), so we don't do it then.
+//          our group), so we don't do it then. This doesn't rely on our parent applying our update:syncHoverTooltip
+//          event (see Note #3), since, while we are in a group, our setting is always that of our group (see Note #1),
+//          i.e. comparing our new setting to ours is the same as comparing it to that of our group.
 // Note #7: our parent may set our syncHoverTooltip prop when we get created (e.g., :syncHoverTooltip="false"), in which
 //          case we give our setting to the group that we join then, as if our syncHoverTooltip prop had changed at the
 //          same time as our xAxisSync prop (see Note #4), since our prop watcher would otherwise never use it (unless
