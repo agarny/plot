@@ -763,7 +763,7 @@ const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
 const LEGEND_LEFT_MARGIN = 8; // Margin between our plotting area and our legend.
 const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend (or last X tick label) and the right edge of our container.
-const X_TICK_LABEL_LEFT_MARGIN = 8; // Margin between our first X tick label and the left edge of our container.
+const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum margin between our first X tick label and the left edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
 const LEGEND_MIN_WIDTH = 96; // Minimum width of our legend (i.e. about 8 characters), or we hide it.
 const DEFAULT_LEGEND_RANK = 1000; // Like Plotly's default legend rank.
@@ -2266,6 +2266,8 @@ interface SvgDocument {
   height: number;
 }
 
+const SVG_TEXT_ANCHORS: Record<TickLabel['align'], string> = { left: 'start', center: 'middle', right: 'end' };
+
 const svgNumber = (value: number): string => {
   // Return the given number with at most two decimals, which is more than precise enough for an SVG document.
   // Note: we divide by 100 rather than multiply by 0.01 since the latter would introduce some floating point errors
@@ -2756,7 +2758,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
   const svgTickLabels = tickLabels(u, area).map(
     (tickLabel: TickLabel) =>
-      `<text x="${svgNumber(tickLabel.x / scale)}" y="${svgNumber(tickLabel.y / scale)}" text-anchor="${tickLabel.align === 'center' ? 'middle' : 'end'}">${escapeXml(tickLabel.text)}</text>`
+      `<text x="${svgNumber(tickLabel.x / scale)}" y="${svgNumber(tickLabel.y / scale)}" text-anchor="${SVG_TEXT_ANCHORS[tickLabel.align]}">${escapeXml(tickLabel.text)}</text>`
   );
 
   res.push(
@@ -5997,6 +5999,7 @@ const formatNumber = (value: number, format: NumberFormat): string => {
 
 interface AxisTicks {
   label: (split: number) => string;
+  firstTickAtStart: boolean; // Whether our first tick is at the start of our axis (e.g., when our zoom is reset).
 }
 
 const axisTicks: Partial<Record<AxisKey, AxisTicks>> = {};
@@ -6054,10 +6057,14 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     };
 
     const setSplits = (splits: number[], label: (split: number) => string): number[] => {
-      // Keep track of how to label our splits (see axisValues()) and return them.
+      // Keep track of how to label our splits (see axisValues()) and of whether our first split is at the start of our
+      // axis (give or take floating point errors, see yAxisSize()), and return them.
+
+      const firstSplit = splits[0];
 
       axisTicks[axisKey] = {
-        label
+        label,
+        firstTickAtStart: firstSplit !== undefined && Math.abs(firstSplit - min) <= 1e-9 * range
       };
 
       return splits;
@@ -6230,7 +6237,7 @@ interface TickLabel {
   text: string;
   x: number;
   y: number;
-  align: 'center' | 'right';
+  align: 'left' | 'center' | 'right';
 }
 
 const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
@@ -6238,7 +6245,12 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   // alphabetic baseline X_TICK_LABEL_BASELINE pixels below our plotting area for our X axis and, for our Y axis,
   // Y_TICK_LABEL_GAP pixels to the left of our plotting area and with their alphabetic baseline Y_TICK_LABEL_BASELINE
   // pixels below their tick.
-  // Note: like uPlot, we position our tick labels at whole pixels.
+  // Note #1: like uPlot, we position our tick labels at whole pixels.
+  // Note #2: we only make room for our first X tick label to the left of our plotting area if its tick is at the start
+  //          of our X axis (see yAxisSize()), since our plotting area would otherwise keep changing size when panning.
+  //          So, if our first X tick label would go past (or too close to) the left edge of our container, then we left
+  //          align it at X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second
+  //          X tick label, we don't show it.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6259,6 +6271,26 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
       });
     }
   });
+
+  const [firstXLabel, secondXLabel] = res;
+
+  if (firstXLabel) {
+    const minLeft = Math.round(X_TICK_LABEL_LEFT_MARGIN * pxRatio);
+    const firstXLabelWidth = textWidth(firstXLabel.text, tickFont()) * pxRatio;
+
+    if (firstXLabel.x - 0.5 * firstXLabelWidth < minLeft) {
+      const secondXLabelLeft = secondXLabel
+        ? secondXLabel.x - 0.5 * textWidth(secondXLabel.text, tickFont()) * pxRatio
+        : Number.POSITIVE_INFINITY;
+
+      if (minLeft + firstXLabelWidth + TICK_LABEL_MIN_SPACING * pxRatio <= secondXLabelLeft) {
+        firstXLabel.x = minLeft;
+        firstXLabel.align = 'left';
+      } else {
+        res.shift();
+      }
+    }
+  }
 
   yAxis?._splits?.forEach((split: number, index: number) => {
     const text = tickValues.y[index];
@@ -6445,15 +6477,17 @@ const yAxisTitleSize = (): number => {
 const yAxisSize = (): number => {
   // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
   // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need). Either
-  // way, our left margin (i.e. our Y axis, its title, and our left padding) must also leave room for half our first X
-  // tick label (since it is centred on its tick), with a margin on its left side, like our right margin does for our
-  // last X tick label (see rightMargin()).
+  // way, if our first X tick is at the start of our X axis (e.g., when our zoom is reset), then our left margin (i.e.
+  // our Y axis, its title, and our left padding) must also leave room for half our first X tick label (since it is
+  // centred on its tick), with a margin on its left side, like our right margin does for our last X tick label (see
+  // rightMargin()).
   // Note #1: uPlot computes our tick labels (see axisValues()) before the size of our axis, and that of our X axis
   //          before that of our Y axis, so our X and Y tick labels are up to date.
   // Note #2: our first X tick label is not part of our natural Y axis size, and therefore of our shared left margin
   //          (see updateMarginsAsync()).
-  // Note #3: like our last X tick label, we make room for half our first X tick label even if its tick is not at the
-  //          left end of our X axis, so that our plotting area doesn't change size whenever we pan along our X axis.
+  // Note #3: we only make room for our first X tick label if its tick is at the start of our X axis, so that our
+  //          plotting area doesn't keep changing size when panning along our X axis (since our first X tick then moves
+  //          with it). Otherwise, our first X tick label is kept inside our container (see tickLabels()).
 
   let maxWidth = 0;
 
@@ -6467,7 +6501,7 @@ const yAxisSize = (): number => {
   const size = sharedMargins
     ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize() - leftPadding())
     : naturalYAxisSize;
-  const firstXValue = tickValues.x[0];
+  const firstXValue = axisTicks.x?.firstTickAtStart ? tickValues.x[0] : undefined;
   const firstXTickLabelSize = firstXValue ? 0.5 * textWidth(firstXValue, tickFont()) + X_TICK_LABEL_LEFT_MARGIN : 0;
 
   return Math.max(size, Math.ceil(firstXTickLabelSize - yAxisTitleSize() - leftPadding()));
