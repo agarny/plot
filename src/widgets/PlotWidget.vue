@@ -398,8 +398,9 @@ export interface PlotAxis {
   /**
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, picked again when
-   * zooming or panning) and labelled with their labels rather than with numbers. To keep its ticks when it gets updated
-   * (e.g., with live data), give the same object, so that its values only get processed once.
+   * zooming or panning) and labelled with their labels rather than with numbers, and the hover tooltip shows the label
+   * of a hovered value that has one rather than the value itself. To keep its ticks when it gets updated (e.g., with
+   * live data), give the same object, so that its values only get processed once.
    */
   labels?: PlotAxisLabels;
   /**
@@ -7993,9 +7994,16 @@ vue.watch(hoverTooltipSynced, (synced: boolean) => {
   }
 });
 
-const formatHoverValue = (value: number): string => {
-  // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
-  // of precision.
+const formatHoverValue = (axisKey: AxisKey, value: number): string => {
+  // Return the label of the given value along the given axis, if it has one (see PlotAxis.labels), or, like Plotly,
+  // format it using the value itself as the tick spacing and adding four digits of precision.
+
+  const labels = dataAxis(axisKey)?.labels;
+  const label = labels ? axisLabelsUtils.labelOf(axisLabelsUtils.sortedAxisLabels(labels), value) : undefined;
+
+  if (label !== undefined) {
+    return label;
+  }
 
   const absValue = Math.abs(value) || 1;
   const format = numberFormat(absValue, absValue);
@@ -8275,7 +8283,7 @@ const updateHover = (): void => {
     rows.push({
       seriesIndex,
       name: legendItem.name,
-      value: formatHoverValue(actualValue('y', yValues[index] as number)),
+      value: formatHoverValue('y', actualValue('y', yValues[index] as number)),
       legendItem
     });
   }
@@ -8334,7 +8342,7 @@ const updateHover = (): void => {
     guideX,
     guideWidth: guideWidth / pxRatio,
     points,
-    x: formatHoverValue(actualValue('x', xValue)),
+    x: formatHoverValue('x', actualValue('x', xValue)),
     rows: rows.slice(0, HOVER_TOOLTIP_MAX_ROWS),
     otherRows: Math.max(0, rows.length - HOVER_TOOLTIP_MAX_ROWS)
   };
