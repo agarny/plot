@@ -6248,10 +6248,10 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   // pixels below their tick.
   // Note #1: like uPlot, we position our tick labels at whole pixels.
   // Note #2: we only make room for our first X tick label to the left of our plotting area if its tick is at the start
-  //          of our X axis (see yAxisSize()), since our plotting area would otherwise keep changing size when panning.
-  //          So, if our first X tick label would go past (or too close to) the left edge of our container, then we left
-  //          align it at X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second
-  //          X tick label, we don't show it.
+  //          of our X axis and we are not in an X axis alignment group (see yAxisSize()). So, if our first X tick label
+  //          would go past (or too close to) the left edge of our container, then we left align it at
+  //          X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second X tick
+  //          label, we don't show it.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6478,17 +6478,20 @@ const yAxisTitleSize = (): number => {
 const yAxisSize = (): number => {
   // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
   // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need). Either
-  // way, if our first X tick is at the start of our X axis (e.g., when our zoom is reset), then our left margin (i.e.
-  // our Y axis, its title, and our left padding) must also leave room for half our first X tick label (since it is
-  // centred on its tick), with a margin on its left side, like our right margin does for our last X tick label (see
-  // rightMargin()).
+  // way, if our first X tick is at the start of our X axis (e.g., when our zoom is reset) and we are not in an X axis
+  // alignment group, then our left margin (i.e. our Y axis, its title, and our left padding) must also leave room for
+  // half our first X tick label (since it is centred on its tick), with a margin on its left side, like our right
+  // margin does for our last X tick label (see rightMargin()).
   // Note #1: uPlot computes our tick labels (see axisValues()) before the size of our axis, and that of our X axis
   //          before that of our Y axis, so our X and Y tick labels are up to date.
-  // Note #2: our first X tick label is not part of our natural Y axis size, and therefore of our shared left margin
-  //          (see updateMarginsAsync()).
-  // Note #3: we only make room for our first X tick label if its tick is at the start of our X axis, so that our
+  // Note #2: we only make room for our first X tick label if its tick is at the start of our X axis, so that our
   //          plotting area doesn't keep changing size when panning along our X axis (since our first X tick then moves
-  //          with it). Otherwise, our first X tick label is kept inside our container (see tickLabels()).
+  //          with it).
+  // Note #3: we don't make room for our first X tick label if we are in an X axis alignment group since that room
+  //          cannot be part of our natural Y axis size, and therefore of our shared left margin (see
+  //          updateMarginsAsync()), so our plotting area would otherwise no longer line up with that of the other plots
+  //          in our group.
+  // Note #4: if we don't make room for our first X tick label, then it is kept inside our container (see tickLabels()).
 
   let maxWidth = 0;
 
@@ -6502,7 +6505,7 @@ const yAxisSize = (): number => {
   const size = sharedMargins
     ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize() - leftPadding())
     : naturalYAxisSize;
-  const firstXValue = axisTicks.x?.firstTickAtStart ? tickValues.x[0] : undefined;
+  const firstXValue = axisTicks.x?.firstTickAtStart && props.xAxisAlign === undefined ? tickValues.x[0] : undefined;
   const firstXTickLabelSize = firstXValue ? 0.5 * textWidth(firstXValue, tickFont()) + X_TICK_LABEL_LEFT_MARGIN : 0;
 
   return Math.max(size, Math.ceil(firstXTickLabelSize - yAxisTitleSize() - leftPadding()));
