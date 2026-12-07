@@ -8246,6 +8246,11 @@ const updateHover = (): void => {
     updateOverlayThemeStyle();
   }
 
+  // Track the scrolling of the shadow roots in which we are now laid out, in case we got moved since we last updated
+  // our hover (see Note #9 of hoverLayoutWindow).
+
+  syncHoverLayoutShadowRoots();
+
   hoverMainDivRect = mainDivRect;
   hover.value = {
     local,
@@ -8414,7 +8419,13 @@ const flushHoverUpdate = (): void => {
 // Note #9: a scroll event is not composed, so the scroll event of a scroller that is in a shadow tree (e.g., that of a
 //          web component into which we are slotted and which scrolls its contents) doesn't get out of its shadow root,
 //          i.e. it never gets to the window of our document (see Note #2 above). So, we also listen to it on each of
-//          the shadow roots in which we are laid out (see common.layoutShadowRoots()) when we start showing a hover.
+//          the shadow roots in which we are laid out (see common.layoutShadowRoots()) while we show a hover. Those
+//          shadow roots may, however, change while we show a hover (e.g., if we get slotted into another web component
+//          or moved into one). So, we track them again whenever we update our hover (see updateHover()), as well as
+//          whenever one of the slots of the shadow roots that we track has its assigned nodes changed (e.g., because we
+//          left it). Indeed, if we got re-slotted, then the slot that we left fires a slotchange event, which, like a
+//          scroll event, is not composed, so we listen to it on those shadow roots too. We then also update our hover
+//          if we have moved (see onHoverLayoutSlotChange()).
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 let hoverLayoutShadowRoots: ShadowRoot[] = []; // The shadow roots whose scrolling we track (see Note #9 above).
@@ -8445,6 +8456,14 @@ const onHoverLayoutResize = (): void => {
   // Update our hover since the window got resized (see Note #3 above).
 
   queueHoverLayoutUpdate(false);
+};
+
+const onHoverLayoutSlotChange = (): void => {
+  // Track the scrolling of the shadow roots in which we are now laid out, since we may have been re-slotted, and update
+  // our hover if it has moved us (see Note #9 above).
+
+  syncHoverLayoutShadowRoots();
+  queueHoverLayoutUpdate(true);
 };
 
 const onHoverLayoutScroll = (event: Event): void => {
@@ -8511,12 +8530,50 @@ const updateHoverLayout = (): void => {
   flushHoverUpdate();
 };
 
+const trackHoverLayoutShadowRoot = (shadowRoot: ShadowRoot, track: boolean): void => {
+  // Start or stop tracking the scrolling of the given shadow root and the slot changes in it (see Note #9 above).
+
+  if (track) {
+    shadowRoot.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
+    shadowRoot.addEventListener('slotchange', onHoverLayoutSlotChange, { passive: true });
+  } else {
+    shadowRoot.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+    shadowRoot.removeEventListener('slotchange', onHoverLayoutSlotChange);
+  }
+};
+
+const syncHoverLayoutShadowRoots = (): void => {
+  // Track the shadow roots in which we are now laid out, and stop tracking those in which we are not laid out anymore
+  // (see Note #9 above), if we track the layout of our hover.
+
+  if (!hoverLayoutWindow) {
+    return;
+  }
+
+  const mainDiv = mainDivRef.value;
+  const shadowRoots = mainDiv ? common.layoutShadowRoots(mainDiv) : [];
+
+  for (const shadowRoot of hoverLayoutShadowRoots) {
+    if (!shadowRoots.includes(shadowRoot)) {
+      trackHoverLayoutShadowRoot(shadowRoot, false);
+    }
+  }
+
+  for (const shadowRoot of shadowRoots) {
+    if (!hoverLayoutShadowRoots.includes(shadowRoot)) {
+      trackHoverLayoutShadowRoot(shadowRoot, true);
+    }
+  }
+
+  hoverLayoutShadowRoots = shadowRoots;
+};
+
 const trackHoverLayout = (track: boolean): void => {
   // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), as well as the
-  // pointer moves over it (see Note #8 above) and the scrolling of the shadow roots in which we are laid out (see
-  // Note #9 above), stopping tracking those of the window and shadow roots that we were tracking, if any, whatever our
-  // document and shadow roots now are, and forgetting about any pending hover layout change (see Note #6 above), which
-  // doesn't matter anymore once we don't show a hover.
+  // pointer moves over it (see Note #8 above) and the shadow roots in which we are laid out (see Note #9 above),
+  // stopping tracking those of the window and shadow roots that we were tracking, if any, whatever our document and
+  // shadow roots now are, and forgetting about any pending hover layout change (see Note #6 above), which doesn't
+  // matter anymore once we don't show a hover.
 
   if (track === (hoverLayoutWindow !== null)) {
     return;
@@ -8526,22 +8583,19 @@ const trackHoverLayout = (track: boolean): void => {
     const mainDiv = mainDivRef.value;
 
     hoverLayoutWindow = mainDiv?.ownerDocument.defaultView ?? window;
-    hoverLayoutShadowRoots = mainDiv ? common.layoutShadowRoots(mainDiv) : [];
 
     hoverLayoutWindow.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
     hoverLayoutWindow.addEventListener('resize', onHoverLayoutResize, { passive: true });
     hoverLayoutWindow.addEventListener('pointermove', trackPointerClient, { capture: true, passive: true });
 
-    for (const shadowRoot of hoverLayoutShadowRoots) {
-      shadowRoot.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
-    }
+    syncHoverLayoutShadowRoots();
   } else {
     hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
     hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutResize);
     hoverLayoutWindow?.removeEventListener('pointermove', trackPointerClient, { capture: true });
 
     for (const shadowRoot of hoverLayoutShadowRoots) {
-      shadowRoot.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+      trackHoverLayoutShadowRoot(shadowRoot, false);
     }
 
     hoverLayoutWindow = null;
