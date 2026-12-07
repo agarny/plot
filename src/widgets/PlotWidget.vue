@@ -8355,7 +8355,12 @@ const flushHoverUpdate = (): void => {
 //          that moves us when it gets scrolled, as for a parallax effect or a frozen header). So, we only update our
 //          hover if we have moved since we last updated it (see hoverMainDivRect and onHoverLayoutScroll()), which we
 //          check in our animation frame callback (see Note #6 below), i.e. once the browser has updated its
-//          scroll-driven animations and the scroll event listeners of the page have been called.
+//          scroll-driven animations and the scroll event listeners of the page have been called. Our hover may,
+//          however, have been updated in the same frame as, but before, our animation frame callback (see Note #8
+//          below), in which case we wouldn't see that we have moved. This doesn't matter if our hover doesn't follow a
+//          mouse pointer (or a pen), since updateHover() then takes our new position into account, but it would
+//          otherwise leave uPlot's cursor where it was over our plotting area (see Note #4 below). So, we always update
+//          our hover if it follows a mouse pointer (or a pen), which only ever happens in one plot at a time.
 // Note #3: a resize of our container gets handled through our plot being resized (see onMounted()), but the window may
 //          get resized without our container being resized (e.g., the visible part of our plotting area may change).
 //          Also, our container may get resized at the same time as the window, in which case we get told about the
@@ -8408,8 +8413,9 @@ let hoverLayoutMoveOnly = true; // Whether our pending hover layout change may n
 
 const queueHoverLayoutUpdate = (moveOnly: boolean): void => {
   // Coalesce multiple hover layout changes into a single common.requestFrame() callback (see Note #6 above), in which
-  // we update our hover unless all of those changes were the scrolling of scrollers that are not our ancestors and we
-  // haven't moved since we last updated our hover (see Note #2 above).
+  // we update our hover unless all of those changes were the scrolling of scrollers that are not our ancestors, our
+  // hover doesn't follow a mouse pointer (or a pen), and we haven't moved since we last updated our hover (see Note #2
+  // above).
 
   hoverLayoutMoveOnly &&= moveOnly;
 
@@ -8419,7 +8425,7 @@ const queueHoverLayoutUpdate = (moveOnly: boolean): void => {
     hoverLayoutRafId = undefined;
     hoverLayoutMoveOnly = true;
 
-    if (!moveOnly || hasMainDivMoved()) {
+    if (!moveOnly || hoverFollowsPointer() || hasMainDivMoved()) {
       updateHoverLayout();
     }
   });
@@ -8459,6 +8465,15 @@ const hasMainDivMoved = (): boolean => {
   );
 };
 
+const hoverFollowsPointer = (): boolean => {
+  // Return whether our hover follows a mouse pointer (or a pen that hovers us), i.e. whether we are hovered by it and
+  // know where it is (see Note #4 and Note #8 above).
+
+  return (
+    hover.value?.local === true && pointerClient !== undefined && (!isDirectPointer(lastPointerType) || penHovering)
+  );
+};
+
 const updateHoverLayout = (): void => {
   // Move uPlot's cursor to where the mouse pointer (or the pen) now is (see Note #8 above), if we are hovered by a
   // mouse (or a pen), which updates our hover (see our setCursor hook in createPlot()), or just update our hover
@@ -8470,14 +8485,7 @@ const updateHoverLayout = (): void => {
   const rect = plotRect.value;
   const mainDiv = mainDivRef.value;
 
-  if (
-    !plot ||
-    !hover.value?.local ||
-    !pointerClient ||
-    !rect ||
-    !mainDiv ||
-    (isDirectPointer(lastPointerType) && !penHovering)
-  ) {
+  if (!plot || !rect || !mainDiv || !pointerClient || !hoverFollowsPointer()) {
     flushHoverUpdate();
 
     return;
