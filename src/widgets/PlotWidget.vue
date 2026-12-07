@@ -6246,7 +6246,9 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   //          close to) the right edge of our container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from
   //          that edge or, if it would then be too close to the X tick label before it, we don't show it.
   // Note #3: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
-  //          right align it if it wouldn't then go past (or too close to) the left edge of our container.
+  //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
+  //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
+  //          edge of our container, so that as much of it as possible is shown, starting with its beginning.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6315,6 +6317,9 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
         lastXLabel.align = 'right';
       } else if (previousXLabel) {
         res.pop();
+      } else {
+        lastXLabel.x = minLeft;
+        lastXLabel.align = 'left';
       }
     }
   }
