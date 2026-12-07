@@ -774,14 +774,15 @@ const CSV_EXPORT_YIELD_INTERVAL = 25; // Time (in milliseconds) after which we y
 
 // Resize handling.
 
-const resize = (): void => {
-  // Resize our plot to fit its container, if it has a valid size.
+const resize = (): boolean => {
+  // Resize our plot to fit its container, if it has a valid size, and return whether we had to update our plot or its
+  // size.
 
   const width = mainDivRef.value?.clientWidth || 0;
   const height = mainDivRef.value?.clientHeight || 0;
 
   if (width <= 0 || height <= 0) {
-    return;
+    return false;
   }
 
   containerWidth.value = width;
@@ -790,9 +791,17 @@ const resize = (): void => {
 
   if (!plot || isPlotOutdated) {
     updatePlot();
-  } else if (plot.width !== width || plot.height !== height) {
-    setPlotSize(plot, width, height);
+
+    return true;
   }
+
+  if (plot.width !== width || plot.height !== height) {
+    setPlotSize(plot, width, height);
+
+    return true;
+  }
+
+  return false;
 };
 
 const relayoutPlot = (): void => {
@@ -8367,7 +8376,8 @@ const flushHoverUpdate = (): void => {
 //          resize of the window (in our animation frame callback) before our resize observer tells us about that of our
 //          container (after layout). So, we resize our plot first, so that we don't check where the mouse pointer is
 //          against our old plotting area (e.g., we would otherwise move uPlot's cursor outside our new plotting area if
-//          the window got narrower). Our resize observer then has nothing left to do.
+//          the window got narrower). Our resize observer then has nothing left to do, which it can tell from our plot
+//          already having the size of our container (see onMounted()).
 // Note #4: if we are hovered by a mouse, then the mouse pointer remains where it was in client coordinates, unlike our
 //          plotting area, which uPlot only takes into account the next time that the mouse pointer moves, i.e. uPlot's
 //          cursor (and therefore our hover, see updateHover()) would otherwise follow our plotting area, and we would
@@ -9043,12 +9053,13 @@ vue.onMounted(() => {
   //       need to coalesce our resizes since a resize observer gets notified at most once per frame.
 
   stopTrackingContainerSize = trackElementSize(mainDivRef, () => {
-    resize();
+    // Resize our plot and, if we had to and we show a hover, update our hover, since our plotting area may have moved
+    // or changed size while the mouse pointer (or the pen) remained where it was in client coordinates (see Note #4 of
+    // hoverLayoutWindow). If we didn't have to resize our plot, then it was already resized, and our hover updated, in
+    // our animation frame callback when the window got resized (see Note #3 of hoverLayoutWindow), so there is no need
+    // to update our hover again.
 
-    // Update our hover if we show one, since our plotting area may have moved or changed size while the mouse pointer
-    // (or the pen) remained where it was in client coordinates (see Note #4 of hoverLayoutWindow).
-
-    if (hoverLayoutWindow) {
+    if (resize() && hoverLayoutWindow) {
       updateHoverLayout();
     }
   });
