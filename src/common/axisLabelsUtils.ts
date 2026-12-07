@@ -379,6 +379,14 @@ export const pickLabelIndices = (
   //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8) while the previous step has several
   //          of them that don't fit (e.g., 0 and 2, or 6 and 8, for 2) or that are too many (given our maximum number
   //          of labels).
+  // Note #3: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels are also
+  //          picked when labels are appended in order (e.g., with live data which values are sorted). However, if a
+  //          label is merged into our labels (e.g., with live data which values are not sorted, such as categories that
+  //          are not appended in order), then the index of every label after it goes up by one, so other labels may get
+  //          picked (e.g., with a step of 2, every label in view after it would get replaced with its neighbour). We
+  //          cannot avoid this while keeping our labels evenly spaced, since picking them by their index in the given
+  //          labels (i.e. in the order they were given in) would pick labels that are anywhere along our axis, and many
+  //          of them would then not fit.
 
   if (first > last) {
     return [];
