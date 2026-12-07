@@ -2755,7 +2755,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
   res.push(`<g transform="scale(${scale})">`);
 
-  // Our tick labels (see tickLabels()).
+  // Our tick labels (see tickLabels()), with the font size that we draw them with (see tickFontSize()).
 
   const svgTickLabels = tickLabels(u, area).map(
     (tickLabel: TickLabel) =>
@@ -2763,7 +2763,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   );
 
   res.push(
-    `<g font-family="${escapeXml(fontFamily)}" font-size="${TICK_FONT_SIZE}" fill="${escapeXml(colors.tickLabel)}">${svgTickLabels.join('')}</g>`
+    `<g font-family="${escapeXml(fontFamily)}" font-size="${svgNumber(tickFontSize(scale))}" fill="${escapeXml(colors.tickLabel)}">${svgTickLabels.join('')}</g>`
   );
 
   // Our axis titles, plot title, and legend, which we render on top of our plot.
@@ -6274,7 +6274,7 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   const maxRight = Math.round(u.width * pxRatio) - Math.round(X_TICK_LABEL_RIGHT_MARGIN * pxRatio);
   const minSpacing = TICK_LABEL_MIN_SPACING * pxRatio;
   const xLabelExtent = (xLabel: TickLabel): [start: number, end: number] => {
-    const xLabelWidth = textWidth(xLabel.text, tickFont()) * pxRatio;
+    const xLabelWidth = textWidth(xLabel.text, tickFont(pxRatio)) * pxRatio;
     const start =
       xLabel.align === 'left'
         ? xLabel.x
@@ -6349,7 +6349,8 @@ const drawTickLabels = (u: uPlot): void => {
     return;
   }
 
-  // Draw our tick labels, using the same font as uPlot would (i.e. with a font size in whole canvas pixels).
+  // Draw our tick labels, using the same font as uPlot would (i.e. with a font size in whole canvas pixels, see
+  // tickFontSize()).
   // Note: uPlot caches the state of its context, so we must restore it once we are done.
 
   const context = u.ctx;
@@ -6374,10 +6375,22 @@ const drawTickLabels = (u: uPlot): void => {
 
 let fontFamily = 'sans-serif';
 
-const tickFont = (): string => {
-  // Return the font of our tick labels, i.e. OpenCOR's font (see createPlot()) at TICK_FONT_SIZE pixels.
+const tickFontSize = (pxRatio: number = uPlot.pxRatio): number => {
+  // Return the size (in CSS pixels) of the font of our tick labels, i.e. TICK_FONT_SIZE pixels rounded to whole pixels
+  // of the given pixel ratio, since this is the font size that we draw our tick labels with (see drawTickLabels()),
+  // like uPlot would.
+  // Note: at a non-integer pixel ratio, this is not quite TICK_FONT_SIZE pixels (e.g., at a pixel ratio of 1.25, it is
+  //       11.2 pixels, i.e. 14 canvas pixels, rather than 11 pixels), so measuring our tick labels at TICK_FONT_SIZE
+  //       pixels would make them narrower than they are drawn (e.g., by about 1.8%), and an X tick label that we clamp
+  //       to an edge of our container could then still go past it or touch its neighbour (see tickLabels()).
 
-  return `${TICK_FONT_SIZE}px ${fontFamily}`;
+  return Math.round(TICK_FONT_SIZE * pxRatio) / pxRatio;
+};
+
+const tickFont = (pxRatio: number = uPlot.pxRatio): string => {
+  // Return the font of our tick labels, i.e. OpenCOR's font (see createPlot()) at tickFontSize() pixels.
+
+  return `${tickFontSize(pxRatio)}px ${fontFamily}`;
 };
 
 let measureContext: CanvasRenderingContext2D | null | undefined;
