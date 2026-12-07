@@ -151,7 +151,9 @@ const AXIS_TITLES: Record<DataKind, [x: string, y: string]> = {
 
 // The labels of our labelled data, i.e. the time of day of each X value (one second per 0.01 of X, from 3:42:40.863 PM)
 // and the level of each Y value. Our time labels are computed when they are read (since there is one per point, i.e.
-// possibly millions of them), and both are cached, so that our plot only processes them once (see PlotAxis.labels).
+// possibly millions of them), and both are cached, so that our plot only processes them once (see PlotAxis.labels). Our
+// time labels are cached per X values, which they don't keep in memory once these are no longer used (e.g., once our
+// data has been generated again).
 
 const START_TIME = Date.UTC(2019, 11, 17, 15, 42, 40, 863);
 const LEVEL_NAMES = ['Very low', 'Low', 'Rather low', 'Medium', 'Rather high', 'High', 'Very high'];
@@ -162,7 +164,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
   fractionalSecondDigits: 3
 });
-let xLabelsCache: PlotAxisLabels | undefined;
+const xLabelsCache = new WeakMap<Float64Array, PlotAxisLabels>();
 const yLabelsCache = new Map<number, PlotAxisLabels>();
 
 const xLabels = (x: Float64Array): PlotAxisLabels => {
@@ -177,7 +179,9 @@ const xLabels = (x: Float64Array): PlotAxisLabels => {
   //          labels. Our labels are not listed as our own keys, though (e.g., by Object.keys()), since there may be
   //          millions of them.
 
-  if (xLabelsCache?.values.length !== x.length) {
+  let res = xLabelsCache.get(x);
+
+  if (!res) {
     const labelIndex = (property: string | symbol): number => {
       const index = typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property) ? Number(property) : -1;
 
@@ -195,10 +199,12 @@ const xLabels = (x: Float64Array): PlotAxisLabels => {
         labelIndex(property) >= 0 || Reflect.has(target, property)
     });
 
-    xLabelsCache = { values: x, texts };
+    res = { values: x, texts };
+
+    xLabelsCache.set(x, res);
   }
 
-  return xLabelsCache;
+  return res;
 };
 
 const yLabels = (scale: number): PlotAxisLabels => {
