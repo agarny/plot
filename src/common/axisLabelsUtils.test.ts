@@ -261,9 +261,20 @@ describe('pickLabelIndices()', () => {
     expect(pickLabelIndices(6, 8, 100, () => false, 42)).toEqual([8]);
   });
 
-  it('shows the single label of a step without checking that it fits', () => {
-    expect(pickLabelIndices(11, 19, 100, () => false)).toEqual([15]);
-    expect(pickLabelIndices(41, 59, 100, () => false)).toEqual([50]);
+  it('shows the middle label rather than the single label of a step, without checking that it fits', () => {
+    let fitCalled = false;
+    const fit = (indices: number[]): boolean => {
+      fitCalled ||= indices.length === 1;
+
+      return false;
+    };
+
+    expect(pickLabelIndices(0, 3, 100, fit)).toEqual([2]);
+    expect(pickLabelIndices(0, 3, 100, fit, 1)).toEqual([1]);
+    expect(pickLabelIndices(11, 19, 100, fit)).toEqual([15]);
+    expect(pickLabelIndices(41, 59, 100, fit)).toEqual([50]);
+    expect(pickLabelIndices(5, 5, 100, fit, 7)).toEqual([5]);
+    expect(fitCalled).toBe(false);
   });
 
   it('shows the middle label when there can only be one, without checking that it fits', () => {

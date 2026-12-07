@@ -197,14 +197,15 @@ export const pickLabelIndices = (
   // the smallest "nice" step (i.e. 1, 2, or 5 times a power of ten) for which there are at most the given maximum
   // number of labels and for which they fit (see the given function). Our labels are those which index is a multiple of
   // n, so that the same labels are picked when panning, rather than labels that depend on which label is the first one
-  // in view. If no step has labels that fit, then we return the given middle label (e.g., the label nearest the middle
-  // of the view, see nearestLabelIndex()), so that there is still a label and that it is as far as possible from the
-  // ends of the view (where it might not be fully shown). A single label always fits (it cannot overlap another one),
-  // hence we don't check it.
+  // in view. If no step has at least two labels that fit, then we return the given middle label (e.g., the label
+  // nearest the middle of the view, see nearestLabelIndex()), so that there is still a label and that it is as far as
+  // possible from the ends of the view (where it might not be fully shown), rather than the single label of a step,
+  // which may be at one of those ends. A single label cannot overlap another one, so it always fits.
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
-  // Note #2: no step has labels that fit if a step has no multiple between our first and last indices (e.g., 5 between
-  //          6 and 8) while the previous step has several of them that don't fit (e.g., 6 and 8 for 2) or that are too
-  //          many (given our maximum number of labels).
+  // Note #2: no step has at least two labels that fit if a step has at most one multiple between our first and last
+  //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8) while the previous step has several
+  //          of them that don't fit (e.g., 0 and 2, or 6 and 8, for 2) or that are too many (given our maximum number
+  //          of labels).
 
   if (first > last) {
     return [];
@@ -224,11 +225,11 @@ export const pickLabelIndices = (
       indices.push(index);
     }
 
-    if (!indices.length) {
+    if (indices.length <= 1) {
       return [Math.min(Math.max(middle, first), last)];
     }
 
-    if (indices.length === 1 || fit(indices)) {
+    if (fit(indices)) {
       return indices;
     }
 
