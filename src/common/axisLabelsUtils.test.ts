@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'bun:test';
+
+import {
+  type SortedAxisLabels,
+  labelIndicesBetween,
+  labelOf,
+  pickLabelIndices,
+  sortedAxisLabels
+} from './axisLabelsUtils';
+
+// Some helpers.
+
+const textsOf = (labels: SortedAxisLabels): string[] =>
+  Array.from({ length: labels.length }, (_value, index: number) => labels.text(index));
+
+// sortedAxisLabels().
+
+describe('sortedAxisLabels()', () => {
+  it('keeps sorted labels as they are', () => {
+    const res = sortedAxisLabels({ values: [1, 2, 3], texts: ['a', 'b', 'c'] });
+
+    expect(Array.from(res.values).slice(0, res.length)).toEqual([1, 2, 3]);
+    expect(textsOf(res)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('sorts unsorted labels', () => {
+    const res = sortedAxisLabels({ values: Float64Array.from([3, 1, 2]), texts: ['c', 'a', 'b'] });
+
+    expect(Array.from(res.values).slice(0, res.length)).toEqual([1, 2, 3]);
+    expect(textsOf(res)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('ignores non-finite values, missing texts, and repeated values', () => {
+    const res = sortedAxisLabels({
+      values: [2, Number.NaN, 1, 2, Number.POSITIVE_INFINITY, 3, 4],
+      texts: ['b', 'nan', 'a', 'b2', 'inf', 'c']
+    });
+
+    expect(Array.from(res.values).slice(0, res.length)).toEqual([1, 2, 3]);
+    expect(textsOf(res)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('uses sorted values as they are and only reads the texts that are needed', () => {
+    const values = Float64Array.from({ length: 1_000_000 }, (_value, index: number) => index);
+    const readIndices: number[] = [];
+    const texts = new Proxy({ length: values.length } as ArrayLike<string>, {
+      get: (target: ArrayLike<string>, property: string | symbol): unknown => {
+        if (property === 'length') {
+          return target.length;
+        }
+
+        readIndices.push(Number(property));
+
+        return `#${String(property)}`;
+      }
+    });
+    const res = sortedAxisLabels({ values, texts });
+
+    expect(res.values).toBe(values);
+    expect(readIndices).toEqual([]);
+    expect(labelOf(res, 123_456)).toBe('#123456');
+    expect(readIndices).toEqual([123_456]);
+  });
+
+  it('only sorts a labels object once', () => {
+    const labels = { values: [2, 1], texts: ['b', 'a'] };
+
+    expect(sortedAxisLabels(labels)).toBe(sortedAxisLabels(labels));
+  });
+});
+
+// labelIndicesBetween().
+
+describe('labelIndicesBetween()', () => {
+  const labels = sortedAxisLabels({ values: [0, 10, 20, 30, 40], texts: ['a', 'b', 'c', 'd', 'e'] });
+
+  it('returns the labels in range', () => {
+    expect(labelIndicesBetween(labels, 5, 35)).toEqual([1, 3]);
+    expect(labelIndicesBetween(labels, 10, 30)).toEqual([1, 3]);
+    expect(labelIndicesBetween(labels, -100, 100)).toEqual([0, 4]);
+  });
+
+  it('allows for floating point errors at the ends of the range', () => {
+    expect(labelIndicesBetween(labels, 10 + 1e-12, 30 - 1e-12)).toEqual([1, 3]);
+  });
+
+  it('returns an empty range if there are no labels in range', () => {
+    const [first, last] = labelIndicesBetween(labels, 11, 19);
+
+    expect(first).toBeGreaterThan(last);
+  });
+});
+
+// labelOf().
+
+describe('labelOf()', () => {
+  const labels = sortedAxisLabels({ values: [0, 0.1, 1e9 + 0.001, 1e9 + 0.002], texts: ['zero', 'a', 'b', 'c'] });
+
+  it('returns the label of a value', () => {
+    expect(labelOf(labels, 0)).toBe('zero');
+    expect(labelOf(labels, 0.1)).toBe('a');
+    expect(labelOf(labels, 1e9 + 0.002)).toBe('c');
+  });
+
+  it('allows for floating point errors', () => {
+    expect(labelOf(labels, 10 ** Math.log10(0.1))).toBe('a');
+  });
+
+  it('returns nothing for a value without a label', () => {
+    expect(labelOf(labels, 0.05)).toBeUndefined();
+    expect(labelOf(labels, 1e9 + 0.0015)).toBeUndefined();
+    expect(labelOf(labels, 2e9)).toBeUndefined();
+    expect(labelOf(labels, Number.NaN)).toBeUndefined();
+  });
+});
+
+// pickLabelIndices().
+
+describe('pickLabelIndices()', () => {
+  it('returns all the labels if they fit', () => {
+    expect(pickLabelIndices(0, 4, 10, () => true)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('returns no labels if there are none', () => {
+    expect(pickLabelIndices(3, 2, 10, () => true)).toEqual([]);
+  });
+
+  it('returns every nth label, with n a nice step, until they fit', () => {
+    expect(pickLabelIndices(0, 20, 100, (indices: number[]) => indices.length <= 5)).toEqual([0, 5, 10, 15, 20]);
+    expect(pickLabelIndices(3, 27, 100, (indices: number[]) => indices.length <= 3)).toEqual([10, 20]);
+  });
+
+  it('picks the same labels when panning', () => {
+    const fit = (indices: number[]): boolean => indices.length <= 4;
+
+    expect(pickLabelIndices(0, 30, 100, fit)).toEqual([0, 10, 20, 30]);
+    expect(pickLabelIndices(7, 37, 100, fit)).toEqual([10, 20, 30]);
+  });
+
+  it('only looks at as many labels as there can be', () => {
+    let maxNbOfIndices = 0;
+
+    expect(
+      pickLabelIndices(0, 999_999, 10, (indices: number[]) => {
+        maxNbOfIndices = Math.max(maxNbOfIndices, indices.length);
+
+        return true;
+      })
+    ).toHaveLength(10);
+    expect(maxNbOfIndices).toBeLessThanOrEqual(10);
+  });
+
+  it('still shows a label when a bigger step has none in range', () => {
+    expect(pickLabelIndices(6, 8, 100, () => false)).toEqual([6]);
+  });
+});
