@@ -398,9 +398,10 @@ export interface PlotAxis {
   /**
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, picked again when
-   * zooming or panning) and labelled with their labels rather than with numbers, and the hover tooltip shows the label
-   * of a hovered value that has one rather than the value itself. When the data gets updated (e.g., with live data),
-   * give the same object, so that its values only get processed again if they change. Labels can be added to it, by
+   * zooming or panning) and labelled with their labels rather than with numbers (unless none of these values is in
+   * view, in which case the axis has the ticks it would have without labels), and the hover tooltip shows the label of
+   * a hovered value that has one rather than the value itself. When the data gets updated (e.g., with live data), give
+   * the same object, so that its values only get processed again if they change. Labels can be added to it, by
    * appending them to its values and texts or by replacing them, but a label must not be changed in place.
    */
   labels?: PlotAxisLabels;
@@ -6062,6 +6063,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
 
     // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
     // those that are in view, as many as fit, and labelled with their labels.
+    // Note: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
+    //       that it would have without labels, so that it still has ticks and grid lines.
 
     const labels = dataAxis(axisKey)?.labels;
 
@@ -6092,14 +6095,18 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
         return splits;
       };
       const label = (split: number): string => texts.get(split) ?? '';
-      const indices = axisLabelsUtils.pickLabelIndices(
-        first,
-        last,
-        Math.floor(length / TICK_LABEL_MIN_SPACING),
-        (someIndices: number[]) => splitsFit(splitsOf(someIndices), label)
+      const splits = splitsOf(
+        axisLabelsUtils.pickLabelIndices(
+          first,
+          last,
+          Math.floor(length / TICK_LABEL_MIN_SPACING),
+          (someIndices: number[]) => splitsFit(splitsOf(someIndices), label)
+        )
       );
 
-      return setSplits(splitsOf(indices), label);
+      if (splits.length) {
+        return setSplits(splits, label);
+      }
     }
 
     // A logarithmic axis that spans at least one power of ten has ticks at 1, 2, and 5 times each power of ten or, if
