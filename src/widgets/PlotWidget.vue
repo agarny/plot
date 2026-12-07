@@ -204,6 +204,7 @@ import * as vue from 'vue';
 import 'uplot/dist/uPlot.min.css';
 
 import { MarginsAligner } from '../common/alignUtils';
+import * as axisLabelsUtils from '../common/axisLabelsUtils';
 import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
 import type { PlotGroup } from '../common/common';
@@ -370,11 +371,37 @@ export interface PlotMarkerStyle {
 
 export type PlotTitlePosition = 'top' | 'left' | 'right' | 'bottom';
 
+/**
+ * The labels of some values of an axis (e.g., times, dates, or categories), i.e. the text (`texts[i]`) of each value
+ * (`values[i]`). They are plain text (i.e. not HTML). A value that is not finite is ignored, as is any label of a value
+ * after its first one.
+ */
+
+export interface PlotAxisLabels {
+  /**
+   * The values that have a label, ideally sorted in ascending order, as they are then used as they are (otherwise, they
+   * get sorted, once).
+   */
+  values: ArrayLike<number>;
+  /**
+   * The labels of the values. A label is only read when it is shown, so it can be computed when it is read (e.g., using
+   * a `Proxy`), rather than be created for every value up front.
+   */
+  texts: ArrayLike<string>;
+}
+
 /** An axis of the plot. */
 
 export interface PlotAxis {
   /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
   title?: string;
+  /**
+   * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
+   * picked among these values (every nth one, as many as fit without their labels overlapping, picked again when
+   * zooming or panning) and labelled with their labels rather than with numbers. To keep its ticks when it gets updated
+   * (e.g., with live data), give the same object, so that its values only get processed once.
+   */
+  labels?: PlotAxisLabels;
   /**
    * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
    * plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
@@ -6029,6 +6056,48 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
 
       return splits;
     };
+
+    // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
+    // those that are in view, as many as fit, and labelled with their labels.
+
+    const labels = dataAxis(axisKey)?.labels;
+
+    if (labels) {
+      const sortedLabels = axisLabelsUtils.sortedAxisLabels(labels);
+      const [first, last] = axisLabelsUtils.labelIndicesBetween(
+        sortedLabels,
+        isLogAxis ? 10 ** min : min,
+        isLogAxis ? 10 ** max : max
+      );
+      const texts = new Map<number, string>();
+      const splitsOf = (indices: number[]): number[] => {
+        const splits: number[] = [];
+
+        texts.clear();
+
+        for (const index of indices) {
+          const value = sortedLabels.values[index] as number;
+
+          if (!isLogAxis || value > 0) {
+            const split = isLogAxis ? Math.log10(value) : value;
+
+            splits.push(split);
+            texts.set(split, sortedLabels.text(index));
+          }
+        }
+
+        return splits;
+      };
+      const label = (split: number): string => texts.get(split) ?? '';
+      const indices = axisLabelsUtils.pickLabelIndices(
+        first,
+        last,
+        Math.floor(length / TICK_LABEL_MIN_SPACING),
+        (someIndices: number[]) => splitsFit(splitsOf(someIndices), label)
+      );
+
+      return setSplits(splitsOf(indices), label);
+    }
 
     // A logarithmic axis that spans at least one power of ten has ticks at 1, 2, and 5 times each power of ten or, if
     // they don't fit, at every power of ten or at every 2, 5, 10, 20, etc. powers of ten. Otherwise (i.e. for a linear
