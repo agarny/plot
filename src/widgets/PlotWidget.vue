@@ -8396,8 +8396,13 @@ const flushHoverUpdate = (): void => {
 //          where the mouse pointer (or the pen) is using its pointer events instead (see pointerClient), and we also
 //          listen to them on the window of our document, so that we still get told about them if the mouse pointer
 //          leaves our panel while dragging (e.g., to zoom).
+// Note #9: a scroll event is not composed, so the scroll event of a scroller that is in a shadow tree (e.g., that of a
+//          web component into which we are slotted and which scrolls its contents) doesn't get out of its shadow root,
+//          i.e. it never gets to the window of our document (see Note #2 above). So, we also listen to it on each of
+//          the shadow roots in which we are laid out (see common.layoutShadowRoots()) when we start showing a hover.
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
+let hoverLayoutShadowRoots: ShadowRoot[] = []; // The shadow roots whose scrolling we track (see Note #9 above).
 let hoverLayoutRafId: number | undefined;
 let hoverLayoutMoveOnly = true; // Whether our pending hover layout change may not have moved us (see Note #2 above).
 
@@ -8490,8 +8495,9 @@ const updateHoverLayout = (): void => {
 
 const trackHoverLayout = (track: boolean): void => {
   // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), as well as the
-  // pointer moves over it (see Note #8 above), stopping tracking those of the window that we were tracking, if any,
-  // whatever our document now is, and forgetting about any pending hover layout change (see Note #6 above), which
+  // pointer moves over it (see Note #8 above) and the scrolling of the shadow roots in which we are laid out (see
+  // Note #9 above), stopping tracking those of the window and shadow roots that we were tracking, if any, whatever our
+  // document and shadow roots now are, and forgetting about any pending hover layout change (see Note #6 above), which
   // doesn't matter anymore once we don't show a hover.
 
   if (track === (hoverLayoutWindow !== null)) {
@@ -8499,17 +8505,29 @@ const trackHoverLayout = (track: boolean): void => {
   }
 
   if (track) {
-    hoverLayoutWindow = mainDivRef.value?.ownerDocument.defaultView ?? window;
+    const mainDiv = mainDivRef.value;
+
+    hoverLayoutWindow = mainDiv?.ownerDocument.defaultView ?? window;
+    hoverLayoutShadowRoots = mainDiv ? common.layoutShadowRoots(mainDiv) : [];
 
     hoverLayoutWindow.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
     hoverLayoutWindow.addEventListener('resize', onHoverLayoutResize, { passive: true });
     hoverLayoutWindow.addEventListener('pointermove', trackPointerClient, { capture: true, passive: true });
+
+    for (const shadowRoot of hoverLayoutShadowRoots) {
+      shadowRoot.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
+    }
   } else {
     hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
     hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutResize);
     hoverLayoutWindow?.removeEventListener('pointermove', trackPointerClient, { capture: true });
 
+    for (const shadowRoot of hoverLayoutShadowRoots) {
+      shadowRoot.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+    }
+
     hoverLayoutWindow = null;
+    hoverLayoutShadowRoots = [];
     hoverLayoutMoveOnly = true;
 
     if (hoverLayoutRafId !== undefined) {

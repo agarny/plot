@@ -430,6 +430,29 @@ export const isLayoutAncestor = (target: EventTarget | null, element: Element): 
   return false;
 };
 
+// Return the shadow roots in which the given element and its ancestors as they are laid out (see layoutParent() and
+// Note #1 of visibleBounds()) are, from the innermost one to the outermost one, i.e. the shadow roots that a scroll
+// event of a scroller that has moved the element (see isLayoutAncestor()) may not get out of.
+// Note #1: a scroll event is not composed, so if it gets fired in a shadow tree, then it doesn't get out of its shadow
+//          root, i.e. it can only be listened to on that shadow root (or on something in it), and not on our window.
+// Note #2: an element may be assigned to a slot (e.g., of a web component that scrolls its contents), in which case its
+//          layout ancestors from that slot are in the shadow root of the slot rather than in that of the element.
+// Note #3: this must only be called from a browser since it uses the DOM.
+
+export const layoutShadowRoots = (element: Element): ShadowRoot[] => {
+  const res: ShadowRoot[] = [];
+
+  for (let ancestor: Element | null = element; ancestor; ancestor = layoutParent(ancestor)) {
+    const root = ancestor.getRootNode();
+
+    if (root instanceof ShadowRoot && !res.includes(root)) {
+      res.push(root);
+    }
+  }
+
+  return res;
+};
+
 // An empty array of values (e.g., for a plot without any trace).
 
 export const EMPTY_FLOAT64_ARRAY = Object.freeze(new Float64Array(0));

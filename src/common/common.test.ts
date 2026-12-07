@@ -8,6 +8,7 @@ import {
   EMPTY_FLOAT64_ARRAY,
   formatError,
   isLayoutAncestor,
+  layoutShadowRoots,
   observeSize,
   requestFrame,
   sanitiseHtml,
@@ -871,6 +872,49 @@ describe('isLayoutAncestor()', () => {
     expect(isLayoutAncestor(inner, shadowPlot)).toBe(true);
     expect(isLayoutAncestor(outer, shadowPlot)).toBe(true);
     expect(outer.contains(shadowPlot)).toBe(false);
+  });
+});
+
+// layoutShadowRoots().
+
+describe('layoutShadowRoots()', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('returns nothing for an element that is not in a shadow tree', () => {
+    document.body.innerHTML = '<div id="outer"><div id="plot"></div></div>';
+
+    expect(layoutShadowRoots(document.getElementById('plot') as Element)).toEqual([]);
+  });
+
+  it('goes through the slots and the shadow roots in which an element is, from the innermost one outwards', () => {
+    document.body.innerHTML = '<div id="outerHost"></div><div id="host"><div id="plot"></div></div>';
+
+    const outerHost = document.getElementById('outerHost') as Element;
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const outerShadowRoot = outerHost.attachShadow({ mode: 'open' });
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    outerShadowRoot.innerHTML = '<div id="innerHost"></div>';
+
+    const innerHost = outerShadowRoot.getElementById('innerHost') as Element;
+    const innerShadowRoot = innerHost.attachShadow({ mode: 'open' });
+
+    innerShadowRoot.innerHTML = '<div id="shadowPlot"></div>';
+    shadowRoot.innerHTML = '<div style="overflow: auto"><slot></slot></div>';
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    // Our slotted plot is in our document, but it is laid out in the shadow root of its slot, while an element in a
+    // nested shadow root is laid out in that shadow root and in the one of its host.
+
+    expect(layoutShadowRoots(plot)).toEqual([shadowRoot]);
+    expect(layoutShadowRoots(innerShadowRoot.getElementById('shadowPlot') as Element)).toEqual([
+      innerShadowRoot,
+      outerShadowRoot
+    ]);
   });
 });
 
