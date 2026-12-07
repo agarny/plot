@@ -528,6 +528,51 @@ describe('AxisSyncer', () => {
     expect(plot4.hoverTooltips).toEqual([]);
   });
 
+  it('gives its hover tooltip setting to a new group and gets that of an existing group', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer();
+
+    expect(plot1.syncer.groupHoverTooltip(false)).toBe(false);
+    expect(plot2.syncer.groupHoverTooltip(true)).toBe(false);
+    expect(plot3.syncer.groupHoverTooltip(true)).toBe(true);
+
+    plot2.syncer.setHoverTooltip(true);
+
+    expect(plot1.syncer.groupHoverTooltip(false)).toBe(true);
+  });
+
+  it('gives the hover tooltip setting of a group to a plot that joins it after it was changed', () => {
+    // Steps to reproduce https://github.com/opencor/plot/issues/33.
+
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+
+    expect(plot1.syncer.groupHoverTooltip(true)).toBe(true);
+    expect(plot2.syncer.groupHoverTooltip(true)).toBe(true);
+
+    plot1.syncer.setHoverTooltip(false);
+
+    const plot3 = testSyncer(group);
+
+    expect(plot3.syncer.groupHoverTooltip(true)).toBe(false);
+    expect(plot3.hoverTooltips).toEqual([]);
+  });
+
+  it('forgets the hover tooltip setting of a group once it is empty', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+
+    plot1.syncer.setHoverTooltip(false);
+    plot1.syncer.setGroup(undefined, LINEAR);
+
+    const plot2 = testSyncer(group);
+
+    expect(plot2.syncer.groupHoverTooltip(true)).toBe(true);
+  });
+
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {
     // Our second plot gives a wider natural range as soon as it gets told that the natural range of our group has
     // changed, which our first plot should end up with.

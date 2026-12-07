@@ -602,9 +602,16 @@ const props = withDefaults(
      * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
      * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
      * tooltip is shown when we are hovered ourselves. Not showing it makes hovering many synchronised plots less busy.
-     * It is used when the plot is created and whenever it changes. In between, the user can still change it using the
-     * context menu of any plot of our group, which changes it for all of them (use `v-model:syncHoverTooltip` to keep
-     * it in sync).
+     * It is the setting of the plot when it gets created, whereas the setting of its group applies while it is in one,
+     * whatever this prop says. The first plot of a group gives it its setting, which then changes for all the plots of
+     * the group whenever the user changes it using the context menu of any of them or this prop of any of them changes.
+     * A plot that joins a group adopts its setting, even if it is created with this prop set, so that what the user
+     * chose for the group isn't lost. Similarly, a plot that leaves its group (be it to join another group, to create a
+     * new one, or not to be in a group anymore) keeps its setting, i.e. that of the group that it left. This prop is
+     * otherwise only used when it changes, so use `v-model:syncHoverTooltip` to keep it in sync, since setting it to
+     * the value it already has (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise
+     * do nothing. Similarly, if the parent doesn't apply `update:syncHoverTooltip`, then this prop and the setting of
+     * the plot differ until this prop changes.
      */
     syncHoverTooltip?: boolean;
     /**
@@ -707,9 +714,10 @@ const emit = defineEmits<{
    */
   'update:showLegend': [shown: boolean];
   /**
-   * The user has chosen, using the context menu of the plot or of another plot of its X axis synchronisation group,
-   * whether the plot shows its hover tooltip when another plot of its group is hovered, so that the `syncHoverTooltip`
-   * prop can say the same (e.g., using `v-model:syncHoverTooltip`).
+   * Whether the plot shows its hover tooltip when another plot of its X axis synchronisation group is hovered has
+   * changed, be it because the user changed it using the context menu of the plot or of another plot of its group,
+   * because the `syncHoverTooltip` prop of another plot of its group changed, or because the plot joined a group whose
+   * setting differs, so that the `syncHoverTooltip` prop can say the same (e.g., using `v-model:syncHoverTooltip`).
    */
   'update:syncHoverTooltip': [shown: boolean];
 }>();
@@ -766,14 +774,15 @@ const CSV_EXPORT_YIELD_INTERVAL = 25; // Time (in milliseconds) after which we y
 
 // Resize handling.
 
-const resize = (): void => {
-  // Resize our plot to fit its container, if it has a valid size.
+const resize = (): boolean => {
+  // Resize our plot to fit its container, if it has a valid size, and return whether we had to update our plot or its
+  // size.
 
   const width = mainDivRef.value?.clientWidth || 0;
   const height = mainDivRef.value?.clientHeight || 0;
 
   if (width <= 0 || height <= 0) {
-    return;
+    return false;
   }
 
   containerWidth.value = width;
@@ -782,9 +791,17 @@ const resize = (): void => {
 
   if (!plot || isPlotOutdated) {
     updatePlot();
-  } else if (plot.width !== width || plot.height !== height) {
-    setPlotSize(plot, width, height);
+
+    return true;
   }
+
+  if (plot.width !== width || plot.height !== height) {
+    setPlotSize(plot, width, height);
+
+    return true;
+  }
+
+  return false;
 };
 
 const relayoutPlot = (): void => {
@@ -3967,6 +3984,27 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
     }
   }
 
+  // Adopt whether the plots of our new X axis synchronisation group show their hover tooltip when another plot of our
+  // group is hovered, so that we behave like the other plots of our group (even if our parent set our syncHoverTooltip
+  // prop when we got created, see Note #7 of hoverTooltipSynced), unless that prop changed at the same time as our
+  // xAxisSync prop, in which case we give our group ours, if it doesn't already have it (see Note #4 of
+  // hoverTooltipSynced). If we are the first plot of our new group or if we are not in a group anymore, then keep our
+  // setting, i.e. that of our previous group, if any (see Note #5 of hoverTooltipSynced).
+
+  if (axisKey === 'x') {
+    xAxisSyncGroup = group;
+
+    if (hoverTooltipPropPending) {
+      hoverTooltipPropPending = false;
+
+      if (axisSyncers.x.groupHoverTooltip(hoverTooltipSynced.value) !== hoverTooltipSynced.value) {
+        axisSyncers.x.setHoverTooltip(hoverTooltipSynced.value);
+      }
+    } else {
+      hoverTooltipSynced.value = axisSyncers.x.groupHoverTooltip(hoverTooltipSynced.value);
+    }
+  }
+
   // Tell the other plots of our new X axis synchronisation group where we are hovered, if anywhere, or show where
   // another plot of our new group is hovered, if anywhere, or forget where another plot of our previous group was
   // hovered, if anywhere.
@@ -5558,9 +5596,36 @@ const followsRelease = (event: Event): boolean => {
 const penPointer = vue.shallowRef(false);
 let penTouchEvents = false;
 
-const trackPointerType = (pointerType: string): void => {
+// Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
+// than like a finger (e.g., our hover follows it, see updateHoverLayout()), until it touches our panel or leaves it (or
+// gets lifted out of its hover range).
+// Note #1: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was
+//          in our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's
+//          cursor follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover
+//          our panel from then on, and not as soon as it moves over our panel without touching it (e.g., over one of
+//          our axes, where it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
+// Note #2: a pen touches us with its tip or its eraser (see PEN_CONTACT_BUTTONS), whereas a pen that hovers us may have
+//          its barrel button held, in which case its buttons aren't 0 (e.g., 2 rather than 0), so we only check whether
+//          its tip or its eraser is in contact to decide whether it hovers us (see onPanelPointerMove()).
+
+const PEN_CONTACT_BUTTONS = 1 | 32; // Buttons of a pen whose tip (1) or eraser (32) is in contact (see Note #2 above).
+let penHovering = false;
+
+// Where, in client coordinates, the mouse pointer (or the pen) last was, as told by its pointer events rather than as
+// derived from uPlot's cursor (see Note #8 of hoverLayoutWindow). A finger can't hover us, so we ignore its events.
+
+let pointerClient: { x: number; y: number } | undefined;
+
+const trackPointerClient = (event: PointerEvent): void => {
+  if (event.pointerType !== 'touch') {
+    pointerClient = { x: event.clientX, y: event.clientY };
+  }
+};
+
+const trackPointerType = (pointerType: string, hovering = false): void => {
   lastPointerType = pointerType;
   penPointer.value = pointerType === 'pen' && !penTouchEvents;
+  penHovering = pointerType === 'pen' && hovering;
 };
 
 const onPanelPointerDown = (event: PointerEvent): void => {
@@ -5571,25 +5636,32 @@ const onPanelPointerDown = (event: PointerEvent): void => {
   ignoreNextContextMenu = false;
 
   trackPointerType(event.pointerType);
+  trackPointerClient(event);
 };
 
 const onPanelPointerMove = (event: PointerEvent): void => {
   // Keep track of the type of the pointer that is moving over our panel since it may not be the one that was last
   // pressed, e.g., a mouse that hovers our plot after it was tapped, in which case our hover tooltip should be shown to
   // the right of the mouse pointer rather than above it (see updateHover()), or a pen that is about to touch our
-  // plotting area (see penPointer).
+  // plotting area (see penPointer) or that hovers our panel (see penHovering).
   // Note: this doesn't affect our double-taps (see the double-taps section above) since the mouse events that the
   //       browser emulates after a tap aren't pointer events.
 
-  trackPointerType(event.pointerType);
+  trackPointerType(
+    event.pointerType,
+    (event.buttons & PEN_CONTACT_BUTTONS) === 0 && (penHovering || !!plot?.over.contains(event.target as Node))
+  );
+  trackPointerClient(event);
 };
 
 const onPanelPointerLeave = (event: PointerEvent): void => {
   // A pen that has left our panel (or has been lifted out of its hover range) isn't about to touch our plotting area
-  // anymore, so let the browser handle the gestures of a finger again (see penPointer).
+  // anymore, so let the browser handle the gestures of a finger again (see penPointer), and it doesn't hover our panel
+  // anymore (see penHovering).
 
   if (event.pointerType === 'pen') {
     penPointer.value = false;
+    penHovering = false;
   }
 };
 
@@ -7743,6 +7815,7 @@ interface Hover {
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
 let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
+let hoverMainDivRect: DOMRect | undefined; // Where our main div was when we last updated our hover, if ever.
 const hoverTooltipKey = {}; // What identifies our hover tooltip when laying out hover tooltips (see Note #4 above).
 
 vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
@@ -7755,13 +7828,58 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 });
 
 // Whether we show our hover tooltip when another plot of our X axis synchronisation group is hovered (see Note #3 of
-// the hover functionality section), i.e. what our syncHoverTooltip prop says, unless the user has since changed it
-// using the context menu of a plot of our group (see toggleSyncHoverTooltip()).
-// Note: like for our legend (see legendEnabled), we tell our parent when the user changes it, so that our
-//       syncHoverTooltip prop can say the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip
-//       prop doesn't already say it.
+// the hover functionality section), i.e. what our syncHoverTooltip prop says when we get created, and what our group
+// says while we are in one (see joinAxisSyncGroup()), unless the user has since changed it using the context menu of a
+// plot of our group (see toggleSyncHoverTooltip()) or our syncHoverTooltip prop has since changed, in which case it
+// gets changed for our whole group.
+// Note #1: the setting is kept by our group rather than by each of its plots, so that a plot that joins our group
+//          behaves like the other plots of our group, whatever its syncHoverTooltip prop says (as for the range and the
+//          scale of our X axis), even if its parent set that prop when it got created (see Note #7).
+// Note #2: like for our legend (see legendEnabled), we tell our parent when our setting changes (e.g., because the user
+//          changed it or because we adopted that of a group that we joined), so that our syncHoverTooltip prop can say
+//          the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip prop doesn't already say
+//          it, i.e. not if our parent already set it to our new setting.
+// Note #3: our syncHoverTooltip prop is only used when we get created and when it changes (see its watcher below), so
+//          our parent must keep it in sync with our setting (see Note #2) to be able to set it to the value that it
+//          already has (e.g., to hide our hover tooltip after we adopted the setting of a group that we joined while
+//          our prop was false). If our parent doesn't apply our update:syncHoverTooltip event (e.g., if it keeps our
+//          prop at true after the user or another plot of our group changed our setting to false), then our prop and
+//          our setting differ until our parent changes our prop, at which point we use it (as for our legend, see
+//          legendEnabled).
+// Note #4: our parent may change our syncHoverTooltip and xAxisSync props at the same time (e.g., when restoring some
+//          saved settings), in which case the watchers of both props get triggered in an order that depends on the
+//          order in which our props got set. Our props are all set by then, so if our syncHoverTooltip prop watcher
+//          sees that our xAxisSync prop is not the group that we are in (see xAxisSyncGroup), then it doesn't change
+//          the setting of the group that we are about to leave, but it lets joinAxisSyncGroup() give our new setting to
+//          our new group (see hoverTooltipPropPending), rather than have us adopt the setting of our new group. If our
+//          group gets changed first, then we adopt the setting of our new group, before our syncHoverTooltip prop
+//          watcher gives it our new setting. Either way, our new setting applies to our new group, as if our
+//          syncHoverTooltip prop had changed after our xAxisSync prop.
+// Note #5: when we leave our group (be it to join another group, to create a new one, or not to be in a group anymore),
+//          we keep our setting, i.e. that of the group that we leave, which is also what we give to a new group that we
+//          create (see joinAxisSyncGroup()). Going back to what our syncHoverTooltip prop says would otherwise lose
+//          what the user chose using the context menu of a plot of our previous group if our parent doesn't use
+//          v-model:syncHoverTooltip (see Note #3). With v-model:syncHoverTooltip, our syncHoverTooltip prop says the
+//          same as our setting anyway (see Note #2).
+// Note #6: our syncHoverTooltip prop may change to what our setting already is, i.e. what our group already has (e.g.,
+//          with v-model:syncHoverTooltip, our parent sets our prop to the setting that we told it about, see Note #2,
+//          after we got it from another plot of our group or the user changed it using our context menu). Giving it to
+//          our group again would have each of its plots give it to all the others when they all use
+//          v-model:syncHoverTooltip (i.e. the number of updates would grow with the square of the number of plots in
+//          our group), so we don't do it then. This doesn't rely on our parent applying our update:syncHoverTooltip
+//          event (see Note #3), since, while we are in a group, our setting is always that of our group (see Note #1),
+//          i.e. comparing our new setting to ours is the same as comparing it to that of our group.
+// Note #7: we adopt the setting of the group that we join when we get created, even if our parent set our
+//          syncHoverTooltip prop (e.g., using v-model:syncHoverTooltip with a new ref that is true by default or using
+//          :syncHoverTooltip="false"), since our prop would otherwise override what the user chose for our group using
+//          the context menu of one of its plots. If we are the first plot of our group, then we give it our setting,
+//          i.e. what our prop says, and if our prop differs from the setting of our group, then we tell our parent
+//          about it (see Note #2).
 
 const hoverTooltipSynced = vue.ref<boolean>(props.syncHoverTooltip);
+
+let xAxisSyncGroup: PlotGroup | undefined;
+let hoverTooltipPropPending = false;
 
 const toggleSyncHoverTooltip = (): void => {
   // Show (or not) our hover tooltip when another plot of our group is hovered, and have the other plots of our group do
@@ -7775,7 +7893,20 @@ const toggleSyncHoverTooltip = (): void => {
 vue.watch(
   () => props.syncHoverTooltip,
   (syncHoverTooltip: boolean) => {
+    // Use our new setting and give it to our group, unless our group already has it (see Note #6 above), or let
+    // joinAxisSyncGroup() give it to our new group if our xAxisSync prop changed at the same time (see Note #4 above).
+
+    const changed = syncHoverTooltip !== hoverTooltipSynced.value;
+
     hoverTooltipSynced.value = syncHoverTooltip;
+
+    if (props.xAxisSync === xAxisSyncGroup) {
+      if (changed) {
+        axisSyncers.x.setHoverTooltip(syncHoverTooltip);
+      }
+    } else {
+      hoverTooltipPropPending = true;
+    }
   }
 );
 
@@ -8115,6 +8246,12 @@ const updateHover = (): void => {
     updateOverlayThemeStyle();
   }
 
+  // Track the scrolling of the shadow roots in which we are now laid out, in case we got moved since we last updated
+  // our hover (see Note #9 of hoverLayoutWindow).
+
+  syncHoverLayoutShadowRoots();
+
+  hoverMainDivRect = mainDivRect;
   hover.value = {
     local,
     xValue,
@@ -8202,6 +8339,283 @@ const queueHoverUpdate = (): void => {
     updateHover();
   });
 };
+
+const flushHoverUpdate = (): void => {
+  // Update our hover straight away rather than on the next animation frame, forgetting about any pending hover update
+  // request, which would otherwise update our hover again on the next animation frame for nothing.
+
+  if (hoverRafId !== undefined) {
+    common.cancelFrame(hoverRafId);
+
+    hoverRafId = undefined;
+  }
+
+  updateHover();
+};
+
+// Update our hover whenever we may have moved, or the visible part of our plotting area may have changed, without our
+// plot having changed, i.e. when the page or any of our ancestors gets scrolled or when the window gets resized, but
+// only while we show a hover (see the hover functionality section).
+// Note #1: our hover tooltip is positioned using client coordinates and, if another plot of our X axis synchronisation
+//          group is hovered, kept within the visible part of our plotting area (see Note #3 of the hover functionality
+//          section), both of which are only computed in updateHover(). So, without this, our hover tooltip would remain
+//          where it was (e.g., if we got scrolled out of view while another plot of our group remained hovered).
+// Note #2: a scroll event doesn't bubble, so we listen to it during its capture phase, so that we get told about the
+//          scrolling of any of our ancestors (and not just of our document). This also tells us about the scrolling of
+//          scrollers that are not our ancestors (e.g., an unrelated side panel or our legend), which usually doesn't
+//          move us, so we don't want to update our hover (see updateHoverLayout()) for nothing in every plot that shows
+//          a hover (e.g., in all the plots of our group if one of them is hovered). Such a scroller may still move us,
+//          though (e.g., through a scroll-driven animation that transforms one of our ancestors, or through some code
+//          that moves us when it gets scrolled, as for a parallax effect or a frozen header). So, we only update our
+//          hover if we have moved since we last updated it (see hoverMainDivRect and onHoverLayoutScroll()), which we
+//          check in our animation frame callback (see Note #6 below), i.e. once the browser has updated its
+//          scroll-driven animations and the scroll event listeners of the page have been called. Our hover may,
+//          however, have been updated in the same frame as, but before, our animation frame callback (see Note #8
+//          below), in which case we wouldn't see that we have moved. This doesn't matter if our hover doesn't follow a
+//          mouse pointer (or a pen), since updateHover() then takes our new position into account, but it would
+//          otherwise leave uPlot's cursor where it was over our plotting area (see Note #4 below). So, we always update
+//          our hover if it follows a mouse pointer (or a pen), which only ever happens in one plot at a time.
+// Note #3: a resize of our container gets handled through our plot being resized (see onMounted()), but the window may
+//          get resized without our container being resized (e.g., the visible part of our plotting area may change).
+//          Also, our container may get resized at the same time as the window, in which case we get told about the
+//          resize of the window (in our animation frame callback) before our resize observer tells us about that of our
+//          container (after layout). So, we resize our plot first, so that we don't check where the mouse pointer is
+//          against our old plotting area (e.g., we would otherwise move uPlot's cursor outside our new plotting area if
+//          the window got narrower). Our resize observer then has nothing left to do, which it can tell from our plot
+//          already having the size of our container (see onMounted()).
+// Note #4: if we are hovered by a mouse, then the mouse pointer remains where it was in client coordinates, unlike our
+//          plotting area, which uPlot only takes into account the next time that the mouse pointer moves, i.e. uPlot's
+//          cursor (and therefore our hover, see updateHover()) would otherwise follow our plotting area, and we would
+//          keep telling the other plots of our group that we are hovered where the mouse pointer was over our plotting
+//          area. So, we move uPlot's cursor to where the mouse pointer now is over our plotting area or, if it isn't
+//          over it anymore, we hide uPlot's cursor (as uPlot does when the mouse pointer leaves our plotting area). The
+//          same goes for a pen that hovers us (see penHovering), since it also remains where it was in client
+//          coordinates. A hover shown using a finger (or a pen that touched us), on the other hand, is meant to remain
+//          where it was in our plotting area (see the scrubbing section above), so we leave uPlot's cursor where it is
+//          then.
+// Note #5: we may not be in the document of the window that runs us (e.g., if we are in an iframe or in a window opened
+//          using window.open()), so we track the scrolling and resizing of the window of our document rather than of
+//          the window that runs us (as placeHoverTooltip() uses the size of the window of the document of our hover
+//          tooltip rather than that of the window that runs us).
+// Note #6: a browser fires at most one scroll event per frame for a given scroller, but several scrollers may get
+//          scrolled in the same frame (e.g., nested ones, or ones that are not our ancestors, see Note #2), and the
+//          window may also get resized then. Their events are all fired once the scrolling of that frame has been done,
+//          so only the first of them would move our hover, and the others would just read the layout of our page again
+//          (see updateHoverLayout()). So, we update our hover once per frame (as queueHoverUpdate() does), rather than
+//          for every event.
+// Note #7: we update our hover in an animation frame callback, so if we were to queue a hover update (e.g., through our
+//          setCursor hook when we move uPlot's cursor, or through our draw hook when we resize our plot), then it would
+//          only be done on the next animation frame (see common.requestFrame()), i.e. our hover would lag one frame
+//          behind the scrolling or the resizing, and would visibly jitter during a smooth scroll. So, we update our
+//          hover straight away instead (see flushHoverUpdate()).
+// Note #8: we can't work out where the mouse pointer (or the pen) is from our hover, since its client coordinates are
+//          derived from uPlot's cursor and from where our plotting area was when updateHover() was last called. Indeed,
+//          a hover update that was queued earlier (e.g., by our draw hook for a live trace or an animated zoom) may get
+//          done in the same frame as, but before, our animation frame callback, in which case our hover would combine
+//          our new plotting area with uPlot's old cursor, i.e. it would follow our plotting area. So, we keep track of
+//          where the mouse pointer (or the pen) is using its pointer events instead (see pointerClient), and we also
+//          listen to them on the window of our document, so that we still get told about them if the mouse pointer
+//          leaves our panel while dragging (e.g., to zoom).
+// Note #9: a scroll event is not composed, so the scroll event of a scroller that is in a shadow tree (e.g., that of a
+//          web component into which we are slotted and which scrolls its contents) doesn't get out of its shadow root,
+//          i.e. it never gets to the window of our document (see Note #2 above). So, we also listen to it on each of
+//          the shadow roots in which we are laid out (see common.layoutShadowRoots()) while we show a hover. Those
+//          shadow roots may, however, change while we show a hover (e.g., if we get slotted into another web component
+//          or moved into one). So, we track them again whenever we update our hover (see updateHover()), as well as
+//          whenever one of the slots of the shadow roots that we track has its assigned nodes changed (e.g., because we
+//          left it). Indeed, if we got re-slotted, then the slot that we left fires a slotchange event, which, like a
+//          scroll event, is not composed, so we listen to it on those shadow roots too. We then also update our hover
+//          if we have moved (see onHoverLayoutSlotChange()).
+
+let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
+let hoverLayoutShadowRoots: ShadowRoot[] = []; // The shadow roots whose scrolling we track (see Note #9 above).
+let hoverLayoutRafId: number | undefined;
+let hoverLayoutMoveOnly = true; // Whether our pending hover layout change may not have moved us (see Note #2 above).
+
+const queueHoverLayoutUpdate = (moveOnly: boolean): void => {
+  // Coalesce multiple hover layout changes into a single common.requestFrame() callback (see Note #6 above), in which
+  // we update our hover unless all of those changes were the scrolling of scrollers that are not our ancestors, our
+  // hover doesn't follow a mouse pointer (or a pen), and we haven't moved since we last updated our hover (see Note #2
+  // above).
+
+  hoverLayoutMoveOnly &&= moveOnly;
+
+  hoverLayoutRafId ??= common.requestFrame(() => {
+    const moveOnly = hoverLayoutMoveOnly;
+
+    hoverLayoutRafId = undefined;
+    hoverLayoutMoveOnly = true;
+
+    if (!moveOnly || hoverFollowsPointer() || hasMainDivMoved()) {
+      updateHoverLayout();
+    }
+  });
+};
+
+const onHoverLayoutResize = (): void => {
+  // Update our hover since the window got resized (see Note #3 above).
+
+  queueHoverLayoutUpdate(false);
+};
+
+const onHoverLayoutSlotChange = (): void => {
+  // Track the scrolling of the shadow roots in which we are now laid out, since we may have been re-slotted, and update
+  // our hover if it has moved us (see Note #9 above).
+
+  syncHoverLayoutShadowRoots();
+  queueHoverLayoutUpdate(true);
+};
+
+const onHoverLayoutScroll = (event: Event): void => {
+  // Update our hover since the page or one of our ancestors got scrolled or, if a scroller that is not one of our
+  // ancestors got scrolled, only if it has moved us (see Note #2 above).
+
+  const mainDiv = mainDivRef.value;
+
+  queueHoverLayoutUpdate(mainDiv !== null && !common.isLayoutAncestor(event.target, mainDiv));
+};
+
+const hasMainDivMoved = (): boolean => {
+  // Return whether our main div has moved (or got resized) since we last updated our hover (see Note #2 above).
+
+  const mainDiv = mainDivRef.value;
+
+  if (!mainDiv || !hoverMainDivRect) {
+    return true;
+  }
+
+  const mainDivRect = mainDiv.getBoundingClientRect();
+
+  return (
+    mainDivRect.left !== hoverMainDivRect.left ||
+    mainDivRect.top !== hoverMainDivRect.top ||
+    mainDivRect.width !== hoverMainDivRect.width ||
+    mainDivRect.height !== hoverMainDivRect.height
+  );
+};
+
+const hoverFollowsPointer = (): boolean => {
+  // Return whether our hover follows a mouse pointer (or a pen that hovers us), i.e. whether we are hovered by it and
+  // know where it is (see Note #4 and Note #8 above).
+
+  return (
+    hover.value?.local === true && pointerClient !== undefined && (!isDirectPointer(lastPointerType) || penHovering)
+  );
+};
+
+const updateHoverLayout = (): void => {
+  // Move uPlot's cursor to where the mouse pointer (or the pen) now is (see Note #8 above), if we are hovered by a
+  // mouse (or a pen), which updates our hover (see our setCursor hook in createPlot()), or just update our hover
+  // otherwise (see Note #4 above), after having resized our plot to fit its container, if needed (see Note #3 above).
+  // Either way, we update our hover straight away (see Note #7 above).
+
+  resize();
+
+  const rect = plotRect.value;
+  const mainDiv = mainDivRef.value;
+
+  if (!plot || !rect || !mainDiv || !pointerClient || !hoverFollowsPointer()) {
+    flushHoverUpdate();
+
+    return;
+  }
+
+  const mainDivRect = mainDiv.getBoundingClientRect();
+  const left = pointerClient.x - mainDivRect.left - rect.left;
+  const top = pointerClient.y - mainDivRect.top - rect.top;
+  const over = left >= 0 && left <= rect.width && top >= 0 && top <= rect.height;
+
+  plot.setCursor(over ? { left, top } : { left: -10, top: -10 });
+
+  flushHoverUpdate();
+};
+
+const trackHoverLayoutShadowRoot = (shadowRoot: ShadowRoot, track: boolean): void => {
+  // Start or stop tracking the scrolling of the given shadow root and the slot changes in it (see Note #9 above).
+
+  if (track) {
+    shadowRoot.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
+    shadowRoot.addEventListener('slotchange', onHoverLayoutSlotChange, { passive: true });
+  } else {
+    shadowRoot.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+    shadowRoot.removeEventListener('slotchange', onHoverLayoutSlotChange);
+  }
+};
+
+const syncHoverLayoutShadowRoots = (): void => {
+  // Track the shadow roots in which we are now laid out, and stop tracking those in which we are not laid out anymore
+  // (see Note #9 above), if we track the layout of our hover.
+
+  if (!hoverLayoutWindow) {
+    return;
+  }
+
+  const mainDiv = mainDivRef.value;
+  const shadowRoots = mainDiv ? common.layoutShadowRoots(mainDiv) : [];
+
+  for (const shadowRoot of hoverLayoutShadowRoots) {
+    if (!shadowRoots.includes(shadowRoot)) {
+      trackHoverLayoutShadowRoot(shadowRoot, false);
+    }
+  }
+
+  for (const shadowRoot of shadowRoots) {
+    if (!hoverLayoutShadowRoots.includes(shadowRoot)) {
+      trackHoverLayoutShadowRoot(shadowRoot, true);
+    }
+  }
+
+  hoverLayoutShadowRoots = shadowRoots;
+};
+
+const trackHoverLayout = (track: boolean): void => {
+  // Start or stop tracking the scrolling and resizing of the window of our document (see Note #5 above), as well as the
+  // pointer moves over it (see Note #8 above) and the shadow roots in which we are laid out (see Note #9 above),
+  // stopping tracking those of the window and shadow roots that we were tracking, if any, whatever our document and
+  // shadow roots now are, and forgetting about any pending hover layout change (see Note #6 above), which doesn't
+  // matter anymore once we don't show a hover.
+
+  if (track === (hoverLayoutWindow !== null)) {
+    return;
+  }
+
+  if (track) {
+    const mainDiv = mainDivRef.value;
+
+    hoverLayoutWindow = mainDiv?.ownerDocument.defaultView ?? window;
+
+    hoverLayoutWindow.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
+    hoverLayoutWindow.addEventListener('resize', onHoverLayoutResize, { passive: true });
+    hoverLayoutWindow.addEventListener('pointermove', trackPointerClient, { capture: true, passive: true });
+
+    syncHoverLayoutShadowRoots();
+  } else {
+    hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+    hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutResize);
+    hoverLayoutWindow?.removeEventListener('pointermove', trackPointerClient, { capture: true });
+
+    for (const shadowRoot of hoverLayoutShadowRoots) {
+      trackHoverLayoutShadowRoot(shadowRoot, false);
+    }
+
+    hoverLayoutWindow = null;
+    hoverLayoutShadowRoots = [];
+    hoverLayoutMoveOnly = true;
+
+    if (hoverLayoutRafId !== undefined) {
+      common.cancelFrame(hoverLayoutRafId);
+
+      hoverLayoutRafId = undefined;
+    }
+  }
+};
+
+vue.watch(
+  () => hover.value !== null,
+  (hovered: boolean) => {
+    trackHoverLayout(hovered && !isUnmounted);
+  }
+);
 
 // Logarithmic axes.
 // Note: rather than use a logarithmic scale for a logarithmic axis (in which case all our range computations, e.g., to
@@ -8693,7 +9107,15 @@ vue.onMounted(() => {
   //       need to coalesce our resizes since a resize observer gets notified at most once per frame.
 
   stopTrackingContainerSize = trackElementSize(mainDivRef, () => {
-    resize();
+    // Resize our plot and, if we had to and we show a hover, update our hover, since our plotting area may have moved
+    // or changed size while the mouse pointer (or the pen) remained where it was in client coordinates (see Note #4 of
+    // hoverLayoutWindow). If we didn't have to resize our plot, then it was already resized, and our hover updated, in
+    // our animation frame callback when the window got resized (see Note #3 of hoverLayoutWindow), so there is no need
+    // to update our hover again.
+
+    if (resize() && hoverLayoutWindow) {
+      updateHoverLayout();
+    }
   });
 
   // Start tracking the size of our legend so that we can update the layout of our plot when its width changes since it
@@ -8768,6 +9190,7 @@ vue.onBeforeUnmount(() => {
   }
 
   tooltipUtils.removeTooltip(hoverTooltipKey);
+  trackHoverLayout(false);
 
   stopDrag();
   stopLegendPress();

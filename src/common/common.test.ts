@@ -7,6 +7,8 @@ import {
   downloadFile,
   EMPTY_FLOAT64_ARRAY,
   formatError,
+  isLayoutAncestor,
+  layoutShadowRoots,
   observeSize,
   requestFrame,
   sanitiseHtml,
@@ -816,6 +818,150 @@ describe('visibleBounds()', () => {
 
     expect(visibleBounds(plot, bounds(0, 0, 1000, 800))).toEqual(bounds(200, 200, 300, 300));
     expect(visibleBounds(inner, bounds(0, 0, 1000, 800))).toEqual(bounds(100, 100, 400, 400));
+  });
+});
+
+// isLayoutAncestor().
+
+const withForeignShadowRoots = (test: () => void): void => {
+  // Run the given test as if our shadow roots were in a document of another window (e.g., an iframe), i.e. as if they
+  // were not instances of the ShadowRoot class of our window, since happy-dom uses the same class for all its windows.
+
+  const shadowRootClass = globalThis.ShadowRoot;
+
+  globalThis.ShadowRoot = class {} as unknown as typeof ShadowRoot;
+
+  try {
+    test();
+  } finally {
+    globalThis.ShadowRoot = shadowRootClass;
+  }
+};
+
+describe('isLayoutAncestor()', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('accepts an element, its ancestors, and its document, but nothing else', () => {
+    document.body.innerHTML = '<div id="outer"><div id="inner"><div id="plot"></div></div></div><div id="other"></div>';
+
+    const outer = document.getElementById('outer') as Element;
+    const inner = document.getElementById('inner') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const other = document.getElementById('other') as Element;
+
+    expect(isLayoutAncestor(plot, plot)).toBe(true);
+    expect(isLayoutAncestor(inner, plot)).toBe(true);
+    expect(isLayoutAncestor(outer, plot)).toBe(true);
+    expect(isLayoutAncestor(document.body, plot)).toBe(true);
+    expect(isLayoutAncestor(document, plot)).toBe(true);
+
+    expect(isLayoutAncestor(other, plot)).toBe(false);
+    expect(isLayoutAncestor(plot, inner)).toBe(false);
+    expect(isLayoutAncestor(window, plot)).toBe(false);
+    expect(isLayoutAncestor(null, plot)).toBe(false);
+  });
+
+  it('goes through the slots and the shadow roots in which an element is', () => {
+    document.body.innerHTML = '<div id="outer"><div id="host"><div id="plot"></div></div></div>';
+
+    const outer = document.getElementById('outer') as Element;
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    shadowRoot.innerHTML = '<div id="slotParent"><slot></slot></div><div id="inner"><div id="shadowPlot"></div></div>';
+
+    const slotParent = shadowRoot.getElementById('slotParent') as Element;
+    const inner = shadowRoot.getElementById('inner') as Element;
+    const shadowPlot = shadowRoot.getElementById('shadowPlot') as Element;
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    // Our slotted plot is laid out in the parent of its slot, and an element in our shadow root is laid out in the
+    // ancestors of the host, which a scroller outside of our shadow root may be (unlike what contains() says).
+
+    expect(isLayoutAncestor(slotParent, plot)).toBe(true);
+    expect(isLayoutAncestor(inner, plot)).toBe(false);
+    expect(isLayoutAncestor(inner, shadowPlot)).toBe(true);
+    expect(isLayoutAncestor(outer, shadowPlot)).toBe(true);
+    expect(outer.contains(shadowPlot)).toBe(false);
+  });
+
+  it('goes through the shadow roots in which an element is, even if they are in a document of another window', () => {
+    document.body.innerHTML = '<div id="outer"><div id="host"></div></div>';
+
+    const outer = document.getElementById('outer') as Element;
+    const shadowRoot = (document.getElementById('host') as Element).attachShadow({ mode: 'open' });
+
+    shadowRoot.innerHTML = '<div id="shadowPlot"></div>';
+
+    withForeignShadowRoots(() => {
+      expect(shadowRoot instanceof ShadowRoot).toBe(false);
+      expect(isLayoutAncestor(outer, shadowRoot.getElementById('shadowPlot') as Element)).toBe(true);
+    });
+  });
+});
+
+// layoutShadowRoots().
+
+describe('layoutShadowRoots()', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('returns nothing for an element that is not in a shadow tree', () => {
+    document.body.innerHTML = '<div id="outer"><div id="plot"></div></div>';
+
+    expect(layoutShadowRoots(document.getElementById('plot') as Element)).toEqual([]);
+  });
+
+  it('goes through the slots and the shadow roots in which an element is, from the innermost one outwards', () => {
+    document.body.innerHTML = '<div id="outerHost"></div><div id="host"><div id="plot"></div></div>';
+
+    const outerHost = document.getElementById('outerHost') as Element;
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const outerShadowRoot = outerHost.attachShadow({ mode: 'open' });
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    outerShadowRoot.innerHTML = '<div id="innerHost"></div>';
+
+    const innerHost = outerShadowRoot.getElementById('innerHost') as Element;
+    const innerShadowRoot = innerHost.attachShadow({ mode: 'open' });
+
+    innerShadowRoot.innerHTML = '<div id="shadowPlot"></div>';
+    shadowRoot.innerHTML = '<div style="overflow: auto"><slot></slot></div>';
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    // Our slotted plot is in our document, but it is laid out in the shadow root of its slot, while an element in a
+    // nested shadow root is laid out in that shadow root and in the one of its host.
+
+    expect(layoutShadowRoots(plot)).toEqual([shadowRoot]);
+    expect(layoutShadowRoots(innerShadowRoot.getElementById('shadowPlot') as Element)).toEqual([
+      innerShadowRoot,
+      outerShadowRoot
+    ]);
+  });
+
+  it('goes through the shadow roots in which an element is, even if they are in a document of another window', () => {
+    document.body.innerHTML = '<div id="host"><div id="plot"></div></div>';
+
+    const host = document.getElementById('host') as Element;
+    const plot = document.getElementById('plot') as Element;
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    shadowRoot.innerHTML = '<div style="overflow: auto"><slot></slot></div><div id="shadowPlot"></div>';
+
+    Object.defineProperty(plot, 'assignedSlot', { configurable: true, value: shadowRoot.querySelector('slot') });
+
+    withForeignShadowRoots(() => {
+      expect(shadowRoot instanceof ShadowRoot).toBe(false);
+      expect(layoutShadowRoots(plot)).toEqual([shadowRoot]);
+      expect(layoutShadowRoots(shadowRoot.getElementById('shadowPlot') as Element)).toEqual([shadowRoot]);
+    });
   });
 });
 
