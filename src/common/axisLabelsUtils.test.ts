@@ -69,6 +69,32 @@ describe('sortedAxisLabels()', () => {
     expect(sortedAxisLabels(labels)).toBe(sortedAxisLabels(labels));
   });
 
+  it('only sorts the same values and texts once, even if they are given through a new labels object', () => {
+    const values = [2, 1];
+    const texts = ['b', 'a'];
+    const res = sortedAxisLabels({ values, texts });
+
+    expect(sortedAxisLabels({ values, texts })).toBe(res);
+
+    values.push(3);
+    texts.push('c');
+
+    const newRes = sortedAxisLabels({ values, texts });
+
+    expect(newRes).not.toBe(res);
+    expect(textsOf(newRes)).toEqual(['a', 'b', 'c']);
+    expect(sortedAxisLabels({ values, texts })).toBe(newRes);
+  });
+
+  it('takes into account texts that are replaced for the same values', () => {
+    const values = [2, 1];
+    const res = sortedAxisLabels({ values, texts: ['b', 'a'] });
+    const newRes = sortedAxisLabels({ values, texts: ['B', 'A'] });
+
+    expect(newRes).not.toBe(res);
+    expect(textsOf(newRes)).toEqual(['A', 'B']);
+  });
+
   it('takes into account labels that are appended to a labels object', () => {
     const labels = { values: [1, 2], texts: ['a', 'b'] };
     const res = sortedAxisLabels(labels);

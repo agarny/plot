@@ -401,9 +401,9 @@ export interface PlotAxis {
    * number of ticks the axis would have without labels, picked again when zooming or panning) and labelled with their
    * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
    * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
-   * value itself. When the data gets updated (e.g., with live data), give the same object, so that its values only get
-   * processed again if they change. Labels can be added to it, by appending them to its values and texts or by
-   * replacing them, but a label must not be changed in place.
+   * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
+   * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
+   * to the values and texts or by replacing them, but a label must not be changed in place.
    */
   labels?: PlotAxisLabels;
   /**

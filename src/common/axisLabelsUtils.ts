@@ -14,21 +14,23 @@ export interface SortedAxisLabels {
   text: (index: number) => string; // The text of a label, which we only get when needed (see AxisLabels.texts).
 }
 
-// Our sorted labels, per labels object, so that we only sort them once, however many times our ticks get picked (e.g.,
-// when zooming or panning), along with the values and texts that they were sorted from and their number, so that we can
-// tell whether some labels have since been added to that labels object (e.g., with live data), as well as the indices
-// and values of our sorted labels, if our values were not already sorted, so that we can append or merge any new labels
-// to or into them rather than sort all our labels again.
+// Our sorted labels, per values, so that we only sort them once, however many times our ticks get picked (e.g., when
+// zooming or panning), along with the texts that they were sorted with and their number, so that we can tell whether
+// some labels have since been added (e.g., with live data), as well as the indices and values of our sorted labels, if
+// our values were not already sorted, so that we can append or merge any new labels to or into them rather than sort
+// all our labels again.
+// Note: we key our sorted labels on their values rather than on their labels object, so that an app can give a new
+//       labels object with the same values and texts (e.g., one that it creates whenever its data gets updated, see the
+//       Usage section of README.md), and still not have its labels sorted again or its ticks recomputed.
 
 interface SortedAxisLabelsCacheEntry {
-  values: ArrayLike<number>;
   texts: ArrayLike<string>;
   nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of the lengths of values and texts.
   merged: MergedLabels | undefined; // The indices and values of our sorted labels, unless our values were sorted.
   res: SortedAxisLabels;
 }
 
-const sortedAxisLabelsCache = new WeakMap<AxisLabels, SortedAxisLabelsCacheEntry>();
+const sortedAxisLabelsCache = new WeakMap<ArrayLike<number>, SortedAxisLabelsCacheEntry>();
 
 // The indices and values of some labels sorted by value (see mergedLabels()).
 // Note: they are views of the start of buffers that may have room for more labels (see appendedLabels()).
@@ -157,7 +159,7 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Return the given labels sorted by value, without the labels which value is not finite and, for a value that is
   // labelled more than once, only its first label. The same object is returned for as long as the given labels are
   // unchanged, i.e. for as long as they have the same values and texts, and the same number of labels (i.e. the smaller
-  // of the lengths of their values and texts).
+  // of the lengths of their values and texts), even if they are given through a different labels object.
   // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g., the times of
   //          the rows of a file), and we never get the text of a label until it is needed, so that there can be as many
   //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
@@ -173,8 +175,8 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
 
   const { values, texts } = labels;
   const nbOfLabels = Math.min(values.length, texts.length);
-  const cachedEntry = sortedAxisLabelsCache.get(labels);
-  const sameArrays = cachedEntry?.values === values && cachedEntry.texts === texts;
+  const cachedEntry = sortedAxisLabelsCache.get(values);
+  const sameArrays = cachedEntry?.texts === texts;
 
   if (sameArrays && cachedEntry.nbOfLabels === nbOfLabels) {
     return cachedEntry.res;
@@ -229,8 +231,7 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
     res = { length: nbOfLabels, values, text };
   }
 
-  sortedAxisLabelsCache.set(labels, {
-    values,
+  sortedAxisLabelsCache.set(values, {
     texts,
     nbOfLabels,
     merged,
