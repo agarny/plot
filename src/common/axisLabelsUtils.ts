@@ -140,6 +140,17 @@ export const labelIndicesBetween = (labels: SortedAxisLabels, min: number, max: 
   return [lowerBound(labels, min - tolerance), lowerBound(labels, max + tolerance) - 1];
 };
 
+export const nearestLabelIndex = (labels: SortedAxisLabels, value: number, first: number, last: number): number => {
+  // Return the index, between the given first and last ones, of the label which value is the nearest to the given value
+  // or, if two labels are as near, the index of the first one.
+
+  const index = Math.min(Math.max(lowerBound(labels, value), first), last);
+
+  return index > first && value - (labels.values[index - 1] as number) <= (labels.values[index] as number) - value
+    ? index - 1
+    : index;
+};
+
 export const labelOf = (labels: SortedAxisLabels, value: number): string | undefined => {
   // Return the text of the label of the given value, if any, allowing for floating point errors (e.g., a value along a
   // logarithmic axis, which we plot as its decimal logarithm and get back as ten to the power of it).
@@ -174,30 +185,30 @@ export const pickLabelIndices = (
   first: number,
   last: number,
   maxNbOfLabels: number,
-  fit: (indices: number[]) => boolean
+  fit: (indices: number[]) => boolean,
+  middle = Math.round((first + last) / 2)
 ): number[] => {
   // Return the indices, between the given first and last ones, of the labels to show, i.e. every nth label, where n is
   // the smallest "nice" step (i.e. 1, 2, or 5 times a power of ten) for which there are at most the given maximum
   // number of labels and for which they fit (see the given function). Our labels are those which index is a multiple of
   // n, so that the same labels are picked when panning, rather than labels that depend on which label is the first one
-  // in view. If there is at least one label, then at least one label is returned, i.e. a single label if no step has
-  // labels that fit, since a single label always fits (it cannot overlap another one), hence we don't check it.
+  // in view. If no step has labels that fit, then we return the given middle label (e.g., the label nearest the middle
+  // of the view, see nearestLabelIndex()), so that there is still a label and that it is as far as possible from the
+  // ends of the view (where it might not be fully shown). A single label always fits (it cannot overlap another one),
+  // hence we don't check it.
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
-  // Note #2: a bigger step may have no multiple between our first and last indices (e.g., 5 between 6 and 8, while 2
-  //          has 6 and 8), in which case we return the first label of the previous step, i.e. of the biggest step that
-  //          has a multiple between our first and last indices, whether that step was too small because of the given
-  //          maximum number of labels or because its labels didn't fit.
+  // Note #2: no step has labels that fit if a step has no multiple between our first and last indices (e.g., 5 between
+  //          6 and 8) while the previous step has several of them that don't fit (e.g., 6 and 8 for 2) or that are too
+  //          many (given our maximum number of labels).
 
   if (first > last) {
     return [];
   }
 
   const nbOfLabels = (step: number): number => Math.floor(last / step) - Math.ceil(first / step) + 1;
-  let previousStep = 1;
   let step = 1;
 
   while (nbOfLabels(step) > Math.max(maxNbOfLabels, 1)) {
-    previousStep = step;
     step = Math.round(roundDTick(step));
   }
 
@@ -209,14 +220,13 @@ export const pickLabelIndices = (
     }
 
     if (!indices.length) {
-      return [Math.ceil(first / previousStep) * previousStep];
+      return [Math.min(Math.max(middle, first), last)];
     }
 
     if (indices.length === 1 || fit(indices)) {
       return indices;
     }
 
-    previousStep = step;
     step = Math.round(roundDTick(step));
   }
 };

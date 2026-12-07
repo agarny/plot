@@ -4,6 +4,7 @@ import {
   type SortedAxisLabels,
   labelIndicesBetween,
   labelOf,
+  nearestLabelIndex,
   pickLabelIndices,
   sortedAxisLabels
 } from './axisLabelsUtils';
@@ -181,6 +182,28 @@ describe('labelOf()', () => {
   });
 });
 
+// nearestLabelIndex().
+
+describe('nearestLabelIndex()', () => {
+  const labels = sortedAxisLabels({ values: [0, 1, 10, 11, 12], texts: ['a', 'b', 'c', 'd', 'e'] });
+
+  it('returns the index of the label nearest the given value', () => {
+    expect(nearestLabelIndex(labels, 4, 0, 4)).toBe(1);
+    expect(nearestLabelIndex(labels, 7, 0, 4)).toBe(2);
+    expect(nearestLabelIndex(labels, 11.2, 0, 4)).toBe(3);
+  });
+
+  it('returns the index of the first label when two labels are as near', () => {
+    expect(nearestLabelIndex(labels, 5.5, 0, 4)).toBe(1);
+  });
+
+  it('only returns an index between the given first and last ones', () => {
+    expect(nearestLabelIndex(labels, -5, 1, 3)).toBe(1);
+    expect(nearestLabelIndex(labels, 0, 1, 3)).toBe(1);
+    expect(nearestLabelIndex(labels, 20, 1, 3)).toBe(3);
+  });
+});
+
 // pickLabelIndices().
 
 describe('pickLabelIndices()', () => {
@@ -217,16 +240,22 @@ describe('pickLabelIndices()', () => {
     expect(maxNbOfIndices).toBeLessThanOrEqual(10);
   });
 
-  it('still shows a label when a bigger step has none in range', () => {
-    expect(pickLabelIndices(6, 8, 100, () => false)).toEqual([6]);
+  it('shows the middle label when no labels fit', () => {
+    expect(pickLabelIndices(6, 8, 100, () => false)).toEqual([7]);
+    expect(pickLabelIndices(6, 9, 100, () => false)).toEqual([8]);
   });
 
-  it('shows the first label of the biggest step that has one in range when no labels fit', () => {
+  it('shows the given middle label when no labels fit', () => {
+    expect(pickLabelIndices(6, 8, 100, () => false, 8)).toEqual([8]);
+    expect(pickLabelIndices(6, 8, 100, () => false, 42)).toEqual([8]);
+  });
+
+  it('shows the single label of a step without checking that it fits', () => {
     expect(pickLabelIndices(11, 19, 100, () => false)).toEqual([15]);
     expect(pickLabelIndices(41, 59, 100, () => false)).toEqual([50]);
   });
 
-  it('shows a single label when there can only be one, without checking that it fits', () => {
+  it('shows the middle label when there can only be one, without checking that it fits', () => {
     let fitCalled = false;
 
     expect(
@@ -235,7 +264,7 @@ describe('pickLabelIndices()', () => {
 
         return false;
       })
-    ).toEqual([6]);
+    ).toEqual([7]);
     expect(fitCalled).toBe(false);
   });
 });
