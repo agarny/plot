@@ -6085,7 +6085,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       const [first, last] = axisLabelsUtils.labelIndicesBetween(
         sortedLabels,
         isLogAxis ? 10 ** min : min,
-        isLogAxis ? 10 ** max : max
+        isLogAxis ? 10 ** max : max,
+        isLogAxis
       );
       const texts = new Map<number, string>();
       const splitsOf = (indices: number[]): number[] => {

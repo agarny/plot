@@ -131,9 +131,26 @@ const lowerBound = (labels: SortedAxisLabels, value: number): number => {
   return low;
 };
 
-export const labelIndicesBetween = (labels: SortedAxisLabels, min: number, max: number): [number, number] => {
+export const labelIndicesBetween = (
+  labels: SortedAxisLabels,
+  min: number,
+  max: number,
+  log = false
+): [number, number] => {
   // Return the indices of the first and last of the given labels which value is between the given minimum and maximum
   // values (give or take floating point errors), i.e. an empty range (first > last) if there are none.
+  // Note: our tolerance is relative to our range along our axis, i.e. along a logarithmic axis (in which case our
+  //       minimum and maximum values must be positive), to the range of their decimal logarithms. Otherwise, it could
+  //       be bigger than our minimum value (e.g., 10 for a range from 1 to 1e10) and we would get labels that are well
+  //       below it.
+
+  if (log) {
+    const logMin = Math.log10(min);
+    const logMax = Math.log10(max);
+    const tolerance = 1e-9 * Math.abs(logMax - logMin);
+
+    return [lowerBound(labels, 10 ** (logMin - tolerance)), lowerBound(labels, 10 ** (logMax + tolerance)) - 1];
+  }
 
   const tolerance = 1e-9 * Math.abs(max - min);
 

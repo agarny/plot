@@ -157,6 +157,20 @@ describe('labelIndicesBetween()', () => {
 
     expect(first).toBeGreaterThan(last);
   });
+
+  it('returns the labels in range along a logarithmic axis, whatever its range', () => {
+    const logLabels = sortedAxisLabels({
+      values: Array.from({ length: 17 }, (_value, i: number) => 10 ** (i - 6)),
+      texts: Array.from({ length: 17 }, (_value, i: number) => `1e${i - 6}`)
+    });
+
+    expect(labelIndicesBetween(logLabels, 1, 1e10, true)).toEqual([6, 16]);
+    expect(labelIndicesBetween(logLabels, 10 ** Math.log10(1e-3), 10 ** Math.log10(1e3), true)).toEqual([3, 9]);
+
+    const [first, last] = labelIndicesBetween(logLabels, 1.5, 9.5, true);
+
+    expect(first).toBeGreaterThan(last);
+  });
 });
 
 // labelOf().
