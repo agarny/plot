@@ -397,12 +397,13 @@ export interface PlotAxis {
   title?: string;
   /**
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
-   * picked among these values (every nth one, as many as fit without their labels overlapping, picked again when
-   * zooming or panning) and labelled with their labels rather than with numbers (unless none of these values is in
-   * view, in which case the axis has the ticks it would have without labels), and the hover tooltip shows the label of
-   * a hovered value that has one rather than the value itself. When the data gets updated (e.g., with live data), give
-   * the same object, so that its values only get processed again if they change. Labels can be added to it, by
-   * appending them to its values and texts or by replacing them, but a label must not be changed in place.
+   * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
+   * number of ticks the axis would have without labels, picked again when zooming or panning) and labelled with their
+   * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
+   * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
+   * value itself. When the data gets updated (e.g., with live data), give the same object, so that its values only get
+   * processed again if they change. Labels can be added to it, by appending them to its values and texts or by
+   * replacing them, but a label must not be changed in place.
    */
   labels?: PlotAxisLabels;
   /**
@@ -6062,7 +6063,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     };
 
     // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
-    // those that are in view, as many as fit, and labelled with their labels.
+    // those that are in view, as many as fit (but no more than our number of ticks, like an axis without labels), and
+    // labelled with their labels.
     // Note: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
     //       that it would have without labels, so that it still has ticks and grid lines.
 
@@ -6096,11 +6098,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       };
       const label = (split: number): string => texts.get(split) ?? '';
       const splits = splitsOf(
-        axisLabelsUtils.pickLabelIndices(
-          first,
-          last,
-          Math.floor(length / TICK_LABEL_MIN_SPACING),
-          (someIndices: number[]) => splitsFit(splitsOf(someIndices), label)
+        axisLabelsUtils.pickLabelIndices(first, last, Math.floor(nbOfTicks), (someIndices: number[]) =>
+          splitsFit(splitsOf(someIndices), label)
         )
       );
 
