@@ -276,12 +276,17 @@ export const labelIndicesBetween = (
   // Note #2: along a logarithmic axis, we get the decimal logarithms of our minimum and maximum values rather than the
   //          values themselves, since ten to the power of them may underflow to 0 or overflow to Infinity (e.g., when
   //          zoomed out a lot), and their decimal logarithms would then be infinite, as would our tolerance. Those
-  //          values, however, are fine as bounds (i.e. all our labels are above 0 and below Infinity).
+  //          values, however, are fine as bounds (i.e. all our labels are below Infinity), except that our lower bound
+  //          is at least the smallest positive number, so that we never get a label which value is 0 or less (e.g., if
+  //          our lower bound underflows to 0), which cannot be plotted along such an axis.
 
   const tolerance = 1e-9 * Math.abs(max - min);
 
   if (log) {
-    return [lowerBound(labels, 10 ** (min - tolerance)), lowerBound(labels, 10 ** (max + tolerance)) - 1];
+    return [
+      lowerBound(labels, Math.max(10 ** (min - tolerance), Number.MIN_VALUE)),
+      lowerBound(labels, 10 ** (max + tolerance)) - 1
+    ];
   }
 
   return [lowerBound(labels, min - tolerance), lowerBound(labels, max + tolerance) - 1];

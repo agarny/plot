@@ -334,6 +334,17 @@ describe('labelIndicesBetween()', () => {
 
     expect(first).toBeGreaterThan(last);
   });
+
+  it('never returns labels which value is 0 or less along a logarithmic axis', () => {
+    const logLabels = sortedAxisLabels({ values: [-10, 0, 1, 10, 100], texts: ['-10', '0', '1', '10', '100'] });
+
+    expect(labelIndicesBetween(logLabels, -400, 3, true)).toEqual([2, 4]);
+    expect(labelIndicesBetween(logLabels, -1e6, 1e6, true)).toEqual([2, 4]);
+
+    const [first, last] = labelIndicesBetween(logLabels, -800, -400, true);
+
+    expect(first).toBeGreaterThan(last);
+  });
 });
 
 // labelOf().
