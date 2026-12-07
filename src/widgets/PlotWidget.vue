@@ -763,6 +763,7 @@ const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
 const LEGEND_LEFT_MARGIN = 8; // Margin between our plotting area and our legend.
 const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend (or last X tick label) and the right edge of our container.
+const X_TICK_LABEL_LEFT_MARGIN = 8; // Margin between our first X tick label and the left edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
 const LEGEND_MIN_WIDTH = 96; // Minimum width of our legend (i.e. about 8 characters), or we hide it.
 const DEFAULT_LEGEND_RANK = 1000; // Like Plotly's default legend rank.
@@ -6443,9 +6444,16 @@ const yAxisTitleSize = (): number => {
 
 const yAxisSize = (): number => {
   // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
-  // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need).
-  // Note: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up to
-  //       date.
+  // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need). Either
+  // way, our left margin (i.e. our Y axis, its title, and our left padding) must also leave room for half our first X
+  // tick label (since it is centred on its tick), with a margin on its left side, like our right margin does for our
+  // last X tick label (see rightMargin()).
+  // Note #1: uPlot computes our tick labels (see axisValues()) before the size of our axis, and that of our X axis
+  //          before that of our Y axis, so our X and Y tick labels are up to date.
+  // Note #2: our first X tick label is not part of our natural Y axis size, and therefore of our shared left margin
+  //          (see updateMarginsAsync()).
+  // Note #3: like our last X tick label, we make room for half our first X tick label even if its tick is not at the
+  //          left end of our X axis, so that our plotting area doesn't change size whenever we pan along our X axis.
 
   let maxWidth = 0;
 
@@ -6456,10 +6464,13 @@ const yAxisSize = (): number => {
   naturalYAxisSize = Math.ceil(maxWidth + Y_AXIS_EXTRA_SIZE);
 
   const sharedMargins = marginsAligners.x.sharedMargins();
-
-  return sharedMargins
+  const size = sharedMargins
     ? Math.max(naturalYAxisSize, sharedMargins.start - yAxisTitleSize() - leftPadding())
     : naturalYAxisSize;
+  const firstXValue = tickValues.x[0];
+  const firstXTickLabelSize = firstXValue ? 0.5 * textWidth(firstXValue, tickFont()) + X_TICK_LABEL_LEFT_MARGIN : 0;
+
+  return Math.max(size, Math.ceil(firstXTickLabelSize - yAxisTitleSize() - leftPadding()));
 };
 
 const leftPadding = (): number => {
