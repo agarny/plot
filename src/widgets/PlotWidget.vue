@@ -1007,6 +1007,7 @@ const hoverTooltipRef = vue.shallowRef<HTMLElement | null>(null);
 const contextMenuRef = vue.ref<InstanceType<typeof ContextMenuWidget> | null>(null);
 let plot: uPlot | undefined;
 let plotSignature: string | undefined;
+let plotLabels: Record<AxisKey, PlotAxisLabels | undefined> = { x: undefined, y: undefined }; // See PlotAxis.labels.
 let isPlotOutdated = false;
 let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
@@ -9111,6 +9112,10 @@ const updatePlot = (): void => {
 
   legendWidth = newLegendWidth;
 
+  const labelsChanged = props.data.xAxis?.labels !== plotLabels.x || props.data.yAxis?.labels !== plotLabels.y;
+
+  plotLabels = { x: props.data.xAxis?.labels, y: props.data.yAxis?.labels };
+
   if (!plot || signature !== plotSignature) {
     // We don't yet have a plot or the signature of our plot has changed, so create a new plot.
 
@@ -9138,6 +9143,13 @@ const updatePlot = (): void => {
 
       if (currentPlot.width !== width || currentPlot.height !== height || legendWidthChanged) {
         currentPlot.setSize({ width, height });
+      }
+
+      // Recompute our ticks if the labels of an axis have changed, since they may not otherwise get recomputed (e.g.,
+      // if the range of the axis hasn't changed).
+
+      if (labelsChanged) {
+        currentPlot.redraw(false, true);
       }
     });
   }
