@@ -164,10 +164,13 @@ describe('labelIndicesBetween()', () => {
       texts: Array.from({ length: 17 }, (_value, i: number) => `1e${i - 6}`)
     });
 
-    expect(labelIndicesBetween(logLabels, 1, 1e10, true)).toEqual([6, 16]);
-    expect(labelIndicesBetween(logLabels, 10 ** Math.log10(1e-3), 10 ** Math.log10(1e3), true)).toEqual([3, 9]);
+    expect(labelIndicesBetween(logLabels, 0, 10, true)).toEqual([6, 16]);
+    expect(labelIndicesBetween(logLabels, Math.log10(1e-3), Math.log10(1e3), true)).toEqual([3, 9]);
+    expect(labelIndicesBetween(logLabels, -400, 2, true)).toEqual([0, 8]);
+    expect(labelIndicesBetween(logLabels, 5, 400, true)).toEqual([11, 16]);
+    expect(labelIndicesBetween(logLabels, -400, 400, true)).toEqual([0, 16]);
 
-    const [first, last] = labelIndicesBetween(logLabels, 1.5, 9.5, true);
+    const [first, last] = labelIndicesBetween(logLabels, Math.log10(1.5), Math.log10(9.5), true);
 
     expect(first).toBeGreaterThan(last);
   });

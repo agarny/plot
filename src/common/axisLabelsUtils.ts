@@ -138,21 +138,22 @@ export const labelIndicesBetween = (
   log = false
 ): [number, number] => {
   // Return the indices of the first and last of the given labels which value is between the given minimum and maximum
-  // values (give or take floating point errors), i.e. an empty range (first > last) if there are none.
-  // Note: our tolerance is relative to our range along our axis, i.e. along a logarithmic axis (in which case our
-  //       minimum and maximum values must be positive), to the range of their decimal logarithms. Otherwise, it could
-  //       be bigger than our minimum value (e.g., 10 for a range from 1 to 1e10) and we would get labels that are well
-  //       below it.
-
-  if (log) {
-    const logMin = Math.log10(min);
-    const logMax = Math.log10(max);
-    const tolerance = 1e-9 * Math.abs(logMax - logMin);
-
-    return [lowerBound(labels, 10 ** (logMin - tolerance)), lowerBound(labels, 10 ** (logMax + tolerance)) - 1];
-  }
+  // (give or take floating point errors), i.e. an empty range (first > last) if there are none. Along a logarithmic
+  // axis, our minimum and maximum are the decimal logarithms of the values between which our labels must be (i.e. what
+  // we plot along such an axis).
+  // Note #1: our tolerance is relative to our range along our axis, i.e. along a logarithmic axis, to the range of the
+  //          decimal logarithms of its values. Otherwise, it could be bigger than our minimum value (e.g., 10 for a
+  //          range from 1 to 1e10) and we would get labels that are well below it.
+  // Note #2: along a logarithmic axis, we get the decimal logarithms of our minimum and maximum values rather than the
+  //          values themselves, since ten to the power of them may underflow to 0 or overflow to Infinity (e.g., when
+  //          zoomed out a lot), and their decimal logarithms would then be infinite, as would our tolerance. Those
+  //          values, however, are fine as bounds (i.e. all our labels are above 0 and below Infinity).
 
   const tolerance = 1e-9 * Math.abs(max - min);
+
+  if (log) {
+    return [lowerBound(labels, 10 ** (min - tolerance)), lowerBound(labels, 10 ** (max + tolerance)) - 1];
+  }
 
   return [lowerBound(labels, min - tolerance), lowerBound(labels, max + tolerance) - 1];
 };
