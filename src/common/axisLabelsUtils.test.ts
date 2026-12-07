@@ -157,6 +157,38 @@ describe('sortedAxisLabels()', () => {
     expect(textsOf(res)).toEqual(['z', 'a', 'b', 'bc', 'c', 'd']);
   });
 
+  it('appends in place the labels that come after sorted labels with a non-finite or repeated value', () => {
+    const labels = { values: [1, Number.NaN, 2, 2, 3], texts: ['a', 'nan', 'b', 'b2', 'c'] };
+    const res = sortedAxisLabels(labels);
+
+    labels.values.push(3, 4, Number.NaN);
+    labels.texts.push('c2', 'd', 'nan2');
+
+    const newRes = sortedAxisLabels(labels);
+
+    expect(Array.from(newRes.values)).toEqual([1, 2, 3, 4]);
+    expect(textsOf(newRes)).toEqual(['a', 'b', 'c', 'd']);
+    expect(Array.from(res.values)).toEqual([1, 2, 3]);
+
+    labels.values.push(5);
+    labels.texts.push('e');
+
+    const newerRes = sortedAxisLabels(labels);
+
+    expect(Array.from(newerRes.values)).toEqual([1, 2, 3, 4, 5]);
+    expect(textsOf(newerRes)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect((newerRes.values as Float64Array).buffer).toBe((newRes.values as Float64Array).buffer);
+    expect(Array.from(newRes.values)).toEqual([1, 2, 3, 4]);
+
+    labels.values.push(0);
+    labels.texts.push('z');
+
+    const mergedRes = sortedAxisLabels(labels);
+
+    expect(Array.from(mergedRes.values)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(textsOf(mergedRes)).toEqual(['z', 'a', 'b', 'c', 'd', 'e']);
+  });
+
   it('merges appended labels as if all the labels had been sorted at once', () => {
     let seed = 42;
     const random = (): number => {
@@ -173,6 +205,46 @@ describe('sortedAxisLabels()', () => {
         // Note: we use few distinct values, so that some values are labelled more than once.
 
         labels.values.push(random() < 0.05 ? Number.NaN : Math.floor(100 * random()));
+        labels.texts.push(`#${labels.texts.length}`);
+      }
+
+      const res = sortedAxisLabels(labels);
+      const expected = sortedAxisLabels({ values: [...labels.values], texts: [...labels.texts] });
+
+      expect(Array.from(res.values)).toEqual(Array.from(expected.values));
+      expect(textsOf(res)).toEqual(textsOf(expected));
+    }
+  });
+
+  it('appends or merges appended labels as if all the labels had been sorted at once', () => {
+    let seed = 7;
+    const random = (): number => {
+      seed = (seed * 16_807) % 2_147_483_647;
+
+      return seed / 2_147_483_647;
+    };
+    const labels = { values: [] as number[], texts: [] as string[] };
+    let value = 0;
+
+    for (let i = 0; i < 200; ++i) {
+      const nbOfNewLabels = Math.floor(5 * random());
+
+      for (let j = 0; j < nbOfNewLabels; ++j) {
+        // Note: our values mostly increase, but some of them are not finite, repeated, or smaller than the previous
+        //       one, so that our appended labels are sometimes appended and sometimes merged.
+
+        const someRandom = random();
+
+        if (someRandom < 0.03) {
+          labels.values.push(Number.NaN);
+        } else if (someRandom < 0.06) {
+          labels.values.push(value - Math.floor(10 * random()));
+        } else {
+          value += someRandom < 0.2 ? 0 : 1;
+
+          labels.values.push(value);
+        }
+
         labels.texts.push(`#${labels.texts.length}`);
       }
 

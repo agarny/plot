@@ -17,18 +17,21 @@ export interface SortedAxisLabels {
 // Our sorted labels, per labels object, so that we only sort them once, however many times our ticks get picked (e.g.,
 // when zooming or panning), along with the values and texts that they were sorted from and their number, so that we can
 // tell whether some labels have since been added to that labels object (e.g., with live data), as well as the indices
-// of our sorted labels, if our values were not already sorted, so that we can merge any new labels into them rather
-// than sort all our labels again.
+// and values of our sorted labels, if our values were not already sorted, so that we can append or merge any new labels
+// to or into them rather than sort all our labels again.
 
 interface SortedAxisLabelsCacheEntry {
   values: ArrayLike<number>;
   texts: ArrayLike<string>;
   nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of the lengths of values and texts.
-  sortedIndices: Uint32Array | undefined; // The indices of our sorted labels, unless our values were already sorted.
+  merged: MergedLabels | undefined; // The indices and values of our sorted labels, unless our values were sorted.
   res: SortedAxisLabels;
 }
 
 const sortedAxisLabelsCache = new WeakMap<AxisLabels, SortedAxisLabelsCacheEntry>();
+
+// The indices and values of some labels sorted by value (see mergedLabels()).
+// Note: they are views of the start of buffers that may have room for more labels (see appendedLabels()).
 
 interface MergedLabels {
   indices: Uint32Array;
@@ -93,6 +96,63 @@ const mergedLabels = (
   return { indices: resIndices.subarray(0, nbOfLabels), values: resValues.subarray(0, nbOfLabels) };
 };
 
+const appendedLabels = (
+  values: ArrayLike<number>,
+  sortedLabels: MergedLabels,
+  start: number,
+  end: number
+): MergedLabels | undefined => {
+  // Return the given sorted labels (see mergedLabels()) with the labels between the given start (included) and end
+  // (excluded) indices appended to them, if those labels are sorted and come after them (ignoring the labels which
+  // value is not finite and, for a value that is labelled more than once, all but its first label), or undefined
+  // otherwise.
+  // Note #1: this is typically the case with live data which values are sorted but for one that is not finite or that
+  //          is labelled more than once (e.g., a gap or a repeated time). Our values are then not sorted, so we need
+  //          our sorted labels, but our new labels only need to be checked and appended to them rather than merged into
+  //          them (i.e. in O(k) rather than O(n + k) time, where n and k are our numbers of sorted and new labels).
+  // Note #2: our new labels are appended in place, i.e. after the given sorted labels in their buffers, which is fine
+  //          since the given sorted labels are the latest ones of their labels object and they don't change. If there
+  //          is not enough room in those buffers, then we copy our sorted labels to buffers that are (at least) twice
+  //          as big, so that appending a label takes amortised constant time.
+
+  const nbOfSortedLabels = sortedLabels.indices.length;
+  const maxNbOfLabels = nbOfSortedLabels + end - start;
+  let indices = new Uint32Array(sortedLabels.indices.buffer);
+  let sortedValues = new Float64Array(sortedLabels.values.buffer);
+
+  if (maxNbOfLabels > indices.length) {
+    const newCapacity = Math.max(2 * indices.length, maxNbOfLabels);
+
+    indices = new Uint32Array(newCapacity);
+    sortedValues = new Float64Array(newCapacity);
+
+    indices.set(sortedLabels.indices);
+    sortedValues.set(sortedLabels.values);
+  }
+
+  let nbOfLabels = nbOfSortedLabels;
+  let lastValue = nbOfLabels ? (sortedValues[nbOfLabels - 1] as number) : Number.NEGATIVE_INFINITY;
+
+  for (let i = start; i < end; ++i) {
+    const value = values[i] as number;
+
+    if (Number.isFinite(value)) {
+      if (value < lastValue) {
+        return undefined;
+      }
+
+      if (value > lastValue) {
+        indices[nbOfLabels] = i;
+        sortedValues[nbOfLabels++] = value;
+
+        lastValue = value;
+      }
+    }
+  }
+
+  return { indices: indices.subarray(0, nbOfLabels), values: sortedValues.subarray(0, nbOfLabels) };
+};
+
 export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Return the given labels sorted by value, without the labels which value is not finite and, for a value that is
   // labelled more than once, only its first label. The same object is returned for as long as the given labels are
@@ -103,8 +163,9 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
   // Note #2: otherwise, we sort the indices of our labels (see mergedLabels()).
   // Note #3: if some labels have been added to our labels (e.g., with live data), then we only check that their values
-  //          are still sorted, if they were, or we merge them into our sorted labels, if they were not or are no longer
-  //          sorted, rather than sort all our labels again. A label that is changed in place (i.e. with neither its
+  //          are still sorted, if they were, or we append them to our sorted labels, if they were not or are no longer
+  //          sorted and the new labels come after them (see appendedLabels()), or we merge them into our sorted labels
+  //          otherwise, rather than sort all our labels again. A label that is changed in place (i.e. with neither its
   //          values nor its texts being replaced and with our number of labels unchanged) is not noticed, though.
   // Note #4: appending only to our values or only to our texts (e.g., with live data, when the texts of some new values
   //          are appended before them) doesn't change our number of labels, in which case we return the same object, so
@@ -123,14 +184,10 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   const added = sameArrays && cachedEntry.nbOfLabels <= nbOfLabels;
   let merged: MergedLabels | undefined;
 
-  if (added && cachedEntry.sortedIndices) {
-    merged = mergedLabels(
-      values,
-      cachedEntry.sortedIndices,
-      cachedEntry.res.values,
-      cachedEntry.nbOfLabels,
-      nbOfLabels
-    );
+  if (added && cachedEntry.merged) {
+    merged =
+      appendedLabels(values, cachedEntry.merged, cachedEntry.nbOfLabels, nbOfLabels) ??
+      mergedLabels(values, cachedEntry.merged.indices, cachedEntry.merged.values, cachedEntry.nbOfLabels, nbOfLabels);
   } else {
     // Check whether our values are sorted, i.e. only our new values if our values were already sorted.
 
@@ -176,7 +233,7 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
     values,
     texts,
     nbOfLabels,
-    sortedIndices: merged?.indices,
+    merged,
     res
   });
 
