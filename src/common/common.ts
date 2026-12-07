@@ -328,10 +328,17 @@ const CONTAINING_PROPERTIES = ['transform', 'translate', 'rotate', 'scale', 'per
 const CONTAINING_CONTAIN = /layout|paint|strict|content/;
 const CONTAINING_WILL_CHANGE = /transform|translate|rotate|scale|perspective|filter/;
 
-const layoutParent = (element: Element): Element | null => {
-  const parentNode = element.parentNode;
+const asShadowRoot = (node: Node | null): ShadowRoot | null => {
+  // Return the given node if it is a shadow root, or null otherwise.
+  // Note: we don't use instanceof since it would check against the ShadowRoot class of our window, while the node may
+  //       be in a document of another window (e.g., an iframe or a window opened with window.open()), which has its own
+  //       ShadowRoot class.
 
-  return element.assignedSlot ?? element.parentElement ?? (parentNode instanceof ShadowRoot ? parentNode.host : null);
+  return node?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node ? (node as ShadowRoot) : null;
+};
+
+const layoutParent = (element: Element): Element | null => {
+  return element.assignedSlot ?? element.parentElement ?? asShadowRoot(element.parentNode)?.host ?? null;
 };
 
 const isAbsolutelyPositioned = (position: string): boolean => {
@@ -443,9 +450,9 @@ export const layoutShadowRoots = (element: Element): ShadowRoot[] => {
   const res: ShadowRoot[] = [];
 
   for (let ancestor: Element | null = element; ancestor; ancestor = layoutParent(ancestor)) {
-    const root = ancestor.getRootNode();
+    const root = asShadowRoot(ancestor.getRootNode());
 
-    if (root instanceof ShadowRoot && !res.includes(root)) {
+    if (root && !res.includes(root)) {
       res.push(root);
     }
   }
