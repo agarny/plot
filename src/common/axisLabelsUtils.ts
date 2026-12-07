@@ -229,15 +229,36 @@ export const labelIndicesBetween = (
   return [lowerBound(labels, min - tolerance), lowerBound(labels, max + tolerance) - 1];
 };
 
-export const nearestLabelIndex = (labels: SortedAxisLabels, value: number, first: number, last: number): number => {
+export const nearestLabelIndex = (
+  labels: SortedAxisLabels,
+  value: number,
+  first: number,
+  last: number,
+  log = false
+): number => {
   // Return the index, between the given first and last ones, of the label which value is the nearest to the given value
-  // or, if two labels are as near, the index of the first one.
+  // or, if two labels are as near, the index of the first one. Along a logarithmic axis, the given value is the decimal
+  // logarithm of a value (i.e. what we plot along such an axis) and we compare it to the decimal logarithms of the
+  // values of our labels.
+  // Note #1: along a logarithmic axis, we compare decimal logarithms since that is how far apart values look. Otherwise,
+  //          the label nearest the given value could be one near an end of our view (e.g., 1 rather than 1000 for a
+  //          view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
+  // Note #2: along a logarithmic axis, ten to the power of the given value may underflow to 0 or overflow to Infinity
+  //          (e.g., when zoomed out a lot), in which case we get our first or last label, which is the one we want.
 
-  const index = Math.min(Math.max(lowerBound(labels, value), first), last);
+  const index = Math.min(Math.max(lowerBound(labels, log ? 10 ** value : value), first), last);
 
-  return index > first && value - (labels.values[index - 1] as number) <= (labels.values[index] as number) - value
-    ? index - 1
-    : index;
+  if (index === first) {
+    return index;
+  }
+
+  const axisValue = (someIndex: number): number => {
+    const res = labels.values[someIndex] as number;
+
+    return log ? Math.log10(res) : res;
+  };
+
+  return value - axisValue(index - 1) <= axisValue(index) - value ? index - 1 : index;
 };
 
 export const labelOf = (labels: SortedAxisLabels, value: number): string | undefined => {

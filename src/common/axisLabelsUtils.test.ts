@@ -271,6 +271,22 @@ describe('nearestLabelIndex()', () => {
     expect(nearestLabelIndex(labels, 0, 1, 3)).toBe(1);
     expect(nearestLabelIndex(labels, 20, 1, 3)).toBe(3);
   });
+
+  it('compares decimal logarithms along a logarithmic axis', () => {
+    const logLabels = sortedAxisLabels({ values: [1, 1000], texts: ['a', 'b'] });
+
+    expect(nearestLabelIndex(logLabels, 1.4, 0, 1, true)).toBe(0);
+    expect(nearestLabelIndex(logLabels, 1.5, 0, 1, true)).toBe(0);
+    expect(nearestLabelIndex(logLabels, 1.6, 0, 1, true)).toBe(1);
+    expect(nearestLabelIndex(logLabels, 2, 0, 1, true)).toBe(1);
+  });
+
+  it('returns the first or last label when ten to the power of the given value underflows or overflows', () => {
+    const logLabels = sortedAxisLabels({ values: [1e-300, 1, 1e300], texts: ['a', 'b', 'c'] });
+
+    expect(nearestLabelIndex(logLabels, -1000, 0, 2, true)).toBe(0);
+    expect(nearestLabelIndex(logLabels, 1000, 0, 2, true)).toBe(2);
+  });
 });
 
 // pickLabelIndices().

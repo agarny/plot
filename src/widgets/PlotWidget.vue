@@ -6098,14 +6098,13 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
         return splits;
       };
       const label = (split: number): string => texts.get(split) ?? '';
-      const middle = (min + max) / 2;
       const splits = splitsOf(
         axisLabelsUtils.pickLabelIndices(
           first,
           last,
           Math.floor(nbOfTicks),
           (someIndices: number[]) => splitsFit(splitsOf(someIndices), label),
-          axisLabelsUtils.nearestLabelIndex(sortedLabels, isLogAxis ? 10 ** middle : middle, first, last)
+          axisLabelsUtils.nearestLabelIndex(sortedLabels, (min + max) / 2, first, last, isLogAxis)
         )
       );
 
