@@ -167,11 +167,21 @@ const yLabelsCache = new Map<number, PlotAxisLabels>();
 
 const xLabels = (x: Float64Array): PlotAxisLabels => {
   // Return the labels of the given X values, i.e. their time of day, which we only compute when they are read.
+  // Note #1: only an index of one of our X values gets a label, while any other property (e.g., length, a symbol such
+  //          as Symbol.iterator, or a property that a library or devtools may check, such as __v_isRef or then) is that
+  //          of our target, so that our labels behave like an array of strings (e.g., they can be spread).
+  // Note #2: our target is an array-like object that inherits from Array.prototype rather than an actual array, since
+  //          an array of millions of empty slots would still take up 8 bytes per slot.
 
   if (xLabelsCache?.values.length !== x.length) {
-    const texts = new Proxy({ length: x.length } as ArrayLike<string>, {
-      get: (target: ArrayLike<string>, property: string | symbol): unknown =>
-        property === 'length' ? target.length : TIME_FORMAT.format(START_TIME + 100_000 * (x[Number(property)] ?? 0))
+    const texts = new Proxy(Object.setPrototypeOf({ length: x.length }, Array.prototype) as ArrayLike<string>, {
+      get: (target: ArrayLike<string>, property: string | symbol, receiver: unknown): unknown => {
+        const index = typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property) ? Number(property) : -1;
+
+        return index >= 0 && index < x.length
+          ? TIME_FORMAT.format(START_TIME + 100_000 * (x[index] as number))
+          : Reflect.get(target, property, receiver);
+      }
     });
 
     xLabelsCache = { values: x, texts };
