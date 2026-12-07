@@ -16,18 +16,84 @@ export interface SortedAxisLabels {
 
 // Our sorted labels, per labels object, so that we only sort them once, however many times our ticks get picked (e.g.,
 // when zooming or panning), along with the values and texts that they were sorted from and their number, so that we can
-// tell whether some labels have since been added to that labels object (e.g., with live data).
+// tell whether some labels have since been added to that labels object (e.g., with live data), as well as the indices
+// of our sorted labels, if our values were not already sorted, so that we can merge any new labels into them rather
+// than sort all our labels again.
 
 interface SortedAxisLabelsCacheEntry {
   values: ArrayLike<number>;
   texts: ArrayLike<string>;
   nbOfValues: number;
   nbOfTexts: number;
-  sorted: boolean; // Whether the values were already sorted, i.e. whether our sorted labels use them as they are.
+  nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of nbOfValues and nbOfTexts.
+  sortedIndices: Uint32Array | undefined; // The indices of our sorted labels, unless our values were already sorted.
   res: SortedAxisLabels;
 }
 
 const sortedAxisLabelsCache = new WeakMap<AxisLabels, SortedAxisLabelsCacheEntry>();
+
+interface MergedLabels {
+  indices: Uint32Array;
+  values: Float64Array;
+}
+
+const mergedLabels = (
+  values: ArrayLike<number>,
+  sortedIndices: ArrayLike<number>,
+  sortedValues: ArrayLike<number>,
+  start: number,
+  end: number
+): MergedLabels => {
+  // Return the given sorted labels (i.e. the indices and values of some labels sorted by value, without the labels
+  // which value is not finite and, for a value that is labelled more than once, only its first label) merged with the
+  // labels between the given start (included) and end (excluded) indices, which come after them.
+  // Note #1: we sort our new labels using a stable sort, so that the first label of a value that is labelled more than
+  //          once comes first.
+  // Note #2: when merging, our given sorted labels come first for a given value since their indices are smaller than
+  //          those of our new labels.
+  // Note #3: we read the values of our given sorted labels from the given sorted values rather than through their
+  //          indices, so that we read them in order (which is much faster for millions of them).
+
+  const newIndices: number[] = [];
+
+  for (let i = start; i < end; ++i) {
+    if (Number.isFinite(values[i])) {
+      newIndices.push(i);
+    }
+  }
+
+  newIndices.sort((index1: number, index2: number) => (values[index1] as number) - (values[index2] as number));
+
+  const nbOfSortedLabels = sortedIndices.length;
+  const resIndices = new Uint32Array(nbOfSortedLabels + newIndices.length);
+  const resValues = new Float64Array(resIndices.length);
+  let nbOfLabels = 0;
+  let i = 0;
+  let j = 0;
+
+  while (i < nbOfSortedLabels || j < newIndices.length) {
+    let index: number;
+    let value: number;
+
+    if (
+      j === newIndices.length ||
+      (i < nbOfSortedLabels && (sortedValues[i] as number) <= (values[newIndices[j] as number] as number))
+    ) {
+      index = sortedIndices[i] as number;
+      value = sortedValues[i++] as number;
+    } else {
+      index = newIndices[j++] as number;
+      value = values[index] as number;
+    }
+
+    if (!nbOfLabels || value !== resValues[nbOfLabels - 1]) {
+      resIndices[nbOfLabels] = index;
+      resValues[nbOfLabels++] = value;
+    }
+  }
+
+  return { indices: resIndices.subarray(0, nbOfLabels), values: resValues.subarray(0, nbOfLabels) };
+};
 
 export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Return the given labels sorted by value, without the labels which value is not finite and, for a value that is
@@ -36,11 +102,11 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g., the times of
   //          the rows of a file), and we never get the text of a label until it is needed, so that there can be as many
   //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
-  // Note #2: otherwise, we sort the indices of our labels using a stable sort, so that the first label of a value that
-  //          is labelled more than once comes first.
-  // Note #3: if some labels have been added to already sorted values (e.g., with live data), then we only check that
-  //          the new values are still sorted. A label that is changed in place (i.e. with neither its values nor its
-  //          texts getting longer or being replaced) is not noticed, though.
+  // Note #2: otherwise, we sort the indices of our labels (see mergedLabels()).
+  // Note #3: if some labels have been added to our labels (e.g., with live data), then we only check that their values
+  //          are still sorted, if they were, or we merge them into our sorted labels, if they were not or are no longer
+  //          sorted, rather than sort all our labels again. A label that is changed in place (i.e. with neither its
+  //          values nor its texts getting longer or being replaced) is not noticed, though.
 
   const { values, texts } = labels;
   const cachedEntry = sortedAxisLabelsCache.get(labels);
@@ -52,52 +118,56 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
 
   const nbOfLabels = Math.min(values.length, texts.length);
   const text = (index: number): string => String(texts[index] ?? '');
-  const firstNewIndex =
-    sameArrays && cachedEntry.sorted && cachedEntry.res.length <= nbOfLabels ? cachedEntry.res.length : 0;
-  let sorted = true;
+  const added = sameArrays && cachedEntry.nbOfLabels <= nbOfLabels;
+  let merged: MergedLabels | undefined;
 
-  for (let i = firstNewIndex; i < nbOfLabels; ++i) {
-    const value = values[i] as number;
+  if (added && cachedEntry.sortedIndices) {
+    merged = mergedLabels(
+      values,
+      cachedEntry.sortedIndices,
+      cachedEntry.res.values,
+      cachedEntry.nbOfLabels,
+      nbOfLabels
+    );
+  } else {
+    // Check whether our values are sorted, i.e. only our new values if our values were already sorted.
 
-    if (!Number.isFinite(value) || (i && value <= (values[i - 1] as number))) {
-      sorted = false;
+    const firstNewIndex = added ? cachedEntry.nbOfLabels : 0;
+    let sorted = true;
 
-      break;
+    for (let i = firstNewIndex; i < nbOfLabels; ++i) {
+      const value = values[i] as number;
+
+      if (!Number.isFinite(value) || (i && value <= (values[i - 1] as number))) {
+        sorted = false;
+
+        break;
+      }
+    }
+
+    if (!sorted) {
+      merged = mergedLabels(
+        values,
+        Uint32Array.from({ length: firstNewIndex }, (_value, index: number) => index),
+        values,
+        firstNewIndex,
+        nbOfLabels
+      );
     }
   }
 
   let res: SortedAxisLabels;
 
-  if (sorted) {
-    res = { length: nbOfLabels, values, text };
-  } else {
-    const indices: number[] = [];
-
-    for (let i = 0; i < nbOfLabels; ++i) {
-      if (Number.isFinite(values[i])) {
-        indices.push(i);
-      }
-    }
-
-    indices.sort((index1: number, index2: number) => (values[index1] as number) - (values[index2] as number));
-
-    const sortedValues: number[] = [];
-    const sortedIndices: number[] = [];
-
-    for (const index of indices) {
-      const value = values[index] as number;
-
-      if (!sortedValues.length || value !== sortedValues[sortedValues.length - 1]) {
-        sortedValues.push(value);
-        sortedIndices.push(index);
-      }
-    }
+  if (merged) {
+    const sortedIndices = merged.indices;
 
     res = {
-      length: sortedValues.length,
-      values: Float64Array.from(sortedValues),
+      length: sortedIndices.length,
+      values: merged.values,
       text: (index: number): string => text(sortedIndices[index] as number)
     };
+  } else {
+    res = { length: nbOfLabels, values, text };
   }
 
   sortedAxisLabelsCache.set(labels, {
@@ -105,7 +175,8 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
     texts,
     nbOfValues: values.length,
     nbOfTexts: texts.length,
-    sorted,
+    nbOfLabels,
+    sortedIndices: merged?.indices,
     res
   });
 

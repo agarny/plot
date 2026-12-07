@@ -122,6 +122,47 @@ describe('sortedAxisLabels()', () => {
     expect(labelOf(newRes, 3)).toBe('c');
   });
 
+  it('merges the labels that are appended to unsorted values', () => {
+    const labels = { values: [3, 1, 2], texts: ['c', 'a', 'b'] };
+
+    sortedAxisLabels(labels);
+
+    labels.values.push(0, 2.5, 1, Number.NaN, 4);
+    labels.texts.push('z', 'bc', 'a2', 'nan', 'd');
+
+    const res = sortedAxisLabels(labels);
+
+    expect(Array.from(res.values)).toEqual([0, 1, 2, 2.5, 3, 4]);
+    expect(textsOf(res)).toEqual(['z', 'a', 'b', 'bc', 'c', 'd']);
+  });
+
+  it('merges appended labels as if all the labels had been sorted at once', () => {
+    let seed = 42;
+    const random = (): number => {
+      seed = (seed * 16_807) % 2_147_483_647;
+
+      return seed / 2_147_483_647;
+    };
+    const labels = { values: [] as number[], texts: [] as string[] };
+
+    for (let i = 0; i < 50; ++i) {
+      const nbOfNewLabels = Math.floor(10 * random());
+
+      for (let j = 0; j < nbOfNewLabels; ++j) {
+        // Note: we use few distinct values, so that some values are labelled more than once.
+
+        labels.values.push(random() < 0.05 ? Number.NaN : Math.floor(100 * random()));
+        labels.texts.push(`#${labels.texts.length}`);
+      }
+
+      const res = sortedAxisLabels(labels);
+      const expected = sortedAxisLabels({ values: [...labels.values], texts: [...labels.texts] });
+
+      expect(Array.from(res.values)).toEqual(Array.from(expected.values));
+      expect(textsOf(res)).toEqual(textsOf(expected));
+    }
+  });
+
   it('sorts again sorted values to which unsorted values are appended', () => {
     const labels = { values: [1, 3], texts: ['a', 'c'] };
 
