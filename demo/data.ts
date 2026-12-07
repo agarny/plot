@@ -172,16 +172,27 @@ const xLabels = (x: Float64Array): PlotAxisLabels => {
   //          of our target, so that our labels behave like an array of strings (e.g., they can be spread).
   // Note #2: our target is an array-like object that inherits from Array.prototype rather than an actual array, since
   //          an array of millions of empty slots would still take up 8 bytes per slot.
+  // Note #3: an index of one of our X values is also reported as being in our labels (i.e. `index in texts`), since the
+  //          array methods that skip empty slots (e.g., forEach(), map(), and indexOf()) would otherwise skip all our
+  //          labels. Our labels are not listed as our own keys, though (e.g., by Object.keys()), since there may be
+  //          millions of them.
 
   if (xLabelsCache?.values.length !== x.length) {
+    const labelIndex = (property: string | symbol): number => {
+      const index = typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property) ? Number(property) : -1;
+
+      return index < x.length ? index : -1;
+    };
     const texts = new Proxy(Object.setPrototypeOf({ length: x.length }, Array.prototype) as ArrayLike<string>, {
       get: (target: ArrayLike<string>, property: string | symbol, receiver: unknown): unknown => {
-        const index = typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property) ? Number(property) : -1;
+        const index = labelIndex(property);
 
-        return index >= 0 && index < x.length
+        return index >= 0
           ? TIME_FORMAT.format(START_TIME + 100_000 * (x[index] as number))
           : Reflect.get(target, property, receiver);
-      }
+      },
+      has: (target: ArrayLike<string>, property: string | symbol): boolean =>
+        labelIndex(property) >= 0 || Reflect.has(target, property)
     });
 
     xLabelsCache = { values: x, texts };
