@@ -220,4 +220,22 @@ describe('pickLabelIndices()', () => {
   it('still shows a label when a bigger step has none in range', () => {
     expect(pickLabelIndices(6, 8, 100, () => false)).toEqual([6]);
   });
+
+  it('shows the first label of the biggest step that has one in range when no labels fit', () => {
+    expect(pickLabelIndices(11, 19, 100, () => false)).toEqual([15]);
+    expect(pickLabelIndices(41, 59, 100, () => false)).toEqual([50]);
+  });
+
+  it('shows a single label when there can only be one, without checking that it fits', () => {
+    let fitCalled = false;
+
+    expect(
+      pickLabelIndices(6, 8, 1, () => {
+        fitCalled = true;
+
+        return false;
+      })
+    ).toEqual([6]);
+    expect(fitCalled).toBe(false);
+  });
 });

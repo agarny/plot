@@ -6065,8 +6065,10 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
     // those that are in view, as many as fit (but no more than our number of ticks, like an axis without labels), and
     // labelled with their labels.
-    // Note: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
-    //       that it would have without labels, so that it still has ticks and grid lines.
+    // Note #1: if not even two of the labelled values that are in view fit, then our axis has a single tick, at one of
+    //          them (see pickLabelIndices()), even if its label is wider than our axis.
+    // Note #2: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
+    //          that it would have without labels, so that it still has ticks and grid lines.
 
     const labels = dataAxis(axisKey)?.labels;
 

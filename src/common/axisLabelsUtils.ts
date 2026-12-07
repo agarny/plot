@@ -180,10 +180,13 @@ export const pickLabelIndices = (
   // the smallest "nice" step (i.e. 1, 2, or 5 times a power of ten) for which there are at most the given maximum
   // number of labels and for which they fit (see the given function). Our labels are those which index is a multiple of
   // n, so that the same labels are picked when panning, rather than labels that depend on which label is the first one
-  // in view.
+  // in view. If there is at least one label, then at least one label is returned, i.e. a single label if no step has
+  // labels that fit, since a single label always fits (it cannot overlap another one), hence we don't check it.
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
   // Note #2: a bigger step may have no multiple between our first and last indices (e.g., 5 between 6 and 8, while 2
-  //          has 6 and 8), in which case we keep the first label of the previous step, so that we still show a label.
+  //          has 6 and 8), in which case we return the first label of the previous step, i.e. of the biggest step that
+  //          has a multiple between our first and last indices, whether that step was too small because of the given
+  //          maximum number of labels or because its labels didn't fit.
 
   if (first > last) {
     return [];
