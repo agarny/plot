@@ -159,10 +159,15 @@ export const labelOf = (labels: SortedAxisLabels, value: number): string | undef
     return undefined;
   }
 
-  // Note: our tolerance is a few dozen units in the last place of the given value, so that two labelled values cannot
-  //       be mistaken for one another unless they are that close, in which case we return the label of the closest one.
+  // Note #1: our tolerance is a few dozen units in the last place of the given value, so that two labelled values
+  //          cannot be mistaken for one another unless they are that close, in which case we return the label of the
+  //          closest one.
+  // Note #2: the error of ten to the power of a decimal logarithm grows with that logarithm (by about 1.6e-16 times the
+  //          value per power of ten, e.g., about 1.6e-14 times the value for 1e100 or 1e-100), so our tolerance also
+  //          grows with it (i.e. it is multiplied by the decimal exponent of the given value, if bigger than 1).
 
-  const tolerance = 1e-14 * Math.abs(value);
+  const absValue = Math.abs(value);
+  const tolerance = absValue ? 1e-14 * Math.max(1, Math.abs(Math.log10(absValue))) * absValue : 0;
   const index = lowerBound(labels, value);
   let res: string | undefined;
   let resDistance = tolerance;

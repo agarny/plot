@@ -174,6 +174,17 @@ describe('labelOf()', () => {
     expect(labelOf(labels, 10 ** Math.log10(0.1))).toBe('a');
   });
 
+  it('allows for the floating point errors of a value along a logarithmic axis, whatever its magnitude', () => {
+    for (const exponent of [-300, -200, -100, -50, 50, 100, 200, 300]) {
+      const values = Array.from({ length: 100 }, (_value, i: number) => (1 + 0.09 * i) * 10 ** exponent);
+      const someLabels = sortedAxisLabels({ values, texts: values.map(String) });
+
+      for (const value of values) {
+        expect(labelOf(someLabels, 10 ** Math.log10(value))).toBe(String(value));
+      }
+    }
+  });
+
   it('returns nothing for a value without a label', () => {
     expect(labelOf(labels, 0.05)).toBeUndefined();
     expect(labelOf(labels, 1e9 + 0.0015)).toBeUndefined();
