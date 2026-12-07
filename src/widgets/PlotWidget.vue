@@ -5588,8 +5588,8 @@ const penPointer = vue.shallowRef(false);
 let penTouchEvents = false;
 
 // Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
-// than like a finger (e.g., our hover follows it, see onHoverLayoutChange()), until it touches our panel or leaves it
-// (or gets lifted out of its hover range).
+// than like a finger (e.g., our hover follows it, see updateHoverLayout()), until it touches our panel or leaves it (or
+// gets lifted out of its hover range).
 // Note #1: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was
 //          in our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's
 //          cursor follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover
@@ -7806,6 +7806,7 @@ interface Hover {
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
 let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
+let hoverMainDivRect: DOMRect | undefined; // Where our main div was when we last updated our hover, if ever.
 const hoverTooltipKey = {}; // What identifies our hover tooltip when laying out hover tooltips (see Note #4 above).
 
 vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
@@ -8236,6 +8237,7 @@ const updateHover = (): void => {
     updateOverlayThemeStyle();
   }
 
+  hoverMainDivRect = mainDivRect;
   hover.value = {
     local,
     xValue,
@@ -8345,7 +8347,15 @@ const flushHoverUpdate = (): void => {
 //          section), both of which are only computed in updateHover(). So, without this, our hover tooltip would remain
 //          where it was (e.g., if we got scrolled out of view while another plot of our group remained hovered).
 // Note #2: a scroll event doesn't bubble, so we listen to it during its capture phase, so that we get told about the
-//          scrolling of any of our ancestors (and not just of our document).
+//          scrolling of any of our ancestors (and not just of our document). This also tells us about the scrolling of
+//          scrollers that are not our ancestors (e.g., an unrelated side panel or our legend), which usually doesn't
+//          move us, so we don't want to update our hover (see updateHoverLayout()) for nothing in every plot that shows
+//          a hover (e.g., in all the plots of our group if one of them is hovered). Such a scroller may still move us,
+//          though (e.g., through a scroll-driven animation that transforms one of our ancestors, or through some code
+//          that moves us when it gets scrolled, as for a parallax effect or a frozen header). So, we only update our
+//          hover if we have moved since we last updated it (see hoverMainDivRect and onHoverLayoutScroll()), which we
+//          check in our animation frame callback (see Note #6 below), i.e. once the browser has updated its
+//          scroll-driven animations and the scroll event listeners of the page have been called.
 // Note #3: a resize of our container gets handled through our plot being resized (see onMounted()), but the window may
 //          get resized without our container being resized (e.g., the visible part of our plotting area may change).
 //          Also, our container may get resized at the same time as the window, in which case we get told about the
@@ -8389,15 +8399,59 @@ const flushHoverUpdate = (): void => {
 
 let hoverLayoutWindow: Window | null = null; // The window whose scrolling and resizing we track, if any.
 let hoverLayoutRafId: number | undefined;
+let hoverLayoutMoveOnly = true; // Whether our pending hover layout change may not have moved us (see Note #2 above).
 
-const onHoverLayoutChange = (): void => {
-  // Coalesce multiple hover layout changes into a single common.requestFrame() callback (see Note #6 above).
+const queueHoverLayoutUpdate = (moveOnly: boolean): void => {
+  // Coalesce multiple hover layout changes into a single common.requestFrame() callback (see Note #6 above), in which
+  // we update our hover unless all of those changes were the scrolling of scrollers that are not our ancestors and we
+  // haven't moved since we last updated our hover (see Note #2 above).
+
+  hoverLayoutMoveOnly &&= moveOnly;
 
   hoverLayoutRafId ??= common.requestFrame(() => {
-    hoverLayoutRafId = undefined;
+    const moveOnly = hoverLayoutMoveOnly;
 
-    updateHoverLayout();
+    hoverLayoutRafId = undefined;
+    hoverLayoutMoveOnly = true;
+
+    if (!moveOnly || hasMainDivMoved()) {
+      updateHoverLayout();
+    }
   });
+};
+
+const onHoverLayoutResize = (): void => {
+  // Update our hover since the window got resized (see Note #3 above).
+
+  queueHoverLayoutUpdate(false);
+};
+
+const onHoverLayoutScroll = (event: Event): void => {
+  // Update our hover since the page or one of our ancestors got scrolled or, if a scroller that is not one of our
+  // ancestors got scrolled, only if it has moved us (see Note #2 above).
+
+  const mainDiv = mainDivRef.value;
+
+  queueHoverLayoutUpdate(mainDiv !== null && !common.isLayoutAncestor(event.target, mainDiv));
+};
+
+const hasMainDivMoved = (): boolean => {
+  // Return whether our main div has moved (or got resized) since we last updated our hover (see Note #2 above).
+
+  const mainDiv = mainDivRef.value;
+
+  if (!mainDiv || !hoverMainDivRect) {
+    return true;
+  }
+
+  const mainDivRect = mainDiv.getBoundingClientRect();
+
+  return (
+    mainDivRect.left !== hoverMainDivRect.left ||
+    mainDivRect.top !== hoverMainDivRect.top ||
+    mainDivRect.width !== hoverMainDivRect.width ||
+    mainDivRect.height !== hoverMainDivRect.height
+  );
 };
 
 const updateHoverLayout = (): void => {
@@ -8447,15 +8501,16 @@ const trackHoverLayout = (track: boolean): void => {
   if (track) {
     hoverLayoutWindow = mainDivRef.value?.ownerDocument.defaultView ?? window;
 
-    hoverLayoutWindow.addEventListener('scroll', onHoverLayoutChange, { capture: true, passive: true });
-    hoverLayoutWindow.addEventListener('resize', onHoverLayoutChange, { passive: true });
+    hoverLayoutWindow.addEventListener('scroll', onHoverLayoutScroll, { capture: true, passive: true });
+    hoverLayoutWindow.addEventListener('resize', onHoverLayoutResize, { passive: true });
     hoverLayoutWindow.addEventListener('pointermove', trackPointerClient, { capture: true, passive: true });
   } else {
-    hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutChange, { capture: true });
-    hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutChange);
+    hoverLayoutWindow?.removeEventListener('scroll', onHoverLayoutScroll, { capture: true });
+    hoverLayoutWindow?.removeEventListener('resize', onHoverLayoutResize);
     hoverLayoutWindow?.removeEventListener('pointermove', trackPointerClient, { capture: true });
 
     hoverLayoutWindow = null;
+    hoverLayoutMoveOnly = true;
 
     if (hoverLayoutRafId !== undefined) {
       common.cancelFrame(hoverLayoutRafId);
