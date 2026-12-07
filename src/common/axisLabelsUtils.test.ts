@@ -84,6 +84,27 @@ describe('sortedAxisLabels()', () => {
     expect(sortedAxisLabels(labels)).toBe(newRes);
   });
 
+  it('returns the same object when only values or only texts are appended to a labels object', () => {
+    const labels = { values: [1, 2], texts: ['a', 'b'] };
+    const res = sortedAxisLabels(labels);
+
+    labels.texts.push('c');
+
+    expect(sortedAxisLabels(labels)).toBe(res);
+
+    labels.values.push(3, 4);
+
+    const newRes = sortedAxisLabels(labels);
+
+    expect(newRes).not.toBe(res);
+    expect(newRes.length).toBe(3);
+    expect(labelOf(newRes, 3)).toBe('c');
+
+    labels.values.push(5);
+
+    expect(sortedAxisLabels(labels)).toBe(newRes);
+  });
+
   it('only checks the values that are appended to sorted values', () => {
     const readIndices: number[] = [];
     const rawValues = [1, 2, 3];

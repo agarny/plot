@@ -23,9 +23,7 @@ export interface SortedAxisLabels {
 interface SortedAxisLabelsCacheEntry {
   values: ArrayLike<number>;
   texts: ArrayLike<string>;
-  nbOfValues: number;
-  nbOfTexts: number;
-  nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of nbOfValues and nbOfTexts.
+  nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of the lengths of values and texts.
   sortedIndices: Uint32Array | undefined; // The indices of our sorted labels, unless our values were already sorted.
   res: SortedAxisLabels;
 }
@@ -98,7 +96,8 @@ const mergedLabels = (
 export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Return the given labels sorted by value, without the labels which value is not finite and, for a value that is
   // labelled more than once, only its first label. The same object is returned for as long as the given labels are
-  // unchanged, i.e. for as long as they have the same values and texts, of the same length.
+  // unchanged, i.e. for as long as they have the same values and texts, and the same number of labels (i.e. the smaller
+  // of the lengths of their values and texts).
   // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g., the times of
   //          the rows of a file), and we never get the text of a label until it is needed, so that there can be as many
   //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
@@ -106,17 +105,20 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Note #3: if some labels have been added to our labels (e.g., with live data), then we only check that their values
   //          are still sorted, if they were, or we merge them into our sorted labels, if they were not or are no longer
   //          sorted, rather than sort all our labels again. A label that is changed in place (i.e. with neither its
-  //          values nor its texts getting longer or being replaced) is not noticed, though.
+  //          values nor its texts being replaced and with our number of labels unchanged) is not noticed, though.
+  // Note #4: appending only to our values or only to our texts (e.g., with live data, when the texts of some new values
+  //          are appended before them) doesn't change our number of labels, in which case we return the same object, so
+  //          that nothing gets needlessly recomputed (e.g., our ticks, see updatePlot() in PlotWidget.vue).
 
   const { values, texts } = labels;
+  const nbOfLabels = Math.min(values.length, texts.length);
   const cachedEntry = sortedAxisLabelsCache.get(labels);
   const sameArrays = cachedEntry?.values === values && cachedEntry.texts === texts;
 
-  if (sameArrays && cachedEntry.nbOfValues === values.length && cachedEntry.nbOfTexts === texts.length) {
+  if (sameArrays && cachedEntry.nbOfLabels === nbOfLabels) {
     return cachedEntry.res;
   }
 
-  const nbOfLabels = Math.min(values.length, texts.length);
   const text = (index: number): string => String(texts[index] ?? '');
   const added = sameArrays && cachedEntry.nbOfLabels <= nbOfLabels;
   let merged: MergedLabels | undefined;
@@ -173,8 +175,6 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   sortedAxisLabelsCache.set(labels, {
     values,
     texts,
-    nbOfValues: values.length,
-    nbOfTexts: texts.length,
     nbOfLabels,
     sortedIndices: merged?.indices,
     res
