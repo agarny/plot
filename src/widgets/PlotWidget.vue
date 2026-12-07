@@ -762,8 +762,9 @@ const TICK_FONT_SIZE = 11; // Font size of our tick labels.
 const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
 const LEGEND_LEFT_MARGIN = 8; // Margin between our plotting area and our legend.
-const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend (or last X tick label) and the right edge of our container.
-const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum margin between our first X tick label and the left edge of our container.
+const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend and the right edge of our container.
+const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum gap between our first X tick label and the left edge of our container.
+const X_TICK_LABEL_RIGHT_MARGIN = 8; // Minimum gap between our last X tick label and the right edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
 const LEGEND_MIN_WIDTH = 96; // Minimum width of our legend (i.e. about 8 characters), or we hide it.
 const DEFAULT_LEGEND_RANK = 1000; // Like Plotly's default legend rank.
@@ -6236,11 +6237,16 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   // Y_TICK_LABEL_GAP pixels to the left of our plotting area and with their alphabetic baseline Y_TICK_LABEL_BASELINE
   // pixels below their tick.
   // Note #1: like uPlot, we position our tick labels at whole pixels.
-  // Note #2: we don't make room for our first X tick label to the left of our plotting area (see yAxisSize()), since
-  //          that room would depend on where its tick is (i.e. it would change when panning and with the size of our
-  //          plotting area, which in turn would change our X ticks). So, if our first X tick label would go past (or
-  //          too close to) the left edge of our container, then we left align it at X_TICK_LABEL_LEFT_MARGIN pixels
-  //          from that edge or, if it would then be too close to our second X tick label, we don't show it.
+  // Note #2: we don't make room for our first and last X tick labels to the left and right of our plotting area (see
+  //          yAxisSize() and rightMargin()), since that room would depend on their text and on where their tick is
+  //          (i.e. it would change when panning and with the size of our plotting area, which in turn would change our
+  //          X ticks). So, if our first X tick label would go past (or too close to) the left edge of our container,
+  //          then we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close
+  //          to our second X tick label, we don't show it. Similarly, if our last X tick label would go past (or too
+  //          close to) the right edge of our container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from
+  //          that edge or, if it would then be too close to the X tick label before it, we don't show it.
+  // Note #3: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
+  //          right align it if it wouldn't then go past (or too close to) the left edge of our container.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6262,22 +6268,53 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
     }
   });
 
+  const minLeft = Math.round(X_TICK_LABEL_LEFT_MARGIN * pxRatio);
+  const maxRight = Math.round(u.width * pxRatio) - Math.round(X_TICK_LABEL_RIGHT_MARGIN * pxRatio);
+  const minSpacing = TICK_LABEL_MIN_SPACING * pxRatio;
+  const xLabelExtent = (xLabel: TickLabel): [start: number, end: number] => {
+    const xLabelWidth = textWidth(xLabel.text, tickFont()) * pxRatio;
+    const start =
+      xLabel.align === 'left'
+        ? xLabel.x
+        : xLabel.align === 'right'
+          ? xLabel.x - xLabelWidth
+          : xLabel.x - 0.5 * xLabelWidth;
+
+    return [start, start + xLabelWidth];
+  };
   const [firstXLabel, secondXLabel] = res;
 
   if (firstXLabel) {
-    const minLeft = Math.round(X_TICK_LABEL_LEFT_MARGIN * pxRatio);
-    const firstXLabelWidth = textWidth(firstXLabel.text, tickFont()) * pxRatio;
+    const [firstXLabelStart, firstXLabelEnd] = xLabelExtent(firstXLabel);
 
-    if (firstXLabel.x - 0.5 * firstXLabelWidth < minLeft) {
-      const secondXLabelLeft = secondXLabel
-        ? secondXLabel.x - 0.5 * textWidth(secondXLabel.text, tickFont()) * pxRatio
-        : Number.POSITIVE_INFINITY;
-
-      if (minLeft + firstXLabelWidth + TICK_LABEL_MIN_SPACING * pxRatio <= secondXLabelLeft) {
+    if (firstXLabelStart < minLeft) {
+      if (!secondXLabel || minLeft + firstXLabelEnd - firstXLabelStart + minSpacing <= xLabelExtent(secondXLabel)[0]) {
         firstXLabel.x = minLeft;
         firstXLabel.align = 'left';
       } else {
         res.shift();
+      }
+    }
+  }
+
+  const lastXLabel = res[res.length - 1];
+
+  if (lastXLabel) {
+    const [lastXLabelStart, lastXLabelEnd] = xLabelExtent(lastXLabel);
+
+    if (lastXLabelEnd > maxRight) {
+      const previousXLabel = res[res.length - 2];
+      const newLastXLabelStart = maxRight - (lastXLabelEnd - lastXLabelStart);
+
+      if (
+        previousXLabel
+          ? xLabelExtent(previousXLabel)[1] + minSpacing <= newLastXLabelStart
+          : newLastXLabelStart >= minLeft
+      ) {
+        lastXLabel.x = maxRight;
+        lastXLabel.align = 'right';
+      } else if (previousXLabel) {
+        res.pop();
       }
     }
   }
@@ -6469,8 +6506,8 @@ const yAxisSize = (): number => {
   // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need).
   // Note #1: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up
   //          to date.
-  // Note #2: unlike our right margin with our last X tick label (see rightMargin()), we don't make room for our first X
-  //          tick label, which we keep inside our container instead (see tickLabels()).
+  // Note #2: we don't make room for our first X tick label, which we keep inside our container instead (see
+  //          tickLabels()).
 
   let maxWidth = 0;
 
@@ -6495,8 +6532,7 @@ const leftPadding = (): number => {
   return Math.max(plotTitleSize('left'), marginsAligners.x.sharedMargins()?.outerStart ?? 0);
 };
 
-// Right margin, which we use to make sure that our plot title (if it is on the right), legend, and last X tick label
-// are not cut off.
+// Right margin, which we use to make sure that our plot title (if it is on the right) and legend are not cut off.
 
 const legendSize = (): number => {
   // Return the room needed by our legend (if any), with a margin on both sides of it (see legendLeft).
@@ -6523,26 +6559,19 @@ const rightTitleSpace = (): number => {
 
 const rightMargin = (): number => {
   // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
-  // shared right margin) and for half our last X tick label (since it is centred on its tick), with a margin on its
-  // right side. Our plot title, if it is on the right (or the space that we leave for that of the other plots in our X
-  // axis alignment group, see rightTitleSpace()), is between our plotting area and our legend, so it is part of the
-  // room that our legend needs, but it doesn't affect our last X tick label, which is below it.
-  // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
-  //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
-  //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
-  //          we have no traces) since our legend is otherwise always wider than half our last X tick label. Also,
-  //          unlike our legend, our last X tick label is not part of our shared right margin (see
-  //          updateMarginsAsync()).
-  // Note #2: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
-  //          date.
+  // shared right margin) and, if we don't have a legend (e.g., in the standard view or if we have no traces), for a
+  // small margin between our plotting area and the right edge of our container. Our plot title, if it is on the right
+  // (or the space that we leave for that of the other plots in our X axis alignment group, see rightTitleSpace()), is
+  // between our plotting area and our legend, so it is part of the room that our legend needs.
+  // Note: we don't make room for our last X tick label, since that room would depend on its text and on where its tick
+  //       is, so that our plotting area would change size when panning (and its X ticks with it). Instead, we keep our
+  //       last X tick label inside our container (see tickLabels()).
 
-  const lastXValue = tickValues.x[tickValues.x.length - 1];
   const sharedMargins = marginsAligners.x.sharedMargins();
   const titleAndLegendSize = rightTitleSpace() + legendSize();
   const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
-  const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) + LEGEND_RIGHT_MARGIN : 0;
 
-  return Math.ceil(Math.max(legendMargin, lastXTickLabelSize));
+  return Math.ceil(Math.max(legendMargin, X_TICK_LABEL_RIGHT_MARGIN));
 };
 
 // Top and bottom margins, i.e. the space above our plotting area (taken by our plot title, if it is at the top) and
@@ -6599,12 +6628,10 @@ const bottomPadding = (): number => {
 //          which we then use (see marginsAligners, yAxisSize(), rightMargin(), topPadding(), and bottomPadding()).
 // Note #2: our natural margins must not depend on our shared margins, or the plots in our group could keep adjusting to
 //          each other's margins. Our natural left margin depends on our Y tick labels, i.e. on the height of our
-//          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
-//          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
-//          right margin only accounts for our legend and plot title (see naturalRightMargin()) and each plot makes room
-//          for its own last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick
-//          label needs more room than our shared right margin has a narrower plotting area than the other plots in our
-//          group.
+//          plotting area, which doesn't depend on our shared margins, while our natural right margin only depends on
+//          our legend and plot title (see naturalRightMargin()). In particular, it doesn't depend on our last X tick
+//          label, which depends on our X ticks, i.e. on the width of our plotting area, which does depend on our shared
+//          margins (see rightMargin()).
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.

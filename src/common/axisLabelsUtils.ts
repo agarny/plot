@@ -240,9 +240,9 @@ export const nearestLabelIndex = (
   // or, if two labels are as near, the index of the first one. Along a logarithmic axis, the given value is the decimal
   // logarithm of a value (i.e. what we plot along such an axis) and we compare it to the decimal logarithms of the
   // values of our labels.
-  // Note #1: along a logarithmic axis, we compare decimal logarithms since that is how far apart values look. Otherwise,
-  //          the label nearest the given value could be one near an end of our view (e.g., 1 rather than 1000 for a
-  //          view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
+  // Note #1: along a logarithmic axis, we compare decimal logarithms since that is how far apart values look.
+  //          Otherwise, the label nearest the given value could be one near an end of our view (e.g., 1 rather than
+  //          1000 for a view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
   // Note #2: along a logarithmic axis, ten to the power of the given value may underflow to 0 or overflow to Infinity
   //          (e.g., when zoomed out a lot), in which case we get our first or last label, which is the one we want.
 
