@@ -399,8 +399,9 @@ export interface PlotAxis {
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, picked again when
    * zooming or panning) and labelled with their labels rather than with numbers, and the hover tooltip shows the label
-   * of a hovered value that has one rather than the value itself. To keep its ticks when it gets updated (e.g., with
-   * live data), give the same object, so that its values only get processed once.
+   * of a hovered value that has one rather than the value itself. When the data gets updated (e.g., with live data),
+   * give the same object, so that its values only get processed again if they change. Labels can be added to it, by
+   * appending them to its values and texts or by replacing them, but a label must not be changed in place.
    */
   labels?: PlotAxisLabels;
   /**
@@ -1008,7 +1009,7 @@ const hoverTooltipRef = vue.shallowRef<HTMLElement | null>(null);
 const contextMenuRef = vue.ref<InstanceType<typeof ContextMenuWidget> | null>(null);
 let plot: uPlot | undefined;
 let plotSignature: string | undefined;
-let plotLabels: Record<AxisKey, PlotAxisLabels | undefined> = { x: undefined, y: undefined }; // See PlotAxis.labels.
+let plotLabels: Record<AxisKey, axisLabelsUtils.SortedAxisLabels | undefined> = { x: undefined, y: undefined };
 let isPlotOutdated = false;
 let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
@@ -9120,9 +9121,15 @@ const updatePlot = (): void => {
 
   legendWidth = newLegendWidth;
 
-  const labelsChanged = props.data.xAxis?.labels !== plotLabels.x || props.data.yAxis?.labels !== plotLabels.y;
+  // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
+  // data), in which case they are sorted again (see sortedAxisLabels()).
 
-  plotLabels = { x: props.data.xAxis?.labels, y: props.data.yAxis?.labels };
+  const sortedLabels = (labels: PlotAxisLabels | undefined): axisLabelsUtils.SortedAxisLabels | undefined =>
+    labels ? axisLabelsUtils.sortedAxisLabels(labels) : undefined;
+  const newPlotLabels = { x: sortedLabels(props.data.xAxis?.labels), y: sortedLabels(props.data.yAxis?.labels) };
+  const labelsChanged = newPlotLabels.x !== plotLabels.x || newPlotLabels.y !== plotLabels.y;
+
+  plotLabels = newPlotLabels;
 
   if (!plot || signature !== plotSignature) {
     // We don't yet have a plot or the signature of our plot has changed, so create a new plot.

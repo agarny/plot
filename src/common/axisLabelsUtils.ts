@@ -15,31 +15,48 @@ export interface SortedAxisLabels {
 }
 
 // Our sorted labels, per labels object, so that we only sort them once, however many times our ticks get picked (e.g.,
-// when zooming or panning).
+// when zooming or panning), along with the values and texts that they were sorted from and their number, so that we can
+// tell whether some labels have since been added to that labels object (e.g., with live data).
 
-const sortedAxisLabelsCache = new WeakMap<AxisLabels, SortedAxisLabels>();
+interface SortedAxisLabelsCacheEntry {
+  values: ArrayLike<number>;
+  texts: ArrayLike<string>;
+  nbOfValues: number;
+  nbOfTexts: number;
+  sorted: boolean; // Whether the values were already sorted, i.e. whether our sorted labels use them as they are.
+  res: SortedAxisLabels;
+}
+
+const sortedAxisLabelsCache = new WeakMap<AxisLabels, SortedAxisLabelsCacheEntry>();
 
 export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // Return the given labels sorted by value, without the labels which value is not finite and, for a value that is
-  // labelled more than once, only its first label.
+  // labelled more than once, only its first label. The same object is returned for as long as the given labels are
+  // unchanged, i.e. for as long as they have the same values and texts, of the same length.
   // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g., the times of
   //          the rows of a file), and we never get the text of a label until it is needed, so that there can be as many
   //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
   // Note #2: otherwise, we sort the indices of our labels using a stable sort, so that the first label of a value that
   //          is labelled more than once comes first.
-
-  const cachedRes = sortedAxisLabelsCache.get(labels);
-
-  if (cachedRes) {
-    return cachedRes;
-  }
+  // Note #3: if some labels have been added to already sorted values (e.g., with live data), then we only check that
+  //          the new values are still sorted. A label that is changed in place (i.e. with neither its values nor its
+  //          texts getting longer or being replaced) is not noticed, though.
 
   const { values, texts } = labels;
+  const cachedEntry = sortedAxisLabelsCache.get(labels);
+  const sameArrays = cachedEntry?.values === values && cachedEntry.texts === texts;
+
+  if (sameArrays && cachedEntry.nbOfValues === values.length && cachedEntry.nbOfTexts === texts.length) {
+    return cachedEntry.res;
+  }
+
   const nbOfLabels = Math.min(values.length, texts.length);
   const text = (index: number): string => String(texts[index] ?? '');
+  const firstNewIndex =
+    sameArrays && cachedEntry.sorted && cachedEntry.res.length <= nbOfLabels ? cachedEntry.res.length : 0;
   let sorted = true;
 
-  for (let i = 0; i < nbOfLabels; ++i) {
+  for (let i = firstNewIndex; i < nbOfLabels; ++i) {
     const value = values[i] as number;
 
     if (!Number.isFinite(value) || (i && value <= (values[i - 1] as number))) {
@@ -83,7 +100,14 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
     };
   }
 
-  sortedAxisLabelsCache.set(labels, res);
+  sortedAxisLabelsCache.set(labels, {
+    values,
+    texts,
+    nbOfValues: values.length,
+    nbOfTexts: texts.length,
+    sorted,
+    res
+  });
 
   return res;
 };

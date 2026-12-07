@@ -67,6 +67,73 @@ describe('sortedAxisLabels()', () => {
 
     expect(sortedAxisLabels(labels)).toBe(sortedAxisLabels(labels));
   });
+
+  it('takes into account labels that are appended to a labels object', () => {
+    const labels = { values: [1, 2], texts: ['a', 'b'] };
+    const res = sortedAxisLabels(labels);
+
+    labels.values.push(3);
+    labels.texts.push('c');
+
+    const newRes = sortedAxisLabels(labels);
+
+    expect(newRes).not.toBe(res);
+    expect(newRes.length).toBe(3);
+    expect(labelOf(newRes, 3)).toBe('c');
+    expect(sortedAxisLabels(labels)).toBe(newRes);
+  });
+
+  it('only checks the values that are appended to sorted values', () => {
+    const readIndices: number[] = [];
+    const rawValues = [1, 2, 3];
+    const values = new Proxy(rawValues, {
+      get: (target: number[], property: string | symbol): unknown => {
+        if (typeof property === 'string' && /^\d+$/.test(property)) {
+          readIndices.push(Number(property));
+        }
+
+        return Reflect.get(target, property);
+      }
+    });
+    const labels = { values, texts: ['a', 'b', 'c', 'd', 'e'] };
+
+    sortedAxisLabels(labels);
+
+    readIndices.length = 0;
+
+    rawValues.push(4, 5);
+
+    expect(sortedAxisLabels(labels).length).toBe(5);
+    expect([...new Set(readIndices)].sort()).toEqual([2, 3, 4]);
+  });
+
+  it('takes into account values and texts that are replaced in a labels object', () => {
+    const labels = { values: Float64Array.from([1, 2]), texts: ['a', 'b'] };
+    const res = sortedAxisLabels(labels);
+
+    labels.values = Float64Array.from([1, 2, 3]);
+    labels.texts = ['a', 'b', 'c'];
+
+    const newRes = sortedAxisLabels(labels);
+
+    expect(newRes).not.toBe(res);
+    expect(newRes.values).toBe(labels.values);
+    expect(labelOf(newRes, 3)).toBe('c');
+  });
+
+  it('sorts again sorted values to which unsorted values are appended', () => {
+    const labels = { values: [1, 3], texts: ['a', 'c'] };
+
+    sortedAxisLabels(labels);
+
+    labels.values.push(2);
+    labels.texts.push('b');
+
+    const res = sortedAxisLabels(labels);
+
+    expect(Array.from(res.values)).toEqual([1, 2, 3]);
+    expect(labelOf(res, 2)).toBe('b');
+  });
 });
 
 // labelIndicesBetween().

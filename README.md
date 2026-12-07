@@ -144,7 +144,7 @@ const data: PlotData = {
 };
 ```
 
-Give the same `labels` object when the data gets updated (e.g., with live data), so that its values don't get processed again.
+Give the same `labels` object when the data gets updated (e.g., with live data), so that its values only get processed again if they change. Labels can be added to it, by appending them to its `values` and `texts` (e.g., using `push()`) or by replacing them (e.g., with longer `Float64Array`s), but a label must not be changed in place (e.g., `values[i] = 3`), since it would go unnoticed.
 
 [`PlotTrace`](#types):
 
