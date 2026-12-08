@@ -22,6 +22,7 @@ export type {
   PlotCsvExportStartedEvent,
   PlotData,
   PlotImageExportEvent,
+  PlotLegendPosition,
   PlotLineStyle,
   PlotLineType,
   PlotMarkerStyle,
