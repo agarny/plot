@@ -1342,7 +1342,7 @@ const highlightTrace = (index: number | null): void => {
 const onLegendPointerEnter = (event: PointerEvent, index: number, name: string): void => {
   // Highlight the trace of the given legend item, but only if it is hovered using a mouse or a pen, i.e. not if it is
   // touched since a touch only "hovers" a legend item while it is being touched, so our traces would only flash. Also,
-  // show the full name of the trace as a tooltip if it is truncated (see legendMaxWidth).
+  // show the full name of the trace as a tooltip if our legend is too narrow for it (see legendStyle).
 
   if (event.pointerType !== 'touch') {
     highlightTrace(index);
@@ -1461,13 +1461,13 @@ interface PlotRect {
 const plotRect = vue.shallowRef<PlotRect | undefined>();
 const plotHeight = vue.ref<number>(0); // The height of our plot, which may be more than that of our container.
 const plotLeftPadding = vue.ref<number>(0); // The space to the left of our Y axis title (see leftPadding()).
-const plotRightTitleSpace = vue.ref<number>(0); // The space between our plotting area and our legend (see legendStyle).
+const plotRightTitleSpace = vue.ref<number>(0); // The space for our plot title on the right (see rightTitleSpace()).
 const plotXAxisSpace = vue.ref<number>(0); // The space below our plotting area for our X axis (see xAxisSpace()).
 
 const updatePlotRect = (u: uPlot): void => {
   // Keep track of our plotting area (in CSS pixels, relative to our container), of the height of our plot, of the space
-  // to the left of our Y axis title, of the space between our plotting area and our legend, and of the space between
-  // our plotting area and our plot title, if it is at the bottom, which may change without our plotting area changing
+  // to the left of our Y axis title, of the space for our plot title on the right, and of the space between our
+  // plotting area and our plot title, if it is at the bottom, which may change without our plotting area changing
   // (e.g., if a plot in our X axis alignment group gets a plot title on the left while another plot in our group has a
   // wider Y axis than us).
 
@@ -6782,9 +6782,9 @@ const naturalRightMargin = (): number => {
 };
 
 const rightTitleSpace = (): number => {
-  // Return the space that we need between our plotting area and our legend, i.e. for our plot title, if it is on the
-  // right, or for the plot title of the other plots in our X axis alignment group, if any of them has one on the right,
-  // so that our legends line up (see MarginsAligner).
+  // Return the space that we need to the right of our plotting area for our plot title, if it is on the right, or for
+  // the plot title of the other plots in our X axis alignment group, if any of them has one on the right, so that our
+  // legends line up if they are on the right (see MarginsAligner).
 
   return Math.max(plotTitleSize('right'), marginsAligners.x.sharedMargins()?.innerEnd ?? 0);
 };
