@@ -6611,10 +6611,12 @@ const rightTitleSpace = (): number => {
 const rightMargin = (): number => {
   // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
   // shared right margin) and, unless our X ticks are at labelled values, for half our last X tick label (since it is
-  // centred on its tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. Our plot title, if it is on the
-  // right (or the space that we leave for that of the other plots in our X axis alignment group, see
-  // rightTitleSpace()), is between our plotting area and our legend, so it is part of the room that our legend needs,
-  // but it doesn't affect our last X tick label, which is below it.
+  // centred on its tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. If we don't show any X tick label
+  // (e.g., if our X axis range is too small to have ticks or if all our X ticks have an empty label), then we don't
+  // need those X_TICK_LABEL_RIGHT_MARGIN pixels either. Our plot title, if it is on the right (or the space that we
+  // leave for that of the other plots in our X axis alignment group, see rightTitleSpace()), is between our plotting
+  // area and our legend, so it is part of the room that our legend needs, but it doesn't affect our last X tick label,
+  // which is below it.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
@@ -6634,9 +6636,10 @@ const rightMargin = (): number => {
   const sharedMargins = marginsAligners.x.sharedMargins();
   const titleAndLegendSize = rightTitleSpace() + legendSize();
   const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
+  const hasXTickLabels = tickValues.x.some((value: string) => value !== '');
   const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) : 0;
 
-  return Math.ceil(Math.max(legendMargin, lastXTickLabelSize + X_TICK_LABEL_RIGHT_MARGIN));
+  return Math.ceil(Math.max(legendMargin, hasXTickLabels ? lastXTickLabelSize + X_TICK_LABEL_RIGHT_MARGIN : 0));
 };
 
 // Top and bottom margins, i.e. the space above our plotting area (taken by our plot title, if it is at the top) and
