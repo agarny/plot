@@ -8,6 +8,7 @@
           :levelOfDetail="levelOfDetail"
           :live="liveRunning"
           :showLegend="instanceLegend(index)"
+          :legendPosition="instanceLegendPosition(index)"
           :customContextMenu="customContextMenu"
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
@@ -157,6 +158,12 @@
           </select>
         </label>
         <label class="demo-field">
+          <span>Legend position</span>
+          <select v-model="legendPosition">
+            <option v-for="(name, value) in LEGEND_POSITIONS" :key="value" :value="value">{{ name }}</option>
+          </select>
+        </label>
+        <label class="demo-field">
           <span>Theme</span>
           <select v-model="theme">
             <option value="system">System</option>
@@ -287,6 +294,7 @@ import OpenCORPlot, {
   type PlotContextMenuEvent,
   type PlotCsvExportEvent,
   type PlotData,
+  type PlotLegendPosition,
   type PlotLineType,
   type PlotMarkerType,
   type PlotMemoryUsage,
@@ -321,6 +329,7 @@ const theme = vue.ref<PlotTheme | 'mixed'>('mixed');
 const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
+const legendPosition = vue.ref<PlotLegendPosition | 'mixed'>('right'); // Where our legends are.
 // Whether our instances are in a grid, stacked (in one column), or stacked in a scrollable column (see gridStyle).
 const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
@@ -724,6 +733,15 @@ const instanceLegend = (index: number): boolean => {
   return instanceLegends.value[index] ?? defaultLegend.value;
 };
 
+const instanceLegendPosition = (index: number): PlotLegendPosition => {
+  // Return where the legend of the given instance is, i.e. at another position for each of our instances if our legend
+  // positions are mixed, so that we can check that their plotting areas still line up.
+
+  return legendPosition.value === 'mixed'
+    ? (MIXED_LEGEND_POSITIONS[index % MIXED_LEGEND_POSITIONS.length] ?? 'right')
+    : legendPosition.value;
+};
+
 const allLegends = (): boolean => {
   return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLegend(index));
 };
@@ -776,6 +794,14 @@ const TITLE_POSITIONS: Record<typeof titlePosition.value, string> = {
   mixed: 'Mixed'
 };
 const MIXED_TITLE_POSITIONS: PlotTitlePosition[] = ['top', 'left', 'right', 'bottom'];
+const LEGEND_POSITIONS: Record<typeof legendPosition.value, string> = {
+  top: 'Top',
+  left: 'Left',
+  right: 'Right',
+  bottom: 'Bottom',
+  mixed: 'Mixed'
+};
+const MIXED_LEGEND_POSITIONS: PlotLegendPosition[] = ['top', 'left', 'right', 'bottom'];
 const Y_RANGES: Record<typeof yRange.value, [number | null, number | null] | undefined> = {
   auto: undefined,
   fromZero: [0, null],
