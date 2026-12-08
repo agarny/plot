@@ -1653,7 +1653,7 @@ const measureLegendExtent = (): number => {
   //          updatePlot()) in the same tick as we measure our legend. This is exact since our legend's limits include
   //          its padding (see the box-sizing of our elements).
 
-  const rect = legendEnabled.value ? legendRef.value?.getBoundingClientRect() : undefined;
+  const rect = legendShown.value ? legendRef.value?.getBoundingClientRect() : undefined;
 
   if (!rect) {
     return 0;
@@ -1667,6 +1667,17 @@ const measureLegendExtent = (): number => {
 
 const updateLegendExtent = (): boolean => {
   // Keep track of the extent of our legend and of its position, and return whether either of them has changed.
+  // Note: our legend may not have been rendered at its current position yet, e.g., if the user has just moved it (see
+  //       setLegendPosition()) and one of our axes gets made logarithmic (e.g., by the other plots in its
+  //       synchronisation group, see setLogAxis()) before Vue gets to render it there, since our plot then gets updated
+  //       straight away. If our legend is to go from the left or right of our plot to above or below it (or vice
+  //       versa), then we would measure it along the wrong axis, so we leave its extent and position as they are and
+  //       let the watcher of currentLegendPosition measure it once it has been rendered there. Otherwise, its extent
+  //       doesn't depend on which side of our plot it is on, so we can measure it.
+
+  if (legendRef.value && legendRef.value.classList.contains('legend-horizontal') !== isLegendHorizontal.value) {
+    return false;
+  }
 
   const newLegendExtent = measureLegendExtent();
   const newLegendExtentPosition = currentLegendPosition.value;
