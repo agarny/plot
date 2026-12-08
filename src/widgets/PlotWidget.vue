@@ -679,7 +679,8 @@ const props = withDefaults(
      * below the plot, it is as wide as the plot (with long trace names truncated), takes at most 40% of the height of
      * the plot (and can be scrolled if it needs more room), and is hidden if the plot is too short for it to be useful.
      * The legend is always on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side
-     * of the plot.
+     * of the plot. It is used when the plot is created and whenever it changes. In between, the user can still move the
+     * legend using the context menu (use `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -696,13 +697,14 @@ const props = withDefaults(
      * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
-     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'xAxis'` (with `'xAxisMinimum'`, `'xAxisMaximum'`,
-     * `'xGridLines'`, `'logarithmicXAxis'`, and, if the X axis is synchronised, `'syncHoverTooltip'`), `'yAxis'` (with
-     * `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and `'logarithmicYAxis'`), `'copyToClipboard'`,
-     * `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`, `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`),
-     * and `'exportDataToCsv'`. It gets called whenever our items are built (e.g., when our context menu is requested),
-     * so the items that it adds can reflect the current state of the app (e.g., whether an item is checked). Its items
-     * are also those of the `contextMenu` event.
+     * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'legendPosition'` (with `'legendPositionTop'`,
+     * `'legendPositionLeft'`, `'legendPositionRight'`, and `'legendPositionBottom'`), `'xAxis'` (with `'xAxisMinimum'`,
+     * `'xAxisMaximum'`, `'xGridLines'`, `'logarithmicXAxis'`, and, if the X axis is synchronised,
+     * `'syncHoverTooltip'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and
+     * `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
+     * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
+     * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
+     * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
      */
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
@@ -760,6 +762,11 @@ const emit = defineEmits<{
    * (e.g., using `v-model:showLegend`).
    */
   'update:showLegend': [shown: boolean];
+  /**
+   * The user has moved the legend using the context menu, so that the `legendPosition` prop can say the same (e.g.,
+   * using `v-model:legendPosition`).
+   */
+  'update:legendPosition': [position: PlotLegendPosition];
   /**
    * Whether the plot shows its hover tooltip when another plot of its X axis synchronisation group is hovered has
    * changed, be it because the user changed it using the context menu of the plot or of another plot of its group,
@@ -1530,13 +1537,36 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
 //          it is at the edge of our container, so that our legends also line up (as long as our containers do).
 
-// Where our legend is, i.e. what our legendPosition prop says (if it says something valid).
+// Where our legend is, i.e. what our legendPosition prop says (if it says something valid), unless the user has since
+// moved our legend using our context menu.
+// Note: we tell our parent when the user moves our legend, so that our legendPosition prop can say the same (e.g.,
+//       using v-model:legendPosition), but only if our legendPosition prop doesn't already say it (e.g., because it has
+//       just changed), as for our showLegend prop (see legendEnabled).
 
 const LEGEND_POSITIONS: PlotLegendPosition[] = ['top', 'left', 'right', 'bottom'];
 
+const legendPositionSetting = vue.ref<PlotLegendPosition>(props.legendPosition);
+
 const currentLegendPosition = vue.computed<PlotLegendPosition>(() =>
-  LEGEND_POSITIONS.includes(props.legendPosition) ? props.legendPosition : 'right'
+  LEGEND_POSITIONS.includes(legendPositionSetting.value) ? legendPositionSetting.value : 'right'
 );
+
+const setLegendPosition = (position: PlotLegendPosition): void => {
+  legendPositionSetting.value = position;
+};
+
+vue.watch(
+  () => props.legendPosition,
+  (position: PlotLegendPosition) => {
+    legendPositionSetting.value = position;
+  }
+);
+
+vue.watch(legendPositionSetting, (position: PlotLegendPosition) => {
+  if (position !== props.legendPosition) {
+    emit('update:legendPosition', position);
+  }
+});
 
 const isLegendHorizontal = vue.computed<boolean>(
   () => currentLegendPosition.value === 'top' || currentLegendPosition.value === 'bottom'
@@ -2063,6 +2093,31 @@ const axisMenuItem = (axisKey: AxisKey): ContextMenuItem => {
   };
 };
 
+const LEGEND_POSITION_NAMES: Record<PlotLegendPosition, string> = {
+  top: 'Top',
+  left: 'Left',
+  right: 'Right',
+  bottom: 'Bottom'
+};
+
+const legendPositionMenuItem = (): ContextMenuItem => {
+  // Return the item of our context menu to move our legend, i.e. a submenu with one (radio) item per legend position.
+  // Note: our legend can be moved even if it is hidden, so that it is where the user wants it once it gets shown.
+
+  return {
+    id: 'legendPosition',
+    icon: 'arrows-alt',
+    label: 'Legend Position',
+    items: LEGEND_POSITIONS.map((position: PlotLegendPosition) => ({
+      id: `legendPosition${LEGEND_POSITION_NAMES[position]}`,
+      label: LEGEND_POSITION_NAMES[position],
+      checked: currentLegendPosition.value === position,
+      radio: true,
+      command: () => setLegendPosition(position)
+    }))
+  };
+};
+
 const menuItems = vue.computed<ContextMenuItem[]>(() => {
   // Our items, customised by the app, if needed (see the contextMenuItems prop).
   // Note: the app gets a new array of items each time, so that it can modify it.
@@ -2105,6 +2160,7 @@ const menuItems = vue.computed<ContextMenuItem[]>(() => {
       checked: legendEnabled.value,
       command: () => toggleLegend()
     },
+    legendPositionMenuItem(),
     {
       separator: true
     },

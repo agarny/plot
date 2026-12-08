@@ -21,6 +21,7 @@
           @axesUpdated="(settings) => onAxesUpdated(settings, index)"
           @rangesUpdated="(ranges) => onRangesUpdated(ranges, index)"
           @update:showLegend="(shown) => onLegendUpdated(shown, index)"
+          @update:legendPosition="(position) => onLegendPositionUpdated(position, index)"
         />
       </div>
     </main>
@@ -330,6 +331,8 @@ const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
 const legendPosition = vue.ref<PlotLegendPosition | 'mixed'>('right'); // Where our legends are.
+// Where the legend of each of our instances is, if the user moved it using the context menu of that instance.
+const instanceLegendPositions = vue.ref<(PlotLegendPosition | undefined)[]>([]);
 // Whether our instances are in a grid, stacked (in one column), or stacked in a scrollable column (see gridStyle).
 const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
@@ -734,13 +737,32 @@ const instanceLegend = (index: number): boolean => {
 };
 
 const instanceLegendPosition = (index: number): PlotLegendPosition => {
-  // Return where the legend of the given instance is, i.e. at another position for each of our instances if our legend
-  // positions are mixed, so that we can check that their plotting areas still line up.
+  // Return where the legend of the given instance is, i.e. where the user moved it using the context menu of that
+  // instance, if they did, or at another position for each of our instances if our legend positions are mixed, so that
+  // we can check that their plotting areas still line up.
 
-  return legendPosition.value === 'mixed'
-    ? (MIXED_LEGEND_POSITIONS[index % MIXED_LEGEND_POSITIONS.length] ?? 'right')
-    : legendPosition.value;
+  return (
+    instanceLegendPositions.value[index] ??
+    (legendPosition.value === 'mixed'
+      ? (MIXED_LEGEND_POSITIONS[index % MIXED_LEGEND_POSITIONS.length] ?? 'right')
+      : legendPosition.value)
+  );
 };
+
+const onLegendPositionUpdated = (position: PlotLegendPosition, index: number): void => {
+  // Keep track of where the user moved the legend of the given instance using its context menu.
+
+  instanceLegendPositions.value = datasets.value.map((_data, i) =>
+    i === index ? position : instanceLegendPositions.value[i]
+  );
+};
+
+// Forget where the user moved the legend of our instances when our legend position changes, so that it applies to all
+// of them.
+
+vue.watch(legendPosition, () => {
+  instanceLegendPositions.value = [];
+});
 
 const allLegends = (): boolean => {
   return datasets.value.length > 0 && datasets.value.every((_data, index) => instanceLegend(index));
@@ -773,6 +795,7 @@ const onLegendUpdated = (shown: boolean, index: number): void => {
 vue.watch(nbOfInstances, (newNbOfInstances: number) => {
   instanceSettings.value = instanceSettings.value.slice(0, newNbOfInstances);
   instanceLegends.value = instanceLegends.value.slice(0, newNbOfInstances);
+  instanceLegendPositions.value = instanceLegendPositions.value.slice(0, newNbOfInstances);
 });
 
 // Our data, as given to our instances, i.e. with our title, axis, line, and marker options applied to it.
