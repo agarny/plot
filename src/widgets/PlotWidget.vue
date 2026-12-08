@@ -3441,11 +3441,23 @@ const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRa
 
   // Determine the range that fits all of our extrema, falling back to a tight range if there is not enough room for our
   // padding (e.g., if our axis is really short).
-  // Note: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in which
-  //       case it gets fixed by our caller (see partialRange()).
+  // Note #1: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in
+  //          which case it gets fixed by our caller (see partialRange()).
+  // Note #2: we keep track of whether we fell back to a tight range since our axis had no length (e.g., if our plotting
+  //          area had a negative size before our setSize hook enlarged it, see createPlot()), so that we autorange our
+  //          axis again once our plot gets resized (see setPlotSize()). Otherwise, our axis would keep its tight range
+  //          until our data changes, since uPlot doesn't autorange our axes when our plot gets resized.
 
-  return paddedRange(minExtrema, maxExtrema, length) ?? [givenMin ?? min, givenMax ?? max];
+  const res = paddedRange(minExtrema, maxExtrema, length);
+
+  lengthlessAutoRanges[axisKey] = !res && length <= 0;
+
+  return res ?? [givenMin ?? min, givenMax ?? max];
 };
+
+// Whether our last autorange of an axis fell back to a tight range since our axis had no length (see autoRange()).
+
+const lengthlessAutoRanges: Record<AxisKey, boolean> = { x: false, y: false };
 
 const lastAutoRanges: Partial<Record<AxisKey, Range>> = {};
 let zoomRanges: Partial<Record<AxisKey, Range>> = {};
@@ -8151,11 +8163,13 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
   // Set the size of our plot.
   // Note: if some of our visible traces have markers, then our autorange depends on the length of our axes (since the
   //       padding for markers is in pixels), so we need to autorange our axes again, which we do by resetting our data.
+  //       The same goes if our last autorange of an axis fell back to a tight range since our axis had no length (see
+  //       autoRange()).
 
   u.batch(() => {
     u.setSize({ width, height });
 
-    if (anyMarkers(u)) {
+    if (anyMarkers(u) || lengthlessAutoRanges.x || lengthlessAutoRanges.y) {
       u.setData(u.data);
     }
   });
