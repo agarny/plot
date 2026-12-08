@@ -6649,7 +6649,7 @@ const bottomPadding = (): number => {
 //          plotting area, which doesn't depend on our shared margins, while our natural right margin only depends on
 //          our legend and plot title (see naturalRightMargin()). In particular, it doesn't depend on our last X tick
 //          label, which depends on our X ticks, i.e. on the width of our plotting area, which does depend on our shared
-//          margins (see rightMargin()).
+//          margins. Instead, we keep our last X tick label inside our container (see tickLabels()).
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
