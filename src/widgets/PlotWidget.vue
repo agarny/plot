@@ -1530,15 +1530,19 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          container (i.e. until we have been laid out), our legend is neither limited nor hidden, so that it doesn't
 //          make our plot get laid out again.
 // Note #2: above or below our plot, our legend is as wide as our container (less a margin on both sides), with its
-//          items centred and next to one another (wrapping onto several rows if needed), and at most
-//          LEGEND_MAX_HEIGHT_RATIO times as tall as our container (scrolling if needed), and it is hidden altogether if
-//          it can't be at least LEGEND_MIN_HEIGHT tall and, as in Note #1, LEGEND_MIN_WIDTH wide. LEGEND_MIN_HEIGHT is
-//          the height of a row of items with a coarse pointer (see the legend-item class), but we also use it with a
-//          fine pointer (with which a row is shorter), since a plot that is too short for it would otherwise be left
-//          with next to no plotting area. The same goes for the height of our container as for its width in Note #1.
-//          Our legend is not as wide as our plotting area since its height would then depend on the width of our
-//          plotting area, which depends on the width of our Y axis, which depends on the height of our plotting area
-//          (see yAxisSize()), which depends on the height of our legend, i.e. our layout might never settle.
+//          items centred and next to one another (wrapping onto several rows if needed). It is at most
+//          LEGEND_MAX_HEIGHT_RATIO times as tall as our container and no taller than our plotting area, i.e. at most
+//          half the height that our X axis, plot title, and legend margins leave (scrolling if needed), and it is
+//          hidden altogether if it can't be at least LEGEND_MIN_HEIGHT tall and, as in Note #1, LEGEND_MIN_WIDTH wide.
+//          So, a plot that is too short for our legend doesn't get left with next to no plotting area.
+//          LEGEND_MIN_HEIGHT is the height of a row of items with a coarse pointer (see the legend-item class), but we
+//          also use it with a fine pointer (with which a row is shorter), so that our plotting area is never shorter
+//          than that either. The same goes for the height of our container as for its width in Note #1. These limits
+//          don't account for the margins that we may share with the other plots in our Y axis alignment group (see
+//          marginsAligners), which only get known once we have been laid out. Our legend is not as wide as our plotting
+//          area since its height would then depend on the width of our plotting area, which depends on the width of our
+//          Y axis, which depends on the height of our plotting area (see yAxisSize()), which depends on the height of
+//          our legend, i.e. our layout might never settle.
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
@@ -1586,7 +1590,24 @@ const containerWidth = vue.ref<number>(0);
 const containerHeight = vue.ref<number>(0);
 
 const legendMaxWidth = vue.computed<number>(() => Math.floor(LEGEND_MAX_WIDTH_RATIO * containerWidth.value));
-const legendMaxHeight = vue.computed<number>(() => Math.floor(LEGEND_MAX_HEIGHT_RATIO * containerHeight.value));
+const legendMaxHeight = vue.computed<number>(() => {
+  // Return the maximum height of our legend above or below our plot (see Note #2 above), or zero if there is no room
+  // for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet (in which
+  // case it is not limited).
+
+  const plottingAreaAndLegendHeight =
+    containerHeight.value -
+    xAxisSize() -
+    plotTitleSize('top') -
+    plotTitleSize('bottom') -
+    LEGEND_INNER_MARGIN -
+    LEGEND_OUTER_MARGIN;
+
+  return Math.max(
+    0,
+    Math.floor(Math.min(LEGEND_MAX_HEIGHT_RATIO * containerHeight.value, 0.5 * plottingAreaAndLegendHeight))
+  );
+});
 
 const legendShown = vue.computed<boolean>(
   () =>
