@@ -144,7 +144,7 @@ const data: PlotData = {
 };
 ```
 
-Give the same `values` and `texts` when the data gets updated (e.g., with live data), so that they only get processed again if they change. The `labels` object itself can be a new one (e.g., if the data, including its labels, is rebuilt on each update). Labels can be added, by appending them to `values` and `texts` (e.g., using `push()`) or by replacing them (e.g., with longer `Float64Array`s), but a label must not be changed in place (e.g., `values[i] = 3`), since it would go unnoticed.
+Give the same `values` and `texts` when the data gets updated (e.g., with live data), so that they only get processed again if they change. The `labels` object itself can be a new one (e.g., if the data, including its labels, is rebuilt on each update). Labels can be added, by appending them to `values` and `texts` (e.g., using `push()`) or by replacing them (e.g., with longer `Float64Array`s), but a label must not be changed in place (e.g., `values[i] = 3`), since it would go unnoticed. Either way, like the rest of the data, labels are only taken into account when the data is updated (see [Large and live data](#large-and-live-data)), so the ticks and the hover tooltip always show the same labels.
 
 [`PlotTrace`](#types):
 

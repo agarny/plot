@@ -403,7 +403,8 @@ export interface PlotAxis {
    * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
    * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
    * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
-   * to the values and texts or by replacing them, but a label must not be changed in place.
+   * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
+   * of the data, the labels are only taken into account when the data is updated.
    */
   labels?: PlotAxisLabels;
   /**
@@ -6074,10 +6075,9 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     // Note #2: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
     //          that it would have without labels, so that it still has ticks and grid lines.
 
-    const labels = dataAxis(axisKey)?.labels;
+    const sortedLabels = plotLabels[axisKey];
 
-    if (labels) {
-      const sortedLabels = axisLabelsUtils.sortedAxisLabels(labels);
+    if (sortedLabels) {
       const [first, last] = axisLabelsUtils.labelIndicesBetween(sortedLabels, min, max, isLogAxis);
       const texts = new Map<number, string>();
       const splitsOf = (indices: number[]): number[] => {
@@ -6597,7 +6597,7 @@ const rightMargin = (): number => {
   // Note #3: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
   //          date.
 
-  const lastXValue = dataAxis('x')?.labels ? undefined : tickValues.x[tickValues.x.length - 1];
+  const lastXValue = plotLabels.x ? undefined : tickValues.x[tickValues.x.length - 1];
   const sharedMargins = marginsAligners.x.sharedMargins();
   const titleAndLegendSize = rightTitleSpace() + legendSize();
   const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
@@ -8098,8 +8098,8 @@ const formatHoverValue = (axisKey: AxisKey, value: number): string => {
   // Return the label of the given value along the given axis, if it has one (see PlotAxis.labels), or, like Plotly,
   // format it using the value itself as the tick spacing and adding four digits of precision.
 
-  const labels = dataAxis(axisKey)?.labels;
-  const label = labels ? axisLabelsUtils.labelOf(axisLabelsUtils.sortedAxisLabels(labels), value) : undefined;
+  const sortedLabels = plotLabels[axisKey];
+  const label = sortedLabels ? axisLabelsUtils.labelOf(sortedLabels, value) : undefined;
 
   if (label !== undefined) {
     return label;
@@ -9222,6 +9222,10 @@ const updatePlot = (): void => {
 
   // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
   // data), in which case they are sorted again (see sortedAxisLabels()).
+  // Note: our ticks (see axisSplits()), right margin (see rightMargin()), and hover tooltip (see formatHoverValue())
+  //       use the labels that we keep here rather than those of our data, so that they always agree, even if our data
+  //       gets changed in place (e.g., data.xAxis.labels = newLabels) rather than replaced, which we don't notice (see
+  //       the watcher of our data below).
 
   const sortedLabels = (labels: PlotAxisLabels | undefined): axisLabelsUtils.SortedAxisLabels | undefined =>
     labels ? axisLabelsUtils.sortedAxisLabels(labels) : undefined;
