@@ -384,8 +384,8 @@ export interface PlotAxisLabels {
    */
   values: ArrayLike<number>;
   /**
-   * The labels of the values. A label is only read when it is shown, so it can be computed when it is read (e.g., using
-   * a `Proxy`), rather than be created for every value up front.
+   * The labels of the values. A label is only read when it may be shown (as a tick label or in the hover tooltip), so
+   * it can be computed when it is read (e.g., using a `Proxy`), rather than be created for every value up front.
    */
   texts: ArrayLike<string>;
 }
@@ -398,13 +398,14 @@ export interface PlotAxis {
   /**
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
-   * number of ticks the axis would have without labels, picked again when zooming or panning) and labelled with their
-   * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
-   * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
-   * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
-   * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
-   * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
-   * of the data, the labels are only taken into account when the data is updated.
+   * number of ticks the axis would have without labels, or the one nearest the middle of the view if not even two of
+   * them fit, picked again when zooming or panning) and labelled with their labels rather than with numbers (unless
+   * none of these values is in view, in which case the axis has the ticks it would have without labels), and the hover
+   * tooltip shows the label of a hovered value that has one rather than the value itself. When the data gets updated
+   * (e.g., with live data), give the same values and texts (in the same or a new object), so that they only get
+   * processed again if they change. Labels can be added to them, by appending them to the values and texts or by
+   * replacing them, but a label must not be changed in place. Either way, like the rest of the data, the labels are
+   * only taken into account when the data is updated.
    */
   labels?: PlotAxisLabels;
   /**
@@ -6246,15 +6247,21 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   //          with the size of our plotting area, which in turn would change our X ticks). So, if our first X tick label
   //          would go past (or too close to) the left edge of our container, then we left align it at
   //          X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second X tick
-  //          label, we don't show it and check our new first X tick label in the same way. Similarly, if our last X
-  //          tick label would go past (or too close to) the right edge of our container, then we right align it at
-  //          X_TICK_LABEL_RIGHT_MARGIN pixels from that edge or, if it would then be too close to the X tick label
-  //          before it, we don't show it and check our new last X tick label in the same way.
-  // Note #3: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
+  //          label, we don't show it and check our new first X tick label in the same way. Similarly, if our X ticks
+  //          are at labelled values and our last X tick label would go past (or too close to) the right edge of our
+  //          container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from that edge or, if it would then
+  //          be too close to the X tick label before it, we don't show it and check our new last X tick label in the
+  //          same way.
+  // Note #3: if our X ticks are not at labelled values, then we leave our last X tick label as it is, since we make
+  //          room for it (see rightMargin()). It may still go a pixel or so past X_TICK_LABEL_RIGHT_MARGIN pixels from
+  //          the right edge of our container, due to the rounding of our right margin, plotting area, and X tick, but
+  //          right aligning it would then only move it by that much, and could make it too close to the X tick label
+  //          before it (if our X ticks only just fit), in which case we wouldn't show it.
+  // Note #4: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
   //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
   //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
   //          edge of our container, so that as much of it as possible is shown, starting with its beginning.
-  // Note #4: our X ticks are far enough apart for their labels not to overlap (see axisSplits()), and our plotting area
+  // Note #5: our X ticks are far enough apart for their labels not to overlap (see axisSplits()), and our plotting area
   //          is at least Y_AXIS_EXTRA_SIZE pixels from the left edge of our container and at least
   //          X_TICK_LABEL_RIGHT_MARGIN pixels from its right edge (see yAxisSize() and rightMargin()), so the X tick
   //          label that becomes our first (or last) one should already be far enough from that edge. We check it
@@ -6294,6 +6301,7 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
 
     return [start, start + xLabelWidth];
   };
+
   for (let firstXLabel = res[0]; firstXLabel; firstXLabel = res[0]) {
     const [firstXLabelStart, firstXLabelEnd] = xLabelExtent(firstXLabel);
 
@@ -6313,7 +6321,11 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
     res.shift();
   }
 
-  for (let lastXLabel = res[res.length - 1]; lastXLabel; lastXLabel = res[res.length - 1]) {
+  for (
+    let lastXLabel = axisTicks.x?.labelled ? res[res.length - 1] : undefined;
+    lastXLabel;
+    lastXLabel = res[res.length - 1]
+  ) {
     const [lastXLabelStart, lastXLabelEnd] = xLabelExtent(lastXLabel);
 
     if (lastXLabelEnd <= maxRight) {
@@ -6550,11 +6562,11 @@ const yAxisSize = (): number => {
   // Note #3: if our Y axis has labels, then we size it based on the widest Y tick label that it has had so far rather
   //          than only on the widest one in view, since its labels could be of any width, so that our plotting area
   //          would otherwise keep changing width (and its X ticks with it) when panning or zooming along our Y axis. We
-  //          can't measure all our labels up front, since a label is only read when it is shown (see PlotAxis.labels).
-  //          So, our Y axis may grow when a wider label gets shown, but it doesn't shrink back until we plot something
-  //          else (i.e. until our axis titles change, see updatePlot()) or our Y axis no longer has labels. This also
-  //          means that our Y axis size can only grow while uPlot converges the size of our axes, so that it can't keep
-  //          changing.
+  //          can't measure all our labels up front, since a label is only read when it may be shown (see
+  //          PlotAxis.labels). So, our Y axis may grow when a wider label gets shown, but it doesn't shrink back until
+  //          we plot something else (i.e. until our axis titles change, see updatePlot()) or our Y axis no longer has
+  //          labels. This also means that our Y axis size can only grow while uPlot converges the size of our axes, so
+  //          that it can't keep changing.
 
   let maxWidth = 0;
 
