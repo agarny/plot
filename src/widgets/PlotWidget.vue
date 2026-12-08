@@ -142,11 +142,7 @@
       </svg>
       <div v-if="legendShown" ref="legendRef" class="legend"
         :style="{
-          left: `${legendLeft}px`,
-          maxWidth: legendMaxWidth ? `${legendMaxWidth}px` : undefined,
-          top: `${plotRect?.top ?? 0}px`,
-          maxHeight: plotRect ? `${plotRect.height}px` : undefined,
-          visibility: plotRect ? undefined : 'hidden',
+          ...legendStyle,
           backgroundColor: themeColors.background,
           fontSize: `${LEGEND_FONT_SIZE}px`
         }"
@@ -763,8 +759,8 @@ const emit = defineEmits<{
 const TICK_FONT_SIZE = 11; // Font size of our tick labels.
 const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
-const LEGEND_LEFT_MARGIN = 8; // Margin between our plotting area and our legend.
-const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend and the right edge of our container.
+const LEGEND_INNER_MARGIN = 8; // Margin between our plotting area (or plot title) and our legend.
+const LEGEND_OUTER_MARGIN = 8; // Margin between our legend and the edge of our container.
 const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum gap between our first X tick label and the left edge of our container.
 const X_TICK_LABEL_RIGHT_MARGIN = 8; // Minimum gap between our last X tick label and the right edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
@@ -1435,7 +1431,7 @@ interface PlotRect {
 
 const plotRect = vue.shallowRef<PlotRect | undefined>();
 const plotLeftPadding = vue.ref<number>(0); // The space to the left of our Y axis title (see leftPadding()).
-const plotRightTitleSpace = vue.ref<number>(0); // The space between our plotting area and our legend (see legendLeft).
+const plotRightTitleSpace = vue.ref<number>(0); // The space between our plotting area and our legend (see legendStyle).
 const plotXAxisSpace = vue.ref<number>(0); // The space below our plotting area for our X axis (see xAxisSpace()).
 
 const updatePlotRect = (u: uPlot): void => {
@@ -1493,7 +1489,7 @@ vue.watch(legendEnabled, (enabled: boolean) => {
   }
 });
 
-// The position and width of our legend.
+// The position and size of our legend.
 // Note: our legend is at most LEGEND_MAX_WIDTH_RATIO times as wide as our container (with the names of our traces
 //       truncated if needed, see onLegendPointerEnter()), so that it doesn't take most of the width of a narrow plot
 //       (e.g., with many instances side by side, or with long trace names), and it is hidden altogether if it can't be
@@ -1511,13 +1507,22 @@ const legendShown = vue.computed<boolean>(
     (containerWidth.value === 0 || legendMaxWidth.value >= LEGEND_MIN_WIDTH)
 );
 
-const legendLeft = vue.computed<number>(() => {
-  // Our legend is to the right of our plotting area (and of our plot title, if it is on the right), with a small gap in
-  // between.
+const legendStyle = vue.computed<vue.CSSProperties>(() => {
+  // Return the position and size of our legend, which is to the right of our plotting area (and of our plot title, if
+  // it is on the right), with a small gap in between.
 
   const rect = plotRect.value;
 
-  return rect ? rect.left + rect.width + plotRightTitleSpace.value + LEGEND_LEFT_MARGIN : 0;
+  if (!rect) {
+    return { visibility: 'hidden' };
+  }
+
+  return {
+    left: `${rect.left + rect.width + plotRightTitleSpace.value + LEGEND_INNER_MARGIN}px`,
+    top: `${rect.top}px`,
+    maxWidth: legendMaxWidth.value ? `${legendMaxWidth.value}px` : undefined,
+    maxHeight: `${rect.height}px`
+  };
 });
 
 let legendWidth = 0;
@@ -1530,15 +1535,25 @@ const measureLegendWidth = (): number => {
   return legendEnabled.value ? Math.ceil(legendRef.value?.getBoundingClientRect().width ?? 0) : 0;
 };
 
+const updateLegendWidth = (): boolean => {
+  // Keep track of the width of our legend, and return whether it has changed.
+
+  const newLegendWidth = measureLegendWidth();
+
+  if (newLegendWidth === legendWidth) {
+    return false;
+  }
+
+  legendWidth = newLegendWidth;
+
+  return true;
+};
+
 const syncLegendWidth = (): void => {
   // Get our plot to recompute its layout if the width of our legend has changed since our legend is part of our right
   // margin.
 
-  const newLegendWidth = measureLegendWidth();
-
-  if (newLegendWidth !== legendWidth) {
-    legendWidth = newLegendWidth;
-
+  if (updateLegendWidth()) {
     relayoutPlot();
   }
 };
@@ -6599,9 +6614,9 @@ const leftPadding = (): number => {
 // (unless our X ticks are at labelled values) are not cut off.
 
 const legendSize = (): number => {
-  // Return the room needed by our legend (if any), with a margin on both sides of it (see legendLeft).
+  // Return the room needed by our legend (if any), with a margin on both sides of it (see legendStyle).
 
-  return legendWidth ? Math.ceil(LEGEND_LEFT_MARGIN + legendWidth + LEGEND_RIGHT_MARGIN) : 0;
+  return legendWidth ? Math.ceil(LEGEND_INNER_MARGIN + legendWidth + LEGEND_OUTER_MARGIN) : 0;
 };
 
 const naturalRightMargin = (): number => {
@@ -9267,10 +9282,7 @@ const updatePlot = (): void => {
   // Note: we only (re)create our plot if needed since it is much cheaper to update its data.
 
   const signature = `${props.data.traces.length}::${titles}::${plotTitlePosition.value ?? ''}::${isDarkMode.value}::${logAxes.value.x}::${logAxes.value.y}`;
-  const newLegendWidth = measureLegendWidth();
-  const legendWidthChanged = newLegendWidth !== legendWidth;
-
-  legendWidth = newLegendWidth;
+  const legendWidthChanged = updateLegendWidth();
 
   // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
   // data), in which case they are sorted again (see sortedAxisLabels()).
