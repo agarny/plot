@@ -676,11 +676,12 @@ const props = withDefaults(
     /**
      * Where the legend is (`'right'` by default), i.e. along which edge of the plot (see `PlotLegendPosition`). To the
      * left or right of the plot, the legend takes at most 40% of the width of the plot (see `showLegend`). Above or
-     * below the plot, it is as wide as the plot (with long trace names truncated), takes at most 40% of the height of
-     * the plot (and can be scrolled if it needs more room), and is hidden if the plot is too short or too narrow for it
-     * to be useful. The legend is always on the outer side of the plot title (see `PlotTitlePosition`), if they are on
-     * the same side of the plot. It is used when the plot is created and whenever it changes. In between, the user can
-     * still move the legend using the context menu (use `v-model:legendPosition` to keep it in sync).
+     * below the plot, it is as wide as the plot, less a small margin on both sides (rather than as wide as the plotting
+     * area), with long trace names truncated, takes at most 40% of the height of the plot (and can be scrolled if it
+     * needs more room), and is hidden if the plot is too short or too narrow for it to be useful. The legend is always
+     * on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side of the plot. It is
+     * used when the plot is created and whenever it changes. In between, the user can still move the legend using the
+     * context menu (use `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
