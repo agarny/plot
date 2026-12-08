@@ -1459,16 +1459,19 @@ interface PlotRect {
 }
 
 const plotRect = vue.shallowRef<PlotRect | undefined>();
+const plotHeight = vue.ref<number>(0); // The height of our plot, which may be more than that of our container.
 const plotLeftPadding = vue.ref<number>(0); // The space to the left of our Y axis title (see leftPadding()).
 const plotRightTitleSpace = vue.ref<number>(0); // The space between our plotting area and our legend (see legendStyle).
 const plotXAxisSpace = vue.ref<number>(0); // The space below our plotting area for our X axis (see xAxisSpace()).
 
 const updatePlotRect = (u: uPlot): void => {
-  // Keep track of our plotting area (in CSS pixels, relative to our container), of the space to the left of our Y axis
-  // title, of the space between our plotting area and our legend, and of the space between our plotting area and our
-  // plot title, if it is at the bottom, which may change without our plotting area changing (e.g., if a plot in our X
-  // axis alignment group gets a plot title on the left while another plot in our group has a wider Y axis than us).
+  // Keep track of our plotting area (in CSS pixels, relative to our container), of the height of our plot, of the space
+  // to the left of our Y axis title, of the space between our plotting area and our legend, and of the space between
+  // our plotting area and our plot title, if it is at the bottom, which may change without our plotting area changing
+  // (e.g., if a plot in our X axis alignment group gets a plot title on the left while another plot in our group has a
+  // wider Y axis than us).
 
+  plotHeight.value = u.height;
   plotLeftPadding.value = leftPadding();
   plotRightTitleSpace.value = rightTitleSpace();
   plotXAxisSpace.value = xAxisSpace();
@@ -1535,7 +1538,10 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
-//          it is at the edge of our container, so that our legends also line up (as long as our containers do).
+//          it is at the edge of our plot, which is that of our container (so that our legends also line up, as long as
+//          our containers do), unless our plot had to be made taller than our container (see our setSize hook in
+//          createPlot()). In that case, our legend, if it is below our plot, gets clipped (like whatever else doesn't
+//          fit in our container) rather than overlap our X axis or plot title.
 
 // Where our legend is, i.e. what our legendPosition prop says (if it says something valid), unless the user has since
 // moved our legend using our context menu.
@@ -1602,7 +1608,7 @@ const legendStyle = vue.computed<vue.CSSProperties>(() => {
       right: `${LEGEND_OUTER_MARGIN}px`,
       ...(currentLegendPosition.value === 'top'
         ? { top: `${LEGEND_OUTER_MARGIN}px` }
-        : { bottom: `${LEGEND_OUTER_MARGIN}px` }),
+        : { bottom: `calc(100% - ${plotHeight.value - LEGEND_OUTER_MARGIN}px)` }),
       maxHeight: legendMaxHeight.value ? `${legendMaxHeight.value}px` : undefined
     };
   }
