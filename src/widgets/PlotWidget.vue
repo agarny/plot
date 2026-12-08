@@ -1601,12 +1601,13 @@ const legendShown = vue.computed<boolean>(
 
 const legendStyle = vue.computed<vue.CSSProperties>(() => {
   // Return the position and size of our legend (see the notes above).
+  // Note: until we know where our plotting area is, our legend is hidden, but it is still positioned and limited in
+  //       size as much as it can be, since we measure it to lay out our plot for the first time (see updatePlot() and
+  //       measureLegendExtent()), i.e. above or below our plot, it is fully positioned and limited (so that its items
+  //       wrap as they will once it is shown), while to the left or right of our plotting area, only its width is.
 
   const rect = plotRect.value;
-
-  if (!rect) {
-    return { visibility: 'hidden' };
-  }
+  const visibility = rect ? undefined : 'hidden';
 
   if (isLegendHorizontal.value) {
     return {
@@ -1615,8 +1616,15 @@ const legendStyle = vue.computed<vue.CSSProperties>(() => {
       ...(currentLegendPosition.value === 'top'
         ? { top: `${LEGEND_OUTER_MARGIN}px` }
         : { bottom: `calc(100% - ${plotHeight.value - LEGEND_OUTER_MARGIN}px)` }),
-      maxHeight: legendMaxHeight.value ? `${legendMaxHeight.value}px` : undefined
+      maxHeight: legendMaxHeight.value ? `${legendMaxHeight.value}px` : undefined,
+      visibility
     };
+  }
+
+  const maxWidth = legendMaxWidth.value ? `${legendMaxWidth.value}px` : undefined;
+
+  if (!rect) {
+    return { maxWidth, visibility };
   }
 
   const left =
@@ -1627,7 +1635,7 @@ const legendStyle = vue.computed<vue.CSSProperties>(() => {
   return {
     left: `${left}px`,
     top: `${rect.top}px`,
-    maxWidth: legendMaxWidth.value ? `${legendMaxWidth.value}px` : undefined,
+    maxWidth,
     maxHeight: `${rect.height}px`
   };
 });
@@ -1637,13 +1645,24 @@ let legendExtentPosition: PlotLegendPosition = 'right'; // The position of our l
 
 const measureLegendExtent = (): number => {
   // Return the extent of our legend (see legendExtent), if it is shown.
-  // Note: we round up its exact size rather than use its offsetWidth or offsetHeight, which are rounded to the nearest
-  //       integer (and could therefore be smaller than its exact size, in which case our legend would overflow our
-  //       container).
+  // Note #1: we round up its exact size rather than use its offsetWidth or offsetHeight, which are rounded to the
+  //          nearest integer (and could therefore be smaller than its exact size, in which case our legend would
+  //          overflow our container).
+  // Note #2: we limit its extent ourselves since we may be measuring it before Vue has applied its limits (see
+  //          legendStyle), e.g., when we first lay out our plot, since we then learn the size of our container (see
+  //          updatePlot()) in the same tick as we measure our legend. This is exact since our legend's limits include
+  //          its padding (see the box-sizing of our elements).
 
   const rect = legendEnabled.value ? legendRef.value?.getBoundingClientRect() : undefined;
 
-  return rect ? Math.ceil(isLegendHorizontal.value ? rect.height : rect.width) : 0;
+  if (!rect) {
+    return 0;
+  }
+
+  const extent = Math.ceil(isLegendHorizontal.value ? rect.height : rect.width);
+  const maxExtent = isLegendHorizontal.value ? legendMaxHeight.value : legendMaxWidth.value;
+
+  return maxExtent ? Math.min(extent, maxExtent) : extent;
 };
 
 const updateLegendExtent = (): boolean => {
