@@ -12,6 +12,7 @@ export type {
 export type {
   PlotAxesSettings,
   PlotAxis,
+  PlotAxisLabels,
   PlotAxisSettings,
   PlotTheme,
   PlotContextMenuEvent,

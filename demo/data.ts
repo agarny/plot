@@ -1,4 +1,4 @@
-import type { PlotData, PlotTrace } from '../index';
+import type { PlotAxisLabels, PlotData, PlotTrace } from '../index';
 
 // The kinds of data that our demo can plot, each of which tests a different aspect of our plot:
 //  - smooth: sine waves, i.e. what level of detail must draw faithfully;
@@ -9,9 +9,11 @@ import type { PlotData, PlotTrace } from '../index';
 //  - unsorted: Lissajous curves, i.e. X values that are not sorted (so neither the culling of invisible points nor the
 //    column level of detail can be used, but the path level of detail can);
 //  - unsortedNoisy: Lissajous curves with some noise, i.e. the worst case for drawing many unsorted points (since the
-//    path level of detail can hardly simplify them).
+//    path level of detail can hardly simplify them);
+//  - labelled: staircases with labelled axes, i.e. X values that are times of day (one label per point) and Y values
+//    that are levels (one label per level), so that the ticks are picked among the labelled values.
 
-export type DataKind = 'smooth' | 'noisy' | 'steps' | 'gaps' | 'unsorted' | 'unsortedNoisy';
+export type DataKind = 'smooth' | 'noisy' | 'steps' | 'gaps' | 'unsorted' | 'unsortedNoisy' | 'labelled';
 
 export const DATA_KINDS: Record<DataKind, string> = {
   smooth: 'Smooth',
@@ -19,7 +21,8 @@ export const DATA_KINDS: Record<DataKind, string> = {
   steps: 'Steps',
   gaps: 'Gaps',
   unsorted: 'Unsorted X',
-  unsortedNoisy: 'Unsorted X (noisy)'
+  unsortedNoisy: 'Unsorted X (noisy)',
+  labelled: 'Labelled axes'
 };
 
 const X_MAX = 10; // Last X value of our sorted data (whose first X value is 0), whatever our number of points.
@@ -91,7 +94,7 @@ const yValues = (kind: DataKind, nbOfPoints: number, phase: number, seed: number
 
     if (kind === 'noisy') {
       res[i] = scale * (value + 0.3 * (nextRandom() - 0.5));
-    } else if (kind === 'steps') {
+    } else if (kind === 'steps' || kind === 'labelled') {
       res[i] = (scale * Math.round(3 * value)) / 3;
     } else {
       res[i] = scale * value;
@@ -142,7 +145,80 @@ const AXIS_TITLES: Record<DataKind, [x: string, y: string]> = {
   steps: ['Time (<i>s</i>)', 'Level'],
   gaps: ['Time (<i>s</i>)', 'Signal'],
   unsorted: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)'],
-  unsortedNoisy: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)']
+  unsortedNoisy: ['sin(3<i>t</i>)', 'sin(4<i>t</i>)'],
+  labelled: ['Time', 'Level']
+};
+
+// The labels of our labelled data, i.e. the time of day of each X value (one second per 0.01 of X, from 3:42:40.863 PM)
+// and the level of each Y value. Our time labels are computed when they are read (since there is one per point, i.e.
+// possibly millions of them), and both are cached, so that our plot only processes them once (see PlotAxis.labels). Our
+// time labels are cached per X values, which they don't keep in memory once these are no longer used (e.g., once our
+// data has been generated again).
+
+const START_TIME = Date.UTC(2019, 11, 17, 15, 42, 40, 863);
+const LEVEL_NAMES = ['Very low', 'Low', 'Rather low', 'Medium', 'Rather high', 'High', 'Very high'];
+const TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  fractionalSecondDigits: 3
+});
+const xLabelsCache = new WeakMap<Float64Array, PlotAxisLabels>();
+const yLabelsCache = new Map<number, PlotAxisLabels>();
+
+const xLabels = (x: Float64Array): PlotAxisLabels => {
+  // Return the labels of the given X values, i.e. their time of day, which we only compute when they are read.
+  // Note #1: only an index of one of our X values gets a label, while any other property (e.g., length, a symbol such
+  //          as Symbol.iterator, or a property that a library or devtools may check, such as __v_isRef or then) is that
+  //          of our target, so that our labels behave like an array of strings (e.g., they can be spread).
+  // Note #2: our target is an array-like object that inherits from Array.prototype rather than an actual array, since
+  //          an array of millions of empty slots would still take up 8 bytes per slot.
+  // Note #3: an index of one of our X values is also reported as being in our labels (i.e. `index in texts`), since the
+  //          array methods that skip empty slots (e.g., forEach(), map(), and indexOf()) would otherwise skip all our
+  //          labels. Our labels are not listed as our own keys, though (e.g., by Object.keys()), since there may be
+  //          millions of them.
+
+  let res = xLabelsCache.get(x);
+
+  if (!res) {
+    const labelIndex = (property: string | symbol): number => {
+      const index = typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property) ? Number(property) : -1;
+
+      return index < x.length ? index : -1;
+    };
+    const texts = new Proxy(Object.setPrototypeOf({ length: x.length }, Array.prototype) as ArrayLike<string>, {
+      get: (target: ArrayLike<string>, property: string | symbol, receiver: unknown): unknown => {
+        const index = labelIndex(property);
+
+        return index >= 0
+          ? TIME_FORMAT.format(START_TIME + 100_000 * (x[index] as number))
+          : Reflect.get(target, property, receiver);
+      },
+      has: (target: ArrayLike<string>, property: string | symbol): boolean =>
+        labelIndex(property) >= 0 || Reflect.has(target, property)
+    });
+
+    res = { values: x, texts };
+
+    xLabelsCache.set(x, res);
+  }
+
+  return res;
+};
+
+const yLabels = (scale: number): PlotAxisLabels => {
+  // Return the labels of the Y values of an instance which Y values are scaled by the given scale, i.e. its levels.
+
+  let res = yLabelsCache.get(scale);
+
+  if (!res) {
+    res = { values: LEVEL_NAMES.map((_name: string, i: number) => (scale * (i - 3)) / 3), texts: LEVEL_NAMES };
+
+    yLabelsCache.set(scale, res);
+  }
+
+  return res;
 };
 
 export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number, instance: number): PlotData => {
@@ -167,6 +243,14 @@ export const plotData = (kind: DataKind, nbOfTraces: number, nbOfPoints: number,
   }
 
   const [xAxisTitle, yAxisTitle] = AXIS_TITLES[kind];
+
+  if (kind === 'labelled' && x) {
+    return {
+      xAxis: { title: xAxisTitle, labels: xLabels(x) },
+      yAxis: { title: yAxisTitle, labels: yLabels(scale) },
+      traces
+    };
+  }
 
   return { xAxis: { title: xAxisTitle }, yAxis: { title: yAxisTitle }, traces };
 };

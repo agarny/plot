@@ -77,7 +77,8 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 |---|---|---|
 | `PlotData` | `{ traces, title?, titlePosition?, xAxis?, yAxis? }` | The data to plot (see [Data](#data)). |
 | `PlotTitlePosition` | `'top' \| 'left' \| 'right' \| 'bottom'` | Where the title of the plot is (see [Data](#data)). |
-| `PlotAxis` | `{ title?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
+| `PlotAxis` | `{ title?, labels?, range?, grid?, log? }` | An axis of the plot (see [Data](#data)). |
+| `PlotAxisLabels` | `{ values: ArrayLike<number>; texts: ArrayLike<string> }` | The labels of some values of an axis (see [Data](#data)). |
 | `PlotTrace` | `{ name, x, y, xValue, yValue, line?, marker?, traceId?, legendRank?, runLabel? }` | A trace to plot (see [Data](#data)). |
 | `PlotLineStyle` | `{ type?, color?, thickness? }` | The style of the line of a trace (see [Data](#data)). |
 | `PlotLineType` | `'none' \| 'solid' \| 'dash' \| 'dot' \| 'dashDot' \| 'dashDotDot'` | The type of the line of a trace (see [Data](#data)). |
@@ -119,9 +120,31 @@ The component is the default export of `@opencor/plot`, and is also exported as 
 | Property | Type | Description |
 |---|---|---|
 | `title` | `string` | The title of the axis. |
+| `labels` | [`PlotAxisLabels`](#types) | The labels of some values of the axis, e.g., times, dates, or categories (see below). |
 | `range` | `[number \| null, number \| null]` | The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept (e.g., `[0, null]` for an axis that starts at 0). If there is no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it, whichever is bigger. |
 | `grid` | `boolean` | Whether to show the grid lines along the axis, i.e. the vertical grid lines for the X axis and the horizontal grid lines for the Y axis. It is used when the plot is created and whenever it changes. In between, the user can still show or hide the grid lines using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the grid lines are shown. The zero line of the axis, if any, is always shown. |
 | `log` | `boolean` | Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a [synchronisation group](#several-plots) that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which case the plots of the synchronisation group of the axis, if any, do the same, as if the user had made the axis logarithmic, or not, using the context menu). In between, the user can still make the axis logarithmic, or not, using the context menu, even while the data gets updated (handle the [`axesUpdated`](#events) event to keep the data in sync). By default, the axis is linear. |
+
+[`PlotAxisLabels`](#types):
+
+| Property | Type | Description |
+|---|---|---|
+| `values` | `ArrayLike<number>` | The values that have a label (e.g., a `Float64Array` or an array), ideally sorted in ascending order, in which case they are used as they are (otherwise, they get sorted, once). A value that is not finite is ignored, as is any label of a value after its first one. |
+| `texts` | `ArrayLike<string>` | The labels of the values (i.e. `texts[i]` is the label of `values[i]`), as plain text (i.e. not HTML). A label is only read when it may be shown (as a tick label or in the hover tooltip), so it can be computed when it is read (e.g., using a `Proxy`) rather than be created for every value up front. |
+
+The ticks of an axis that has labels are picked among its labelled values that are in view, rather than being "nice" numbers: every *n*th of them (with *n* being 1, 2, 5, 10, 20, etc., and the labels being those which index, once sorted by value, is a multiple of *n*, so that they stay the same when panning or when labels are appended in order, e.g., with live data which values are sorted), as many as fit without their labels overlapping, but no more than the number of ticks that the axis would have without labels (i.e. one every 80 pixels along the X axis and every 40 pixels along the Y axis, with at most 10 of them). The last labelled value also has a tick, if it is in view and there is room for it (e.g., the time of the last row of a file, which is unlikely to be every *n*th label), but not if it is too close to the tick before it. So, when labels are appended, this tick moves to the new last labelled value, unlike the others. If not even two of them fit, then the axis has a single tick, at the one nearest the middle of the view. They get picked again whenever the axis is zoomed or panned, and only the labelled values that are in view are looked at, so there can be as many labels as points (e.g., one per row of a file). If none of them is in view (e.g., when zoomed in between two of them), then the axis has the numeric ticks it would have without labels. Labels that are not appended in order (e.g., categories which values are not sorted) get merged into the existing ones, and every label after them then gets a new index, so other labels may get picked (e.g., with *n* being 2, every label after them gets replaced with its neighbour). The hover tooltip shows the label of a hovered value that has one, rather than the value itself. The range of the axis (e.g., in the [`rangesUpdated`](#events) event or its range editor) and the CSV export still use the values themselves.
+
+For example, an X axis with the time of day of each point, and a Y axis with categories:
+
+```ts
+const data: PlotData = {
+  xAxis: { title: 'Time', labels: { values: x, texts: ['3:42:40.863 PM', '3:42:41.866 PM' /* ... */] } },
+  yAxis: { title: 'Gene', labels: { values: [0, 1, 2], texts: ['BRCA1', 'TP53', 'EGFR'] } },
+  traces: [{ name: 'Expression', xValue: 'time', x, yValue: 'gene', y }]
+};
+```
+
+Give the same `values` and `texts` when the data gets updated (e.g., with live data), so that they only get processed again if they change. The `labels` object itself can be a new one (e.g., if the data, including its labels, is rebuilt on each update). Labels can be added, by appending them to `values` and `texts` (e.g., using `push()`) or by replacing them (e.g., with longer `Float64Array`s), but a label must not be changed in place (e.g., `values[i] = 3`), since it would go unnoticed. Either way, like the rest of the data, labels are only taken into account when the data is updated (see [Large and live data](#large-and-live-data)), so the ticks and the hover tooltip always show the same labels.
 
 [`PlotTrace`](#types):
 

@@ -204,6 +204,7 @@ import * as vue from 'vue';
 import 'uplot/dist/uPlot.min.css';
 
 import { MarginsAligner } from '../common/alignUtils';
+import * as axisLabelsUtils from '../common/axisLabelsUtils';
 import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import * as common from '../common/common';
 import type { PlotGroup } from '../common/common';
@@ -370,11 +371,43 @@ export interface PlotMarkerStyle {
 
 export type PlotTitlePosition = 'top' | 'left' | 'right' | 'bottom';
 
+/**
+ * The labels of some values of an axis (e.g., times, dates, or categories), i.e. the text (`texts[i]`) of each value
+ * (`values[i]`). They are plain text (i.e. not HTML). A value that is not finite is ignored, as is any label of a value
+ * after its first one.
+ */
+
+export interface PlotAxisLabels {
+  /**
+   * The values that have a label, ideally sorted in ascending order, as they are then used as they are (otherwise, they
+   * get sorted, once).
+   */
+  values: ArrayLike<number>;
+  /**
+   * The labels of the values. A label is only read when it may be shown (as a tick label or in the hover tooltip), so
+   * it can be computed when it is read (e.g., using a `Proxy`), rather than be created for every value up front.
+   */
+  texts: ArrayLike<string>;
+}
+
 /** An axis of the plot. */
 
 export interface PlotAxis {
   /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
   title?: string;
+  /**
+   * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
+   * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
+   * number of ticks the axis would have without labels, as well as the last value if it fits, or the one nearest the
+   * middle of the view if not even two of them fit, picked again when zooming or panning) and labelled with their
+   * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
+   * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
+   * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
+   * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
+   * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
+   * of the data, the labels are only taken into account when the data is updated.
+   */
+  labels?: PlotAxisLabels;
   /**
    * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
    * plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
@@ -731,7 +764,9 @@ const TICK_FONT_SIZE = 11; // Font size of our tick labels.
 const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
 const LEGEND_LEFT_MARGIN = 8; // Margin between our plotting area and our legend.
-const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend (or last X tick label) and the right edge of our container.
+const LEGEND_RIGHT_MARGIN = 8; // Margin between our legend and the right edge of our container.
+const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum gap between our first X tick label and the left edge of our container.
+const X_TICK_LABEL_RIGHT_MARGIN = 8; // Minimum gap between our last X tick label and the right edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
 const LEGEND_MIN_WIDTH = 96; // Minimum width of our legend (i.e. about 8 characters), or we hide it.
 const DEFAULT_LEGEND_RANK = 1000; // Like Plotly's default legend rank.
@@ -980,6 +1015,7 @@ const hoverTooltipRef = vue.shallowRef<HTMLElement | null>(null);
 const contextMenuRef = vue.ref<InstanceType<typeof ContextMenuWidget> | null>(null);
 let plot: uPlot | undefined;
 let plotSignature: string | undefined;
+let plotLabels: Record<AxisKey, axisLabelsUtils.SortedAxisLabels | undefined> = { x: undefined, y: undefined };
 let isPlotOutdated = false;
 let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
@@ -2233,6 +2269,8 @@ interface SvgDocument {
   height: number;
 }
 
+const SVG_TEXT_ANCHORS: Record<TickLabel['align'], string> = { left: 'start', center: 'middle', right: 'end' };
+
 const svgNumber = (value: number): string => {
   // Return the given number with at most two decimals, which is more than precise enough for an SVG document.
   // Note: we divide by 100 rather than multiply by 0.01 since the latter would introduce some floating point errors
@@ -2719,15 +2757,15 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
   res.push(`<g transform="scale(${scale})">`);
 
-  // Our tick labels (see tickLabels()).
+  // Our tick labels (see tickLabels()), with the font size that we draw them with (see tickFontSize()).
 
   const svgTickLabels = tickLabels(u, area).map(
     (tickLabel: TickLabel) =>
-      `<text x="${svgNumber(tickLabel.x / scale)}" y="${svgNumber(tickLabel.y / scale)}" text-anchor="${tickLabel.align === 'center' ? 'middle' : 'end'}">${escapeXml(tickLabel.text)}</text>`
+      `<text x="${svgNumber(tickLabel.x / scale)}" y="${svgNumber(tickLabel.y / scale)}" text-anchor="${SVG_TEXT_ANCHORS[tickLabel.align]}">${escapeXml(tickLabel.text)}</text>`
   );
 
   res.push(
-    `<g font-family="${escapeXml(fontFamily)}" font-size="${TICK_FONT_SIZE}" fill="${escapeXml(colors.tickLabel)}">${svgTickLabels.join('')}</g>`
+    `<g font-family="${escapeXml(fontFamily)}" font-size="${svgNumber(tickFontSize(scale))}" fill="${escapeXml(colors.tickLabel)}">${svgTickLabels.join('')}</g>`
   );
 
   // Our axis titles, plot title, and legend, which we render on top of our plot.
@@ -5964,6 +6002,7 @@ const formatNumber = (value: number, format: NumberFormat): string => {
 
 interface AxisTicks {
   label: (split: number) => string;
+  labelled: boolean; // Whether our ticks are at labelled values (see PlotAxis.labels) rather than numeric ones.
 }
 
 const axisTicks: Partial<Record<AxisKey, AxisTicks>> = {};
@@ -6020,15 +6059,65 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       return true;
     };
 
-    const setSplits = (splits: number[], label: (split: number) => string): number[] => {
-      // Keep track of how to label our splits (see axisValues()) and return them.
+    const setSplits = (splits: number[], label: (split: number) => string, labelled = false): number[] => {
+      // Keep track of how to label our splits (see axisValues()) and of whether they are at labelled values (see
+      // rightMargin()), and return them.
 
       axisTicks[axisKey] = {
-        label
+        label,
+        labelled
       };
 
       return splits;
     };
+
+    // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
+    // those that are in view, as many as fit (but no more than our number of ticks, like an axis without labels), as
+    // well as the last labelled value, if it is in view and fits, and labelled with their labels.
+    // Note #1: if not even two of the labelled values that are in view fit, then our axis has a single tick, at the one
+    //          nearest the middle of our axis (see pickLabelIndices()), even if its label is wider than our axis.
+    // Note #2: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
+    //          that it would have without labels, so that it still has ticks and grid lines.
+
+    const sortedLabels = plotLabels[axisKey];
+
+    if (sortedLabels) {
+      const [first, last] = axisLabelsUtils.labelIndicesBetween(sortedLabels, min, max, isLogAxis);
+      const texts = new Map<number, string>();
+      const splitsOf = (indices: number[]): number[] => {
+        const splits: number[] = [];
+
+        texts.clear();
+
+        for (const index of indices) {
+          const value = sortedLabels.values[index] as number;
+
+          if (!isLogAxis || value > 0) {
+            const split = isLogAxis ? Math.log10(value) : value;
+
+            splits.push(split);
+            texts.set(split, sortedLabels.text(index));
+          }
+        }
+
+        return splits;
+      };
+      const label = (split: number): string => texts.get(split) ?? '';
+      const splits = splitsOf(
+        axisLabelsUtils.pickLabelIndices(
+          first,
+          last,
+          Math.floor(nbOfTicks),
+          (someIndices: number[]) => splitsFit(splitsOf(someIndices), label),
+          axisLabelsUtils.nearestLabelIndex(sortedLabels, (min + max) / 2, first, last, isLogAxis),
+          sortedLabels.length - 1
+        )
+      );
+
+      if (splits.length) {
+        return setSplits(splits, label, true);
+      }
+    }
 
     // A logarithmic axis that spans at least one power of ten has ticks at 1, 2, and 5 times each power of ten or, if
     // they don't fit, at every power of ten or at every 2, 5, 10, 20, etc. powers of ten. Otherwise (i.e. for a linear
@@ -6144,7 +6233,7 @@ interface TickLabel {
   text: string;
   x: number;
   y: number;
-  align: 'center' | 'right';
+  align: 'left' | 'center' | 'right';
 }
 
 const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
@@ -6152,7 +6241,32 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   // alphabetic baseline X_TICK_LABEL_BASELINE pixels below our plotting area for our X axis and, for our Y axis,
   // Y_TICK_LABEL_GAP pixels to the left of our plotting area and with their alphabetic baseline Y_TICK_LABEL_BASELINE
   // pixels below their tick.
-  // Note: like uPlot, we position our tick labels at whole pixels.
+  // Note #1: like uPlot, we position our tick labels at whole pixels.
+  // Note #2: we don't make room for our first X tick label to the left of our plotting area (see yAxisSize()), nor for
+  //          our last X tick label to the right of it if our X ticks are at labelled values (see rightMargin()), since
+  //          that room would depend on their text and on where their tick is (i.e. it would change when panning and
+  //          with the size of our plotting area, which in turn would change our X ticks). So, if our first X tick label
+  //          would go past (or too close to) the left edge of our container, then we left align it at
+  //          X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second X tick
+  //          label, we don't show it and check our new first X tick label in the same way. Similarly, if our X ticks
+  //          are at labelled values and our last X tick label would go past (or too close to) the right edge of our
+  //          container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from that edge or, if it would then
+  //          be too close to the X tick label before it, we don't show it and check our new last X tick label in the
+  //          same way.
+  // Note #3: if our X ticks are not at labelled values, then we leave our last X tick label as it is, since we make
+  //          room for it (see rightMargin()). It may still go a pixel or so past X_TICK_LABEL_RIGHT_MARGIN pixels from
+  //          the right edge of our container, due to the rounding of our right margin, plotting area, and X tick, but
+  //          right aligning it would then only move it by that much, and could make it too close to the X tick label
+  //          before it (if our X ticks only just fit), in which case we wouldn't show it.
+  // Note #4: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
+  //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
+  //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
+  //          edge of our container, so that as much of it as possible is shown, starting with its beginning.
+  // Note #5: our X ticks are far enough apart for their labels not to overlap (see axisSplits()), and our plotting area
+  //          is at least Y_AXIS_EXTRA_SIZE pixels from the left edge of our container and at least
+  //          X_TICK_LABEL_RIGHT_MARGIN pixels from its right edge (see yAxisSize() and rightMargin()), so the X tick
+  //          label that becomes our first (or last) one should already be far enough from that edge. We check it
+  //          anyway, so that this doesn't rely on how our margins compare to TICK_LABEL_MIN_SPACING.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6173,6 +6287,75 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
       });
     }
   });
+
+  const minLeft = Math.round(X_TICK_LABEL_LEFT_MARGIN * pxRatio);
+  const maxRight = Math.round(u.width * pxRatio) - Math.round(X_TICK_LABEL_RIGHT_MARGIN * pxRatio);
+  const minSpacing = TICK_LABEL_MIN_SPACING * pxRatio;
+  const xLabelExtent = (xLabel: TickLabel): [start: number, end: number] => {
+    const xLabelWidth = textWidth(xLabel.text, tickFont(pxRatio)) * pxRatio;
+    const start =
+      xLabel.align === 'left'
+        ? xLabel.x
+        : xLabel.align === 'right'
+          ? xLabel.x - xLabelWidth
+          : xLabel.x - 0.5 * xLabelWidth;
+
+    return [start, start + xLabelWidth];
+  };
+
+  for (let firstXLabel = res[0]; firstXLabel; firstXLabel = res[0]) {
+    const [firstXLabelStart, firstXLabelEnd] = xLabelExtent(firstXLabel);
+
+    if (firstXLabelStart >= minLeft) {
+      break;
+    }
+
+    const secondXLabel = res[1];
+
+    if (!secondXLabel || minLeft + firstXLabelEnd - firstXLabelStart + minSpacing <= xLabelExtent(secondXLabel)[0]) {
+      firstXLabel.x = minLeft;
+      firstXLabel.align = 'left';
+
+      break;
+    }
+
+    res.shift();
+  }
+
+  for (
+    let lastXLabel = axisTicks.x?.labelled ? res[res.length - 1] : undefined;
+    lastXLabel;
+    lastXLabel = res[res.length - 1]
+  ) {
+    const [lastXLabelStart, lastXLabelEnd] = xLabelExtent(lastXLabel);
+
+    if (lastXLabelEnd <= maxRight) {
+      break;
+    }
+
+    const previousXLabel = res[res.length - 2];
+    const newLastXLabelStart = maxRight - (lastXLabelEnd - lastXLabelStart);
+
+    if (
+      previousXLabel
+        ? xLabelExtent(previousXLabel)[1] + minSpacing <= newLastXLabelStart
+        : newLastXLabelStart >= minLeft
+    ) {
+      lastXLabel.x = maxRight;
+      lastXLabel.align = 'right';
+
+      break;
+    }
+
+    if (!previousXLabel) {
+      lastXLabel.x = minLeft;
+      lastXLabel.align = 'left';
+
+      break;
+    }
+
+    res.pop();
+  }
 
   yAxis?._splits?.forEach((split: number, index: number) => {
     const text = tickValues.y[index];
@@ -6199,7 +6382,8 @@ const drawTickLabels = (u: uPlot): void => {
     return;
   }
 
-  // Draw our tick labels, using the same font as uPlot would (i.e. with a font size in whole canvas pixels).
+  // Draw our tick labels, using the same font as uPlot would (i.e. with a font size in whole canvas pixels, see
+  // tickFontSize()).
   // Note: uPlot caches the state of its context, so we must restore it once we are done.
 
   const context = u.ctx;
@@ -6224,10 +6408,22 @@ const drawTickLabels = (u: uPlot): void => {
 
 let fontFamily = 'sans-serif';
 
-const tickFont = (): string => {
-  // Return the font of our tick labels, i.e. OpenCOR's font (see createPlot()) at TICK_FONT_SIZE pixels.
+const tickFontSize = (pxRatio: number = uPlot.pxRatio): number => {
+  // Return the size (in CSS pixels) of the font of our tick labels, i.e. TICK_FONT_SIZE pixels rounded to whole pixels
+  // of the given pixel ratio, since this is the font size that we draw our tick labels with (see drawTickLabels()),
+  // like uPlot would.
+  // Note: at a non-integer pixel ratio, this is not quite TICK_FONT_SIZE pixels (e.g., at a pixel ratio of 1.25, it is
+  //       11.2 pixels, i.e. 14 canvas pixels, rather than 11 pixels), so measuring our tick labels at TICK_FONT_SIZE
+  //       pixels would make them narrower than they are drawn (e.g., by about 1.8%), and an X tick label that we clamp
+  //       to an edge of our container could then still go past it or touch its neighbour (see tickLabels()).
 
-  return `${TICK_FONT_SIZE}px ${fontFamily}`;
+  return Math.round(TICK_FONT_SIZE * pxRatio) / pxRatio;
+};
+
+const tickFont = (pxRatio: number = uPlot.pxRatio): string => {
+  // Return the font of our tick labels, i.e. OpenCOR's font (see createPlot()) at tickFontSize() pixels.
+
+  return `${tickFontSize(pxRatio)}px ${fontFamily}`;
 };
 
 let measureContext: CanvasRenderingContext2D | null | undefined;
@@ -6349,6 +6545,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
 // Our Y axis size.
 
 let naturalYAxisSize = 0;
+let widestYTickLabelWidth = 0; // Width of our widest Y tick label so far, if our Y axis has labels (see yAxisSize()).
 
 const yAxisTitleSize = (): number => {
   // Return the size of our Y axis title, if any.
@@ -6359,14 +6556,27 @@ const yAxisTitleSize = (): number => {
 const yAxisSize = (): number => {
   // Size our Y axis (without its title) based on the width of its widest tick label or, if we have some shared margins
   // along our X axis (see marginsAligners), based on our shared left margin (but never less than what we need).
-  // Note: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up to
-  //       date.
+  // Note #1: uPlot computes our tick labels (see axisValues()) before the size of our axis, so our Y tick labels are up
+  //          to date.
+  // Note #2: we don't make room for our first X tick label, which we keep inside our container instead (see
+  //          tickLabels()).
+  // Note #3: if our Y axis has labels, then we size it based on the widest Y tick label that it has had so far rather
+  //          than only on the widest one in view, since its labels could be of any width, so that our plotting area
+  //          would otherwise keep changing width (and its X ticks with it) when panning or zooming along our Y axis. We
+  //          can't measure all our labels up front, since a label is only read when it may be shown (see
+  //          PlotAxis.labels). So, our Y axis may grow when a wider label gets shown, but it doesn't shrink back until
+  //          we plot something else (i.e. until our axis titles change, see updatePlot()) or our Y axis no longer has
+  //          labels. This also means that our Y axis size can only grow while uPlot converges the size of our axes, so
+  //          that it can't keep changing.
 
   let maxWidth = 0;
 
   for (const value of tickValues.y) {
     maxWidth = Math.max(maxWidth, textWidth(value, tickFont()));
   }
+
+  widestYTickLabelWidth = plotLabels.y ? Math.max(widestYTickLabelWidth, maxWidth) : 0;
+  maxWidth = Math.max(maxWidth, widestYTickLabelWidth);
 
   naturalYAxisSize = Math.ceil(maxWidth + Y_AXIS_EXTRA_SIZE);
 
@@ -6386,7 +6596,7 @@ const leftPadding = (): number => {
 };
 
 // Right margin, which we use to make sure that our plot title (if it is on the right), legend, and last X tick label
-// are not cut off.
+// (unless our X ticks are at labelled values) are not cut off.
 
 const legendSize = (): number => {
   // Return the room needed by our legend (if any), with a margin on both sides of it (see legendLeft).
@@ -6413,26 +6623,36 @@ const rightTitleSpace = (): number => {
 
 const rightMargin = (): number => {
   // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
-  // shared right margin) and for half our last X tick label (since it is centred on its tick), with a margin on its
-  // right side. Our plot title, if it is on the right (or the space that we leave for that of the other plots in our X
-  // axis alignment group, see rightTitleSpace()), is between our plotting area and our legend, so it is part of the
-  // room that our legend needs, but it doesn't affect our last X tick label, which is below it.
+  // shared right margin) and, unless our X ticks are at labelled values, for half our last X tick label (since it is
+  // centred on its tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. If we don't show any X tick label
+  // (e.g., if our X axis range is too small to have ticks or if all our X ticks have an empty label), then we don't
+  // need those X_TICK_LABEL_RIGHT_MARGIN pixels either. Our plot title, if it is on the right (or the space that we
+  // leave for that of the other plots in our X axis alignment group, see rightTitleSpace()), is between our plotting
+  // area and our legend, so it is part of the room that our legend needs, but it doesn't affect our last X tick label,
+  // which is below it.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
-  //          we have no traces) since our legend is otherwise always wider than half our last X tick label. Also,
+  //          we have no traces), since our legend is otherwise always wider than half our last X tick label. Also,
   //          unlike our legend, our last X tick label is not part of our shared right margin (see
   //          updateMarginsAsync()).
-  // Note #2: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
+  // Note #2: we don't make room for our last X tick label if our X ticks are at labelled values (see axisSplits()),
+  //          since its text could be of any width, so that our plotting area could keep changing size when panning (and
+  //          its X ticks with it). So, we only leave X_TICK_LABEL_RIGHT_MARGIN pixels and keep that label inside our
+  //          container (see tickLabels()). The width of a numeric X tick label, on the other hand, barely changes when
+  //          panning, so we make room for it even if our X axis has labels, i.e. when none of them is in view (e.g.,
+  //          when zoomed in between two of them), in which case our X ticks are numeric.
+  // Note #3: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
   //          date.
 
-  const lastXValue = tickValues.x[tickValues.x.length - 1];
+  const lastXValue = axisTicks.x?.labelled ? undefined : tickValues.x[tickValues.x.length - 1];
   const sharedMargins = marginsAligners.x.sharedMargins();
   const titleAndLegendSize = rightTitleSpace() + legendSize();
   const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
-  const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) + LEGEND_RIGHT_MARGIN : 0;
+  const hasXTickLabels = tickValues.x.some((value: string) => value !== '');
+  const lastXTickLabelSize = lastXValue ? 0.5 * textWidth(lastXValue, tickFont()) : 0;
 
-  return Math.ceil(Math.max(legendMargin, lastXTickLabelSize));
+  return Math.ceil(Math.max(legendMargin, hasXTickLabels ? lastXTickLabelSize + X_TICK_LABEL_RIGHT_MARGIN : 0));
 };
 
 // Top and bottom margins, i.e. the space above our plotting area (taken by our plot title, if it is at the top) and
@@ -6492,9 +6712,9 @@ const bottomPadding = (): number => {
 //          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
 //          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
 //          right margin only accounts for our legend and plot title (see naturalRightMargin()) and each plot makes room
-//          for its own last X tick label (see rightMargin()). The (unlikely) cost is that a plot which last X tick
-//          label needs more room than our shared right margin has a narrower plotting area than the other plots in our
-//          group.
+//          for its own last X tick label, unless its X ticks are at labelled values (see rightMargin()). The (unlikely)
+//          cost is that a plot which last X tick label needs more room than our shared right margin has a narrower
+//          plotting area than the other plots in our group.
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
@@ -7923,9 +8143,16 @@ vue.watch(hoverTooltipSynced, (synced: boolean) => {
   }
 });
 
-const formatHoverValue = (value: number): string => {
-  // Like Plotly, format a value in our hover tooltip using the value itself as the tick spacing and adding four digits
-  // of precision.
+const formatHoverValue = (axisKey: AxisKey, value: number): string => {
+  // Return the label of the given value along the given axis, if it has one (see PlotAxis.labels), or, like Plotly,
+  // format it using the value itself as the tick spacing and adding four digits of precision.
+
+  const sortedLabels = plotLabels[axisKey];
+  const label = sortedLabels ? axisLabelsUtils.labelOf(sortedLabels, value) : undefined;
+
+  if (label !== undefined) {
+    return label;
+  }
 
   const absValue = Math.abs(value) || 1;
   const format = numberFormat(absValue, absValue);
@@ -8205,7 +8432,7 @@ const updateHover = (): void => {
     rows.push({
       seriesIndex,
       name: legendItem.name,
-      value: formatHoverValue(actualValue('y', yValues[index] as number)),
+      value: formatHoverValue('y', actualValue('y', yValues[index] as number)),
       legendItem
     });
   }
@@ -8264,7 +8491,7 @@ const updateHover = (): void => {
     guideX,
     guideWidth: guideWidth / pxRatio,
     points,
-    x: formatHoverValue(actualValue('x', xValue)),
+    x: formatHoverValue('x', actualValue('x', xValue)),
     rows: rows.slice(0, HOVER_TOOLTIP_MAX_ROWS),
     otherRows: Math.max(0, rows.length - HOVER_TOOLTIP_MAX_ROWS)
   };
@@ -9014,7 +9241,8 @@ const updatePlot = (): void => {
 
   isPlotOutdated = false;
 
-  // Reset our zoom and forget our last autoranges (see naturalRange()) if we are plotting something else.
+  // Reset our zoom, and forget our last autoranges (see naturalRange()) and our widest Y tick label (see yAxisSize()),
+  // if we are plotting something else.
 
   const titles = `${props.data.xAxis?.title ?? ''}::${props.data.yAxis?.title ?? ''}`;
 
@@ -9030,6 +9258,8 @@ const updatePlot = (): void => {
     delete lastAutoRanges.x;
     delete lastAutoRanges.y;
 
+    widestYTickLabelWidth = 0;
+
     stopRangeAnimation();
   }
 
@@ -9041,6 +9271,20 @@ const updatePlot = (): void => {
   const legendWidthChanged = newLegendWidth !== legendWidth;
 
   legendWidth = newLegendWidth;
+
+  // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
+  // data), in which case they are sorted again (see sortedAxisLabels()).
+  // Note: our ticks (see axisSplits()) and hover tooltip (see formatHoverValue()) use the labels that we keep here
+  //       rather than those of our data, so that they always agree, even if our data gets changed in place (e.g.,
+  //       data.xAxis.labels = newLabels) rather than replaced, which we don't notice (see the watcher of our data
+  //       below).
+
+  const sortedLabels = (labels: PlotAxisLabels | undefined): axisLabelsUtils.SortedAxisLabels | undefined =>
+    labels ? axisLabelsUtils.sortedAxisLabels(labels) : undefined;
+  const newPlotLabels = { x: sortedLabels(props.data.xAxis?.labels), y: sortedLabels(props.data.yAxis?.labels) };
+  const labelsChanged = newPlotLabels.x !== plotLabels.x || newPlotLabels.y !== plotLabels.y;
+
+  plotLabels = newPlotLabels;
 
   if (!plot || signature !== plotSignature) {
     // We don't yet have a plot or the signature of our plot has changed, so create a new plot.
@@ -9069,6 +9313,17 @@ const updatePlot = (): void => {
 
       if (currentPlot.width !== width || currentPlot.height !== height || legendWidthChanged) {
         currentPlot.setSize({ width, height });
+      }
+
+      // Recompute our ticks if the labels of an axis have changed, since they may not otherwise get recomputed (e.g.,
+      // if the range of the axis hasn't changed).
+      // Note: we are in a batch, so this doesn't recompute our ticks and the size of our axes straight away, but only
+      //       tells uPlot to do it when it commits our batch, i.e. only once, along with whatever our new data and size
+      //       need. Our draw hook then updates our hover (see createPlot()), so that our hover tooltip shows the label
+      //       of a hovered value that has just been given one.
+
+      if (labelsChanged) {
+        currentPlot.redraw(false, true);
       }
     });
   }
