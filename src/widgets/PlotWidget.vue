@@ -677,10 +677,10 @@ const props = withDefaults(
      * Where the legend is (`'right'` by default), i.e. along which edge of the plot (see `PlotLegendPosition`). To the
      * left or right of the plot, the legend takes at most 40% of the width of the plot (see `showLegend`). Above or
      * below the plot, it is as wide as the plot (with long trace names truncated), takes at most 40% of the height of
-     * the plot (and can be scrolled if it needs more room), and is hidden if the plot is too short for it to be useful.
-     * The legend is always on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side
-     * of the plot. It is used when the plot is created and whenever it changes. In between, the user can still move the
-     * legend using the context menu (use `v-model:legendPosition` to keep it in sync).
+     * the plot (and can be scrolled if it needs more room), and is hidden if the plot is too short or too narrow for it
+     * to be useful. The legend is always on the outer side of the plot title (see `PlotTitlePosition`), if they are on
+     * the same side of the plot. It is used when the plot is created and whenever it changes. In between, the user can
+     * still move the legend using the context menu (use `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -1531,10 +1531,11 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // Note #2: above or below our plot, our legend is as wide as our container (less a margin on both sides), with its
 //          items centred and next to one another (wrapping onto several rows if needed), and at most
 //          LEGEND_MAX_HEIGHT_RATIO times as tall as our container (scrolling if needed), and it is hidden altogether if
-//          it can't be at least LEGEND_MIN_HEIGHT tall. The same goes for the height of our container as for its width
-//          in Note #1. Our legend is not as wide as our plotting area since its height would then depend on the width
-//          of our plotting area, which depends on the width of our Y axis, which depends on the height of our plotting
-//          area (see yAxisSize()), which depends on the height of our legend, i.e. our layout might never settle.
+//          it can't be at least LEGEND_MIN_HEIGHT tall and, as in Note #1, LEGEND_MIN_WIDTH wide. The same goes for the
+//          height of our container as for its width in Note #1. Our legend is not as wide as our plotting area since
+//          its height would then depend on the width of our plotting area, which depends on the width of our Y axis,
+//          which depends on the height of our plotting area (see yAxisSize()), which depends on the height of our
+//          legend, i.e. our layout might never settle.
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
@@ -1589,7 +1590,9 @@ const legendShown = vue.computed<boolean>(
     legendEnabled.value &&
     legendItems.value.length > 0 &&
     (isLegendHorizontal.value
-      ? containerHeight.value === 0 || legendMaxHeight.value >= LEGEND_MIN_HEIGHT
+      ? containerHeight.value === 0 ||
+        (legendMaxHeight.value >= LEGEND_MIN_HEIGHT &&
+          containerWidth.value - 2 * LEGEND_OUTER_MARGIN >= LEGEND_MIN_WIDTH)
       : containerWidth.value === 0 || legendMaxWidth.value >= LEGEND_MIN_WIDTH)
 );
 
