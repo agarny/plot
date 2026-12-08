@@ -407,21 +407,23 @@ export const pickLabelIndices = (
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
   // Note #2: no step has at least two labels that fit if a step has at most one multiple between our first and last
   //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8), with which our last label, if in
-  //          view, doesn't fit, while the previous step has several of them that don't fit (e.g., 0 and 2, or 6 and 8,
-  //          for 2) or that are too many (given our maximum number of labels).
+  //          view, cannot be shown, while the previous step has several of them that don't fit (e.g., 0 and 2, or 6 and
+  //          8, for 2) or that are too many (given our maximum number of labels).
   // Note #3: we show our last label since it is typically where our data ends (e.g., the time of the last row of a
   //          file) and it is unlikely to be a multiple of our step (e.g., 999 for 1,000 labels). Like our multiples, it
   //          doesn't depend on which label is the last one in view, so it is still the same label when panning. We
   //          only show it on top of our multiples rather than instead of one of them, so that our step and multiples
-  //          are the same with or without it, i.e. we don't show it if it is too close to our last multiple.
-  // Note #4: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels are also
-  //          picked when labels are appended in order (e.g., with live data which values are sorted). However, if a
-  //          label is merged into our labels (e.g., with live data which values are not sorted, such as categories that
-  //          are not appended in order), then the index of every label after it goes up by one, so other labels may get
-  //          picked (e.g., with a step of 2, every label in view after it would get replaced with its neighbour). We
-  //          cannot avoid this while keeping our labels evenly spaced, since picking them by their index in the given
-  //          labels (i.e. in the order they were given in) would pick labels that are anywhere along our axis, and many
-  //          of them would then not fit.
+  //          are the same with or without it, i.e. we don't show it if it is too close to our last multiple. Unlike our
+  //          multiples, though, our last label changes when labels are appended (e.g., with live data), i.e. it follows
+  //          the end of our data, and it may then come and go as it gets closer to or further from our last multiple.
+  // Note #4: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels (but our
+  //          last label, see Note #3) are also picked when labels are appended in order (e.g., with live data which
+  //          values are sorted). However, if a label is merged into our labels (e.g., with live data which values are
+  //          not sorted, such as categories that are not appended in order), then the index of every label after it
+  //          goes up by one, so other labels may get picked (e.g., with a step of 2, every label in view after it would
+  //          get replaced with its neighbour). We cannot avoid this while keeping our labels evenly spaced, since
+  //          picking them by their index in the given labels (i.e. in the order they were given in) would pick labels
+  //          that are anywhere along our axis, and many of them would then not fit.
 
   if (first > last) {
     return [];
