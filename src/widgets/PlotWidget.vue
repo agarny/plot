@@ -6001,6 +6001,7 @@ const formatNumber = (value: number, format: NumberFormat): string => {
 
 interface AxisTicks {
   label: (split: number) => string;
+  labelled: boolean; // Whether our ticks are at labelled values (see PlotAxis.labels) rather than numeric ones.
 }
 
 const axisTicks: Partial<Record<AxisKey, AxisTicks>> = {};
@@ -6057,11 +6058,13 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       return true;
     };
 
-    const setSplits = (splits: number[], label: (split: number) => string): number[] => {
-      // Keep track of how to label our splits (see axisValues()) and return them.
+    const setSplits = (splits: number[], label: (split: number) => string, labelled = false): number[] => {
+      // Keep track of how to label our splits (see axisValues()) and of whether they are at labelled values (see
+      // rightMargin()), and return them.
 
       axisTicks[axisKey] = {
-        label
+        label,
+        labelled
       };
 
       return splits;
@@ -6110,7 +6113,7 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       );
 
       if (splits.length) {
-        return setSplits(splits, label);
+        return setSplits(splits, label, true);
       }
     }
 
@@ -6238,15 +6241,15 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   // pixels below their tick.
   // Note #1: like uPlot, we position our tick labels at whole pixels.
   // Note #2: we don't make room for our first X tick label to the left of our plotting area (see yAxisSize()), nor for
-  //          our last X tick label to the right of it if our X axis has labels (see rightMargin()), since that room
-  //          would depend on their text and on where their tick is (i.e. it would change when panning and with the size
-  //          of our plotting area, which in turn would change our X ticks). So, if our first X tick label would go past
-  //          (or too close to) the left edge of our container, then we left align it at X_TICK_LABEL_LEFT_MARGIN pixels
-  //          from that edge or, if it would then be too close to our second X tick label, we don't show it and check
-  //          our new first X tick label in the same way. Similarly, if our last X tick label would go past (or too
-  //          close to) the right edge of our container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from
-  //          that edge or, if it would then be too close to the X tick label before it, we don't show it and check our
-  //          new last X tick label in the same way.
+  //          our last X tick label to the right of it if our X ticks are at labelled values (see rightMargin()), since
+  //          that room would depend on their text and on where their tick is (i.e. it would change when panning and
+  //          with the size of our plotting area, which in turn would change our X ticks). So, if our first X tick label
+  //          would go past (or too close to) the left edge of our container, then we left align it at
+  //          X_TICK_LABEL_LEFT_MARGIN pixels from that edge or, if it would then be too close to our second X tick
+  //          label, we don't show it and check our new first X tick label in the same way. Similarly, if our last X
+  //          tick label would go past (or too close to) the right edge of our container, then we right align it at
+  //          X_TICK_LABEL_RIGHT_MARGIN pixels from that edge or, if it would then be too close to the X tick label
+  //          before it, we don't show it and check our new last X tick label in the same way.
   // Note #3: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
   //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
   //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
@@ -6568,7 +6571,7 @@ const leftPadding = (): number => {
 };
 
 // Right margin, which we use to make sure that our plot title (if it is on the right), legend, and last X tick label
-// (unless our X axis has labels) are not cut off.
+// (unless our X ticks are at labelled values) are not cut off.
 
 const legendSize = (): number => {
   // Return the room needed by our legend (if any), with a margin on both sides of it (see legendLeft).
@@ -6595,25 +6598,27 @@ const rightTitleSpace = (): number => {
 
 const rightMargin = (): number => {
   // Our right margin must leave room for our legend (or, if we have some shared margins along our X axis, for our
-  // shared right margin) and, unless our X axis has labels, for half our last X tick label (since it is centred on its
-  // tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. Our plot title, if it is on the right (or the space
-  // that we leave for that of the other plots in our X axis alignment group, see rightTitleSpace()), is between our
-  // plotting area and our legend, so it is part of the room that our legend needs, but it doesn't affect our last X
-  // tick label, which is below it.
+  // shared right margin) and, unless our X ticks are at labelled values, for half our last X tick label (since it is
+  // centred on its tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. Our plot title, if it is on the
+  // right (or the space that we leave for that of the other plots in our X axis alignment group, see
+  // rightTitleSpace()), is between our plotting area and our legend, so it is part of the room that our legend needs,
+  // but it doesn't affect our last X tick label, which is below it.
   // Note #1: our legend is to the right of our plotting area and no taller than it while our last X tick label is below
   //          our plotting area, so they can't overlap and our right margin only needs to fit the wider of the two. In
   //          practice, our last X tick label only matters when we don't have a legend (e.g., in the standard view or if
   //          we have no traces), since our legend is otherwise always wider than half our last X tick label. Also,
   //          unlike our legend, our last X tick label is not part of our shared right margin (see
   //          updateMarginsAsync()).
-  // Note #2: we don't make room for the last X tick label of an X axis with labels, since its text could be of any
-  //          width, so that our plotting area could keep changing size when panning (and its X ticks with it). So, we
-  //          only leave X_TICK_LABEL_RIGHT_MARGIN pixels and keep that label inside our container (see tickLabels()).
-  //          The width of a numeric X tick label, on the other hand, barely changes when panning.
+  // Note #2: we don't make room for our last X tick label if our X ticks are at labelled values (see axisSplits()),
+  //          since its text could be of any width, so that our plotting area could keep changing size when panning (and
+  //          its X ticks with it). So, we only leave X_TICK_LABEL_RIGHT_MARGIN pixels and keep that label inside our
+  //          container (see tickLabels()). The width of a numeric X tick label, on the other hand, barely changes when
+  //          panning, so we make room for it even if our X axis has labels, i.e. when none of them is in view (e.g.,
+  //          when zoomed in between two of them), in which case our X ticks are numeric.
   // Note #3: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
   //          date.
 
-  const lastXValue = plotLabels.x ? undefined : tickValues.x[tickValues.x.length - 1];
+  const lastXValue = axisTicks.x?.labelled ? undefined : tickValues.x[tickValues.x.length - 1];
   const sharedMargins = marginsAligners.x.sharedMargins();
   const titleAndLegendSize = rightTitleSpace() + legendSize();
   const legendMargin = sharedMargins ? Math.max(titleAndLegendSize, sharedMargins.end) : titleAndLegendSize;
@@ -6679,9 +6684,9 @@ const bottomPadding = (): number => {
 //          plotting area, which doesn't depend on our shared margins. However, our last X tick label depends on our X
 //          ticks, i.e. on the width of our plotting area, which does depend on our shared margins. So, our natural
 //          right margin only accounts for our legend and plot title (see naturalRightMargin()) and each plot makes room
-//          for its own last X tick label, unless its X axis has labels (see rightMargin()). The (unlikely) cost is that
-//          a plot which last X tick label needs more room than our shared right margin has a narrower plotting area
-//          than the other plots in our group.
+//          for its own last X tick label, unless its X ticks are at labelled values (see rightMargin()). The (unlikely)
+//          cost is that a plot which last X tick label needs more room than our shared right margin has a narrower
+//          plotting area than the other plots in our group.
 
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
@@ -9238,10 +9243,10 @@ const updatePlot = (): void => {
 
   // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
   // data), in which case they are sorted again (see sortedAxisLabels()).
-  // Note: our ticks (see axisSplits()), right margin (see rightMargin()), and hover tooltip (see formatHoverValue())
-  //       use the labels that we keep here rather than those of our data, so that they always agree, even if our data
-  //       gets changed in place (e.g., data.xAxis.labels = newLabels) rather than replaced, which we don't notice (see
-  //       the watcher of our data below).
+  // Note: our ticks (see axisSplits()) and hover tooltip (see formatHoverValue()) use the labels that we keep here
+  //       rather than those of our data, so that they always agree, even if our data gets changed in place (e.g.,
+  //       data.xAxis.labels = newLabels) rather than replaced, which we don't notice (see the watcher of our data
+  //       below).
 
   const sortedLabels = (labels: PlotAxisLabels | undefined): axisLabelsUtils.SortedAxisLabels | undefined =>
     labels ? axisLabelsUtils.sortedAxisLabels(labels) : undefined;
