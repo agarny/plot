@@ -391,22 +391,30 @@ export const pickLabelIndices = (
   last: number,
   maxNbOfLabels: number,
   fit: (indices: number[]) => boolean,
-  middle = Math.round((first + last) / 2)
+  middle = Math.round((first + last) / 2),
+  lastLabel = -1
 ): number[] => {
   // Return the indices, between the given first and last ones, of the labels to show, i.e. every nth label, where n is
   // the smallest "nice" step (i.e. 1, 2, or 5 times a power of ten) for which there are at most the given maximum
   // number of labels and for which they fit (see the given function). Our labels are those which index is a multiple of
   // n, so that the same labels are picked when panning, rather than labels that depend on which label is the first one
-  // in view. If no step has at least two labels that fit, then we return the given middle label (e.g., the label
-  // nearest the middle of the view, see nearestLabelIndex()), so that there is still a label and that it is as far as
-  // possible from the ends of the view (where it might not be fully shown), rather than the single label of a step,
-  // which may be at one of those ends. A single label cannot overlap another one, so it always fits.
+  // in view. If the given last label (i.e. the index of the last of all our labels, if given) is between our first and
+  // last indices, then we also show it, unless it would make us show more than our maximum number of labels or our
+  // labels would then not fit. If no step has at least two labels that fit, then we return the given middle label
+  // (e.g., the label nearest the middle of the view, see nearestLabelIndex()), so that there is still a label and that
+  // it is as far as possible from the ends of the view (where it might not be fully shown), rather than the single
+  // label of a step, which may be at one of those ends. A single label cannot overlap another one, so it always fits.
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
   // Note #2: no step has at least two labels that fit if a step has at most one multiple between our first and last
-  //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8) while the previous step has several
-  //          of them that don't fit (e.g., 0 and 2, or 6 and 8, for 2) or that are too many (given our maximum number
-  //          of labels).
-  // Note #3: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels are also
+  //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8), with which our last label, if in
+  //          view, doesn't fit, while the previous step has several of them that don't fit (e.g., 0 and 2, or 6 and 8,
+  //          for 2) or that are too many (given our maximum number of labels).
+  // Note #3: we show our last label since it is typically where our data ends (e.g., the time of the last row of a
+  //          file) and it is unlikely to be a multiple of our step (e.g., 999 for 1,000 labels). Like our multiples, it
+  //          doesn't depend on which label is the last one in view, so it is still the same label when panning. We
+  //          only show it on top of our multiples rather than instead of one of them, so that our step and multiples
+  //          are the same with or without it, i.e. we don't show it if it is too close to our last multiple.
+  // Note #4: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels are also
   //          picked when labels are appended in order (e.g., with live data which values are sorted). However, if a
   //          label is merged into our labels (e.g., with live data which values are not sorted, such as categories that
   //          are not appended in order), then the index of every label after it goes up by one, so other labels may get
@@ -419,10 +427,12 @@ export const pickLabelIndices = (
     return [];
   }
 
+  const maxNbOfIndices = Math.max(maxNbOfLabels, 1);
   const nbOfLabels = (step: number): number => Math.floor(last / step) - Math.ceil(first / step) + 1;
+  const lastLabelInView = lastLabel >= first && lastLabel <= last;
   let step = 1;
 
-  while (nbOfLabels(step) > Math.max(maxNbOfLabels, 1)) {
+  while (nbOfLabels(step) > maxNbOfIndices) {
     step = Math.round(roundDTick(step));
   }
 
@@ -431,6 +441,19 @@ export const pickLabelIndices = (
 
     for (let index = Math.ceil(first / step) * step; index <= last; index += step) {
       indices.push(index);
+    }
+
+    if (
+      lastLabelInView &&
+      indices.length &&
+      indices.length < maxNbOfIndices &&
+      indices[indices.length - 1] !== lastLabel
+    ) {
+      const indicesWithLastLabel = [...indices, lastLabel];
+
+      if (fit(indicesWithLastLabel)) {
+        return indicesWithLastLabel;
+      }
     }
 
     if (indices.length <= 1) {

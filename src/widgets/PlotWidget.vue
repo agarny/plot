@@ -398,14 +398,14 @@ export interface PlotAxis {
   /**
    * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
-   * number of ticks the axis would have without labels, or the one nearest the middle of the view if not even two of
-   * them fit, picked again when zooming or panning) and labelled with their labels rather than with numbers (unless
-   * none of these values is in view, in which case the axis has the ticks it would have without labels), and the hover
-   * tooltip shows the label of a hovered value that has one rather than the value itself. When the data gets updated
-   * (e.g., with live data), give the same values and texts (in the same or a new object), so that they only get
-   * processed again if they change. Labels can be added to them, by appending them to the values and texts or by
-   * replacing them, but a label must not be changed in place. Either way, like the rest of the data, the labels are
-   * only taken into account when the data is updated.
+   * number of ticks the axis would have without labels, as well as the last value if it fits, or the one nearest the
+   * middle of the view if not even two of them fit, picked again when zooming or panning) and labelled with their
+   * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
+   * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
+   * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
+   * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
+   * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
+   * of the data, the labels are only taken into account when the data is updated.
    */
   labels?: PlotAxisLabels;
   /**
@@ -6072,8 +6072,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     };
 
     // An axis with labels has ticks at the values that have a label (see axisLabelsUtils.ts), i.e. every nth one of
-    // those that are in view, as many as fit (but no more than our number of ticks, like an axis without labels), and
-    // labelled with their labels.
+    // those that are in view, as many as fit (but no more than our number of ticks, like an axis without labels), as
+    // well as the last labelled value, if it is in view and fits, and labelled with their labels.
     // Note #1: if not even two of the labelled values that are in view fit, then our axis has a single tick, at the one
     //          nearest the middle of our axis (see pickLabelIndices()), even if its label is wider than our axis.
     // Note #2: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
@@ -6109,7 +6109,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
           last,
           Math.floor(nbOfTicks),
           (someIndices: number[]) => splitsFit(splitsOf(someIndices), label),
-          axisLabelsUtils.nearestLabelIndex(sortedLabels, (min + max) / 2, first, last, isLogAxis)
+          axisLabelsUtils.nearestLabelIndex(sortedLabels, (min + max) / 2, first, last, isLogAxis),
+          sortedLabels.length - 1
         )
       );
 

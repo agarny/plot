@@ -526,6 +526,57 @@ describe('pickLabelIndices()', () => {
     expect(fitCalled).toBe(false);
   });
 
+  it('also shows the last label, if it is in view and fits', () => {
+    const fit = (indices: number[]): boolean => {
+      for (let i = 1; i < indices.length; ++i) {
+        if ((indices[i] as number) - (indices[i - 1] as number) < 101) {
+          return false;
+        }
+      }
+
+      return true;
+    };
+
+    // The last label is neither a multiple of our step nor, for the last view, alongside another multiple that fits.
+
+    expect(pickLabelIndices(0, 999, 10, fit, undefined, 999)).toEqual([0, 200, 400, 600, 800, 999]);
+    expect(pickLabelIndices(529, 999, 10, fit, undefined, 999)).toEqual([600, 800, 999]);
+    expect(pickLabelIndices(614, 999, 10, fit, 999, 999)).toEqual([800, 999]);
+
+    // The last label is not in view.
+
+    expect(pickLabelIndices(0, 950, 10, fit, undefined, 999)).toEqual([0, 200, 400, 600, 800]);
+
+    // The last label is a multiple of our step.
+
+    expect(pickLabelIndices(0, 1000, 10, fit, undefined, 1000)).toEqual([0, 200, 400, 600, 800, 1000]);
+  });
+
+  it('only shows the last label on top of the multiples of our step', () => {
+    const fit = (indices: number[]): boolean => {
+      for (let i = 1; i < indices.length; ++i) {
+        if ((indices[i] as number) - (indices[i - 1] as number) < 2) {
+          return false;
+        }
+      }
+
+      return true;
+    };
+
+    // The last label is too close to the last multiple, so we don't show it rather than drop that multiple.
+
+    expect(pickLabelIndices(0, 9, 10, fit, undefined, 9)).toEqual([0, 2, 4, 6, 8]);
+
+    // There would be too many labels with the last label.
+
+    expect(pickLabelIndices(0, 9, 5, () => true, undefined, 9)).toEqual([0, 2, 4, 6, 8]);
+  });
+
+  it('shows the middle label rather than the last label alone', () => {
+    expect(pickLabelIndices(6, 9, 100, () => false, undefined, 9)).toEqual([8]);
+    expect(pickLabelIndices(11, 19, 100, (indices: number[]) => indices.length <= 1, 15, 19)).toEqual([15]);
+  });
+
   it('shows the middle label when there can only be one, without checking that it fits', () => {
     let fitCalled = false;
 
