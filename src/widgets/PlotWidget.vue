@@ -9281,6 +9281,10 @@ const updatePlot = (): void => {
 
       // Recompute our ticks if the labels of an axis have changed, since they may not otherwise get recomputed (e.g.,
       // if the range of the axis hasn't changed).
+      // Note: we are in a batch, so this doesn't recompute our ticks and the size of our axes straight away, but only
+      //       tells uPlot to do it when it commits our batch, i.e. only once, along with whatever our new data and size
+      //       need. Our draw hook then updates our hover (see createPlot()), so that our hover tooltip shows the label
+      //       of a hovered value that has just been given one.
 
       if (labelsChanged) {
         currentPlot.redraw(false, true);
