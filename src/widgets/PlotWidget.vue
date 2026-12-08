@@ -6532,6 +6532,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
 // Our Y axis size.
 
 let naturalYAxisSize = 0;
+let widestYTickLabelWidth = 0; // Width of our widest Y tick label so far, if our Y axis has labels (see yAxisSize()).
 
 const yAxisTitleSize = (): number => {
   // Return the size of our Y axis title, if any.
@@ -6546,12 +6547,23 @@ const yAxisSize = (): number => {
   //          to date.
   // Note #2: we don't make room for our first X tick label, which we keep inside our container instead (see
   //          tickLabels()).
+  // Note #3: if our Y axis has labels, then we size it based on the widest Y tick label that it has had so far rather
+  //          than only on the widest one in view, since its labels could be of any width, so that our plotting area
+  //          would otherwise keep changing width (and its X ticks with it) when panning or zooming along our Y axis. We
+  //          can't measure all our labels up front, since a label is only read when it is shown (see PlotAxis.labels).
+  //          So, our Y axis may grow when a wider label gets shown, but it doesn't shrink back until we plot something
+  //          else (i.e. until our axis titles change, see updatePlot()) or our Y axis no longer has labels. This also
+  //          means that our Y axis size can only grow while uPlot converges the size of our axes, so that it can't keep
+  //          changing.
 
   let maxWidth = 0;
 
   for (const value of tickValues.y) {
     maxWidth = Math.max(maxWidth, textWidth(value, tickFont()));
   }
+
+  widestYTickLabelWidth = plotLabels.y ? Math.max(widestYTickLabelWidth, maxWidth) : 0;
+  maxWidth = Math.max(maxWidth, widestYTickLabelWidth);
 
   naturalYAxisSize = Math.ceil(maxWidth + Y_AXIS_EXTRA_SIZE);
 
@@ -9213,7 +9225,8 @@ const updatePlot = (): void => {
 
   isPlotOutdated = false;
 
-  // Reset our zoom and forget our last autoranges (see naturalRange()) if we are plotting something else.
+  // Reset our zoom, and forget our last autoranges (see naturalRange()) and our widest Y tick label (see yAxisSize()),
+  // if we are plotting something else.
 
   const titles = `${props.data.xAxis?.title ?? ''}::${props.data.yAxis?.title ?? ''}`;
 
@@ -9228,6 +9241,8 @@ const updatePlot = (): void => {
 
     delete lastAutoRanges.x;
     delete lastAutoRanges.y;
+
+    widestYTickLabelWidth = 0;
 
     stopRangeAnimation();
   }
