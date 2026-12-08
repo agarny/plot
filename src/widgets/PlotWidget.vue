@@ -6242,14 +6242,20 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   //          would depend on their text and on where their tick is (i.e. it would change when panning and with the size
   //          of our plotting area, which in turn would change our X ticks). So, if our first X tick label would go past
   //          (or too close to) the left edge of our container, then we left align it at X_TICK_LABEL_LEFT_MARGIN pixels
-  //          from that edge or, if it would then be too close to our second X tick label, we don't show it. Similarly,
-  //          if our last X tick label would go past (or too close to) the right edge of our container, then we right
-  //          align it at X_TICK_LABEL_RIGHT_MARGIN pixels from that edge or, if it would then be too close to the X
-  //          tick label before it, we don't show it.
+  //          from that edge or, if it would then be too close to our second X tick label, we don't show it and check
+  //          our new first X tick label in the same way. Similarly, if our last X tick label would go past (or too
+  //          close to) the right edge of our container, then we right align it at X_TICK_LABEL_RIGHT_MARGIN pixels from
+  //          that edge or, if it would then be too close to the X tick label before it, we don't show it and check our
+  //          new last X tick label in the same way.
   // Note #3: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
   //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
   //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
   //          edge of our container, so that as much of it as possible is shown, starting with its beginning.
+  // Note #4: our X ticks are far enough apart for their labels not to overlap (see axisSplits()), and our plotting area
+  //          is at least Y_AXIS_EXTRA_SIZE pixels from the left edge of our container and at least
+  //          X_TICK_LABEL_RIGHT_MARGIN pixels from its right edge (see yAxisSize() and rightMargin()), so the X tick
+  //          label that becomes our first (or last) one should already be far enough from that edge. We check it
+  //          anyway, so that this doesn't rely on how our margins compare to TICK_LABEL_MIN_SPACING.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax, pxRatio } = area;
   const bottom = top + height;
@@ -6285,44 +6291,54 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
 
     return [start, start + xLabelWidth];
   };
-  const [firstXLabel, secondXLabel] = res;
-
-  if (firstXLabel) {
+  for (let firstXLabel = res[0]; firstXLabel; firstXLabel = res[0]) {
     const [firstXLabelStart, firstXLabelEnd] = xLabelExtent(firstXLabel);
 
-    if (firstXLabelStart < minLeft) {
-      if (!secondXLabel || minLeft + firstXLabelEnd - firstXLabelStart + minSpacing <= xLabelExtent(secondXLabel)[0]) {
-        firstXLabel.x = minLeft;
-        firstXLabel.align = 'left';
-      } else {
-        res.shift();
-      }
+    if (firstXLabelStart >= minLeft) {
+      break;
     }
+
+    const secondXLabel = res[1];
+
+    if (!secondXLabel || minLeft + firstXLabelEnd - firstXLabelStart + minSpacing <= xLabelExtent(secondXLabel)[0]) {
+      firstXLabel.x = minLeft;
+      firstXLabel.align = 'left';
+
+      break;
+    }
+
+    res.shift();
   }
 
-  const lastXLabel = res[res.length - 1];
-
-  if (lastXLabel) {
+  for (let lastXLabel = res[res.length - 1]; lastXLabel; lastXLabel = res[res.length - 1]) {
     const [lastXLabelStart, lastXLabelEnd] = xLabelExtent(lastXLabel);
 
-    if (lastXLabelEnd > maxRight) {
-      const previousXLabel = res[res.length - 2];
-      const newLastXLabelStart = maxRight - (lastXLabelEnd - lastXLabelStart);
-
-      if (
-        previousXLabel
-          ? xLabelExtent(previousXLabel)[1] + minSpacing <= newLastXLabelStart
-          : newLastXLabelStart >= minLeft
-      ) {
-        lastXLabel.x = maxRight;
-        lastXLabel.align = 'right';
-      } else if (previousXLabel) {
-        res.pop();
-      } else {
-        lastXLabel.x = minLeft;
-        lastXLabel.align = 'left';
-      }
+    if (lastXLabelEnd <= maxRight) {
+      break;
     }
+
+    const previousXLabel = res[res.length - 2];
+    const newLastXLabelStart = maxRight - (lastXLabelEnd - lastXLabelStart);
+
+    if (
+      previousXLabel
+        ? xLabelExtent(previousXLabel)[1] + minSpacing <= newLastXLabelStart
+        : newLastXLabelStart >= minLeft
+    ) {
+      lastXLabel.x = maxRight;
+      lastXLabel.align = 'right';
+
+      break;
+    }
+
+    if (!previousXLabel) {
+      lastXLabel.x = minLeft;
+      lastXLabel.align = 'left';
+
+      break;
+    }
+
+    res.pop();
   }
 
   yAxis?._splits?.forEach((split: number, index: number) => {
