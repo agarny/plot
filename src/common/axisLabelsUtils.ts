@@ -327,6 +327,14 @@ export const nearestLabelIndex = (
   //          1000 for a view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
   // Note #2: along a logarithmic axis, ten to the power of the given value may underflow to 0 or overflow to Infinity
   //          (e.g., when zoomed out a lot), in which case we get our first or last label, which is the one we want.
+  // Note #3: if there is at most one label between the given first and last indices (e.g., an empty range, i.e. first >
+  //          last, when no label is in view, see labelIndicesBetween()), then we return the given first index without
+  //          reading any label. Otherwise, we would read labels outside of that range, or even outside of our labels
+  //          (e.g., at indices -2 and -1 when the view is before our first label).
+
+  if (first >= last) {
+    return first;
+  }
 
   const index = Math.min(Math.max(lowerBound(labels, log ? 10 ** value : value), first), last);
 

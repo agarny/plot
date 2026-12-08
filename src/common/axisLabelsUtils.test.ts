@@ -425,6 +425,28 @@ describe('nearestLabelIndex()', () => {
     expect(nearestLabelIndex(labels, 20, 1, 3)).toBe(3);
   });
 
+  it('returns the given first index, without reading any label, when there is at most one label in range', () => {
+    const readIndices: number[] = [];
+    const values = new Proxy([0, 1, 10, 11, 12], {
+      get: (target: number[], property: string | symbol): unknown => {
+        if (typeof property === 'string' && /^-?\d+$/.test(property)) {
+          readIndices.push(Number(property));
+        }
+
+        return Reflect.get(target, property);
+      }
+    });
+    const someLabels = sortedAxisLabels({ values, texts: ['a', 'b', 'c', 'd', 'e'] });
+
+    readIndices.length = 0;
+
+    expect(nearestLabelIndex(someLabels, -5, 0, -1)).toBe(0);
+    expect(nearestLabelIndex(someLabels, 5, 2, 1)).toBe(2);
+    expect(nearestLabelIndex(someLabels, 20, 5, 4)).toBe(5);
+    expect(nearestLabelIndex(someLabels, 5, 3, 3)).toBe(3);
+    expect(readIndices).toEqual([]);
+  });
+
   it('compares decimal logarithms along a logarithmic axis', () => {
     const logLabels = sortedAxisLabels({ values: [1, 1000], texts: ['a', 'b'] });
 
