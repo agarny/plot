@@ -9358,11 +9358,25 @@ const createPlot = (width: number, height: number): void => {
             //       our plot mirrored. This hook gets called after our plotting area has been laid out and before our
             //       plot gets drawn, so we can check the size of our plotting area here.
 
-            const pxRatio = uPlot.pxRatio;
-            const plotWidth = u.bbox.width / pxRatio;
-            const plotHeight = u.bbox.height / pxRatio;
+            const enlargedSize = (): { width: number; height: number } | undefined => {
+              // Return the size that our plot needs for its plotting area to be at least one pixel wide and high, if it
+              // isn't already.
 
-            if (plotWidth >= 1 && plotHeight >= 1) {
+              const pxRatio = uPlot.pxRatio;
+              const plotWidth = u.bbox.width / pxRatio;
+              const plotHeight = u.bbox.height / pxRatio;
+
+              if (plotWidth >= 1 && plotHeight >= 1) {
+                return undefined;
+              }
+
+              return {
+                width: Math.ceil(u.width + Math.max(0, 1 - plotWidth)),
+                height: Math.ceil(u.height + Math.max(0, 1 - plotHeight))
+              };
+            };
+
+            if (!enlargedSize()) {
               return;
             }
 
@@ -9374,14 +9388,19 @@ const createPlot = (width: number, height: number): void => {
             //          about to draw gets redrawn before the browser gets to paint it.
             // Note #2: we check that our plot is still the same one as when this hook was called since it could have
             //          been destroyed (and possibly replaced) in the meantime.
-            // Note #3: we only ever enlarge our plot here, so that we can't end up in an endless loop.
-
-            const width = Math.ceil(u.width + Math.max(0, 1 - plotWidth));
-            const height = Math.ceil(u.height + Math.max(0, 1 - plotHeight));
+            // Note #3: we check again whether our plot needs to be enlarged, and by how much, since it may have been
+            //          laid out again in the meantime, possibly at the same size (e.g., when our container gets resized
+            //          while our legend still has its old extent, and our legend's size observer then gets our plot to
+            //          be laid out again at the size of our container, but with the new extent of our legend, see
+            //          relayoutPlot()). Otherwise, we would enlarge our plot for a layout that no longer applies, and
+            //          it would remain enlarged since nothing would then shrink it back to the size of our container.
+            // Note #4: we only ever enlarge our plot here, so that we can't end up in an endless loop.
 
             queueMicrotask(() => {
-              if (plot === u) {
-                setPlotSize(u, width, height);
+              const size = plot === u ? enlargedSize() : undefined;
+
+              if (size) {
+                setPlotSize(u, size.width, size.height);
               }
             });
           }
