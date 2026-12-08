@@ -14,23 +14,33 @@ export interface SortedAxisLabels {
   text: (index: number) => string; // The text of a label, which we only get when needed (see AxisLabels.texts).
 }
 
-// Our sorted labels, per values, so that we only sort them once, however many times our ticks get picked (e.g., when
-// zooming or panning), along with the texts that they were sorted with and their number, so that we can tell whether
-// some labels have since been added (e.g., with live data), as well as the indices and values of our sorted labels, if
-// our values were not already sorted, so that we can append or merge any new labels to or into them rather than sort
-// all our labels again.
-// Note: we key our sorted labels on their values rather than on their labels object, so that an app can give a new
-//       labels object with the same values and texts (e.g., one that it creates whenever its data gets updated, see the
-//       Usage section of README.md), and still not have its labels sorted again or its ticks recomputed.
+// Our sorted labels, per values and texts, so that we only sort them once, however many times our ticks get picked
+// (e.g., when zooming or panning), along with their number, so that we can tell whether some labels have since been
+// added (e.g., with live data), as well as the indices and values of our sorted labels, if our values were not already
+// sorted, so that we can append or merge any new labels to or into them rather than sort all our labels again.
+// Note #1: we key our sorted labels on their values and texts rather than on their labels object, so that an app can
+//          give a new labels object with the same values and texts (e.g., one that it creates whenever its data gets
+//          updated, see the Usage section of README.md), and still not have its labels sorted again or its ticks
+//          recomputed.
+// Note #2: we key our sorted labels on both their values and their texts, so that the same values can be given with
+//          different texts (e.g., some category indices for both our X and Y axes, or for several plots) and still not
+//          have their labels sorted again whenever they are given with the other texts.
+// Note #3: we key our sorted labels on their texts using a WeakMap, so that some texts that get replaced (e.g., with
+//          live data) don't stay in memory for as long as their values do, unless they are a string (i.e. a primitive
+//          value, which cannot be a WeakMap key), in which case we use a Map.
 
 interface SortedAxisLabelsCacheEntry {
-  texts: ArrayLike<string>;
   nbOfLabels: number; // The number of labels that were sorted, i.e. the smaller of the lengths of values and texts.
   merged: MergedLabels | undefined; // The indices and values of our sorted labels, unless our values were sorted.
   res: SortedAxisLabels;
 }
 
-const sortedAxisLabelsCache = new WeakMap<ArrayLike<number>, SortedAxisLabelsCacheEntry>();
+interface SortedAxisLabelsCacheEntries {
+  objectTexts: WeakMap<object, SortedAxisLabelsCacheEntry>;
+  stringTexts: Map<string, SortedAxisLabelsCacheEntry>;
+}
+
+const sortedAxisLabelsCache = new WeakMap<ArrayLike<number>, SortedAxisLabelsCacheEntries>();
 
 // The indices and values of some labels sorted by value (see mergedLabels()).
 // Note: they are views of the start of buffers that may have room for more labels (see appendedLabels()).
@@ -113,9 +123,9 @@ const appendedLabels = (
   //          our sorted labels, but our new labels only need to be checked and appended to them rather than merged into
   //          them (i.e. in O(k) rather than O(n + k) time, where n and k are our numbers of sorted and new labels).
   // Note #2: our new labels are appended in place, i.e. after the given sorted labels in their buffers, which is fine
-  //          since the given sorted labels are the latest ones of their labels object and they don't change. If there
-  //          is not enough room in those buffers, then we copy our sorted labels to buffers that are (at least) twice
-  //          as big, so that appending a label takes amortised constant time.
+  //          since the given sorted labels are the latest ones of their values and texts, and they don't change. If
+  //          there is not enough room in those buffers, then we copy our sorted labels to buffers that are (at least)
+  //          twice as big, so that appending a label takes amortised constant time.
 
   const nbOfSortedLabels = sortedLabels.indices.length;
   const maxNbOfLabels = nbOfSortedLabels + end - start;
@@ -175,15 +185,23 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
 
   const { values, texts } = labels;
   const nbOfLabels = Math.min(values.length, texts.length);
-  const cachedEntry = sortedAxisLabelsCache.get(values);
-  const sameArrays = cachedEntry?.texts === texts;
+  let cachedEntries = sortedAxisLabelsCache.get(values);
 
-  if (sameArrays && cachedEntry.nbOfLabels === nbOfLabels) {
+  if (!cachedEntries) {
+    cachedEntries = { objectTexts: new WeakMap(), stringTexts: new Map() };
+
+    sortedAxisLabelsCache.set(values, cachedEntries);
+  }
+
+  const cachedEntry =
+    typeof texts === 'string' ? cachedEntries.stringTexts.get(texts) : cachedEntries.objectTexts.get(texts);
+
+  if (cachedEntry?.nbOfLabels === nbOfLabels) {
     return cachedEntry.res;
   }
 
   const text = (index: number): string => String(texts[index] ?? '');
-  const added = sameArrays && cachedEntry.nbOfLabels <= nbOfLabels;
+  const added = cachedEntry !== undefined && cachedEntry.nbOfLabels <= nbOfLabels;
   let merged: MergedLabels | undefined;
 
   if (added && cachedEntry.merged) {
@@ -231,12 +249,13 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
     res = { length: nbOfLabels, values, text };
   }
 
-  sortedAxisLabelsCache.set(values, {
-    texts,
-    nbOfLabels,
-    merged,
-    res
-  });
+  const entry = { nbOfLabels, merged, res };
+
+  if (typeof texts === 'string') {
+    cachedEntries.stringTexts.set(texts, entry);
+  } else {
+    cachedEntries.objectTexts.set(texts, entry);
+  }
 
   return res;
 };
