@@ -791,7 +791,7 @@ const X_TICK_LABEL_RIGHT_MARGIN = 8; // Minimum gap between our last X tick labe
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
 const LEGEND_MIN_WIDTH = 96; // Minimum width of our legend (i.e. about 8 characters), or we hide it.
 const LEGEND_MAX_HEIGHT_RATIO = 0.4; // Maximum height of our legend above/below our plot, relative to our container's.
-const LEGEND_MIN_HEIGHT = 28; // Minimum height of our legend above/below our plot (i.e. a row of items), or we hide it.
+const LEGEND_MIN_HEIGHT = 28; // Minimum height of our legend above/below our plot, or we hide it (see legendStyle).
 const DEFAULT_LEGEND_RANK = 1000; // Like Plotly's default legend rank.
 const X_TICK_LABEL_BASELINE = TICK_FONT_SIZE + 1; // Like Plotly, the distance to the baseline of our X tick labels.
 const Y_TICK_LABEL_GAP = 1; // Like Plotly, the gap between our plotting area and our Y tick labels.
@@ -1531,11 +1531,13 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // Note #2: above or below our plot, our legend is as wide as our container (less a margin on both sides), with its
 //          items centred and next to one another (wrapping onto several rows if needed), and at most
 //          LEGEND_MAX_HEIGHT_RATIO times as tall as our container (scrolling if needed), and it is hidden altogether if
-//          it can't be at least LEGEND_MIN_HEIGHT tall and, as in Note #1, LEGEND_MIN_WIDTH wide. The same goes for the
-//          height of our container as for its width in Note #1. Our legend is not as wide as our plotting area since
-//          its height would then depend on the width of our plotting area, which depends on the width of our Y axis,
-//          which depends on the height of our plotting area (see yAxisSize()), which depends on the height of our
-//          legend, i.e. our layout might never settle.
+//          it can't be at least LEGEND_MIN_HEIGHT tall and, as in Note #1, LEGEND_MIN_WIDTH wide. LEGEND_MIN_HEIGHT is
+//          the height of a row of items with a coarse pointer (see the legend-item class), but we also use it with a
+//          fine pointer (with which a row is shorter), since a plot that is too short for it would otherwise be left
+//          with next to no plotting area. The same goes for the height of our container as for its width in Note #1.
+//          Our legend is not as wide as our plotting area since its height would then depend on the width of our
+//          plotting area, which depends on the width of our Y axis, which depends on the height of our plotting area
+//          (see yAxisSize()), which depends on the height of our legend, i.e. our layout might never settle.
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
