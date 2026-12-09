@@ -1637,6 +1637,7 @@ const legendMaxWidth = vue.computed<number>(() => {
 
   return Math.floor(ratio * containerWidth.value);
 });
+
 const legendMaxHeight = vue.computed<number>(() => {
   // Return the maximum height of our legend above or below our plot (see Notes #2 and #4 above), or zero if there is no
   // room for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet (in
