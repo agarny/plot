@@ -27,7 +27,7 @@
               'context-menu-item-active': isSubmenuOpen(levelIndex, index),
               'context-menu-item-disabled': item.disabled
             }"
-            :role="item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'"
+            :role="item.checked === undefined ? 'menuitem' : item.radio ? 'menuitemradio' : 'menuitemcheckbox'"
             :aria-checked="item.checked"
             :aria-disabled="item.disabled ? 'true' : undefined"
             :aria-haspopup="item.items ? 'menu' : undefined"
@@ -68,7 +68,9 @@ import IconWidget from './IconWidget.vue';
 //          case it has a check mark to the left of its icon when it is checked, and it is described as such to
 //          assistive technologies. All the items of a menu (or submenu) that has a checked item have room for a check
 //          mark, so that their icons and labels remain aligned, while the items of a menu that has no checked item
-//          don't (so that no space is wasted).
+//          don't (so that no space is wasted). A checkable item can also be one of several mutually exclusive choices
+//          (e.g., where the legend of a plot is), in which case it is described as a radio item to assistive
+//          technologies, but it otherwise looks and behaves like any other checkable item.
 // Note #2: a header (e.g., the full name of a trace, which may be truncated in the legend) can't be focused or chosen,
 //          and it wraps rather than makes our context menu wider. A menu can only contain items, groups, and
 //          separators, so a header is hidden from assistive technologies, but it labels its menu (or submenu), so that
@@ -94,6 +96,11 @@ export interface ContextMenuAction {
   icon?: IconName;
   /** Whether the action is checked, only for a checkable action (e.g., to make an axis logarithmic). */
   checked?: boolean;
+  /**
+   * Whether a checkable action is one of several mutually exclusive choices (e.g., where the legend of a plot is), only
+   * one of which is checked, so that it gets described as such to assistive technologies (`false` by default).
+   */
+  radio?: boolean;
   /**
    * Whether the action is disabled, i.e. greyed out and can't be chosen (nor its submenu, if any, opened), even though
    * it may still be checked.

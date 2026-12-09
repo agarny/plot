@@ -411,9 +411,9 @@ export const pickLabelIndices = (
   //          8, for 2) or that are too many (given our maximum number of labels).
   // Note #3: we show our last label since it is typically where our data ends (e.g., the time of the last row of a
   //          file) and it is unlikely to be a multiple of our step (e.g., 999 for 1,000 labels). Like our multiples, it
-  //          doesn't depend on which label is the last one in view, so it is still the same label when panning. We
-  //          only show it on top of our multiples rather than instead of one of them, so that our step and multiples
-  //          are the same with or without it, i.e. we don't show it if it is too close to our last multiple. Unlike our
+  //          doesn't depend on which label is the last one in view, so it is still the same label when panning. We only
+  //          show it on top of our multiples rather than instead of one of them, so that our step and multiples are the
+  //          same with or without it, i.e. we don't show it if it is too close to our last multiple. Unlike our
   //          multiples, though, our last label changes when labels are appended (e.g., with live data), i.e. it follows
   //          the end of our data, and it may then come and go as it gets closer to or further from our last multiple.
   // Note #4: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels (but our

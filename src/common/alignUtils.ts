@@ -12,9 +12,9 @@ export type AlignAxis = 'x' | 'y';
 
 /**
  * The margins (in pixels) of a plot along an axis, i.e. on either side of its plotting area: its left and right margins
- * along the X axis (i.e. the space taken by its plot title, if it is on the left or right, its Y axis, and its legend),
- * or its top and bottom margins along the Y axis (i.e. the space taken by its plot title, if it is at the top or
- * bottom, and its X axis).
+ * along the X axis (i.e. the space taken by its plot title and its legend, if they are on the left or right, and its Y
+ * axis (with its title)), or its top and bottom margins along the Y axis (i.e. the space taken by its plot title and
+ * its legend, if they are at the top or bottom, and its X axis).
  */
 
 export interface Margins {
@@ -24,8 +24,8 @@ export interface Margins {
   end: number;
   /**
    * The outer part of the margin before the plotting area (0 by default), i.e. the part of it that is furthest from the
-   * plotting area (e.g., the space taken by a plot title on the left). It is shared separately from the rest of the
-   * margin, so that what is in the rest of the margin (e.g., the title of the Y axis) also lines up.
+   * plotting area (e.g., the space taken by a plot title or a legend on the left). It is shared separately from the
+   * rest of the margin, so that what is in the rest of the margin (e.g., the title of the Y axis) also lines up.
    */
   outerStart?: number;
   /**
@@ -35,6 +35,18 @@ export interface Margins {
    * also lines up.
    */
   innerEnd?: number;
+}
+
+/**
+ * The sides of the plotting area of a plot along an axis on which it has a legend, i.e. on its left and right along the
+ * X axis, or above and below it along the Y axis.
+ */
+
+export interface LegendSides {
+  /** Whether the plot has a legend before its plotting area, i.e. on its left or above it. */
+  start: boolean;
+  /** Whether the plot has a legend after its plotting area, i.e. on its right or below it. */
+  end: boolean;
 }
 
 export const sameMargins = (firstMargins: Margins | undefined, secondMargins: Margins | undefined): boolean => {
@@ -64,13 +76,19 @@ const groups: Record<AlignAxis, Map<PlotGroup, Set<MarginsAligner>>> = {
 export class MarginsAligner {
   // The aligner of a plot along an axis, which keeps track of its natural margins along that axis (i.e. the margins
   // that it needs) and gives it some shared margins (i.e. the biggest natural margins of all the plots in its group, if
-  // any), calling the given callback whenever its shared margins change.
-  // Note: the natural margins of a plot must not depend on its shared margins, or the plots in a group could keep
-  //       adjusting to each other's margins (see updateMarginsAsync() in PlotWidget.vue).
+  // any), calling the given callback whenever its shared margins change. It also keeps track of the sides of its
+  // plotting area on which it has a legend and tells it whether its group has legends on both sides of their plotting
+  // areas (calling the given callback whenever this changes too), since their legends then all add up to its margins.
+  // Note #1: the natural margins of a plot must not depend on its shared margins, or the plots in a group could keep
+  //          adjusting to each other's margins (see updateMarginsAsync() in PlotWidget.vue).
+  // Note #2: for the same reason, the sides on which a plot has a legend must not depend on its shared margins, nor on
+  //          whether its group has legends on both sides (see legendMaxWidth in PlotWidget.vue).
 
   private group: PlotGroup | undefined;
   private natural: Margins | undefined;
   private shared: Margins | undefined;
+  private legendSides: LegendSides | undefined;
+  private sharedLegendsOnBothSides = false;
 
   constructor(
     private readonly axis: AlignAxis,
@@ -81,6 +99,13 @@ export class MarginsAligner {
     // Return our shared margins, if we are in a group and at least one of its plots knows its natural margins.
 
     return this.shared;
+  }
+
+  legendsOnBothSides(): boolean {
+    // Return whether our group has legends on both sides of their plotting areas (i.e. at least one before and at least
+    // one after), if we are in a group.
+
+    return this.sharedLegendsOnBothSides;
   }
 
   setGroup(group: PlotGroup | undefined): void {
@@ -107,7 +132,7 @@ export class MarginsAligner {
     }
 
     if (group === undefined) {
-      if (this.setShared(undefined)) {
+      if (this.setShared(undefined, false)) {
         this.onSharedMarginsChanged();
       }
 
@@ -142,14 +167,31 @@ export class MarginsAligner {
     }
   }
 
-  private setShared(margins: Margins | undefined): boolean {
-    // Set our shared margins and return whether they have changed (in which case our plot must be told about them).
+  setLegendSides(sides: LegendSides): void {
+    // Keep track of the sides on which we have a legend and, if they have changed and we are in a group, update whether
+    // our group has legends on both sides.
 
-    if (sameMargins(margins, this.shared)) {
+    if (this.legendSides?.start === sides.start && this.legendSides.end === sides.end) {
+      return;
+    }
+
+    this.legendSides = { ...sides };
+
+    if (this.group !== undefined) {
+      MarginsAligner.updateMembers(groups[this.axis].get(this.group) as Set<MarginsAligner>);
+    }
+  }
+
+  private setShared(margins: Margins | undefined, legendsOnBothSides: boolean): boolean {
+    // Set our shared margins and whether our group has legends on both sides, and return whether either of them has
+    // changed (in which case our plot must be told about them).
+
+    if (sameMargins(margins, this.shared) && legendsOnBothSides === this.sharedLegendsOnBothSides) {
       return false;
     }
 
     this.shared = margins;
+    this.sharedLegendsOnBothSides = legendsOnBothSides;
 
     return true;
   }
@@ -162,7 +204,8 @@ export class MarginsAligner {
     // one plot (e.g., its plot title) doesn't end up being where something else is in the start margin of another plot
     // (e.g., its Y axis title). The same goes for the inner part of our shared end margin (e.g., a plot title on the
     // right, which is between the plotting area and the legend, or the X axis, which is between the plotting area and a
-    // plot title at the bottom).
+    // plot title at the bottom). We also give all of them whether some of the given members have a legend before their
+    // plotting area and others after it.
     // Note: we first give all our members their new shared margins and only then tell them about them, in case one of
     //       them was to straight away join or leave a group, or change its natural margins. Indeed, this would update
     //       the shared margins of the members of its group, which we would otherwise, for the members that we have yet
@@ -173,8 +216,13 @@ export class MarginsAligner {
     let outerStart = 0;
     let innerEnd = 0;
     let outerEnd = 0;
+    let anyStartLegend = false;
+    let anyEndLegend = false;
 
     for (const member of members) {
+      anyStartLegend ||= member.legendSides?.start ?? false;
+      anyEndLegend ||= member.legendSides?.end ?? false;
+
       if (member.natural) {
         const memberOuterStart = member.natural.outerStart ?? 0;
         const memberInnerEnd = member.natural.innerEnd ?? 0;
@@ -196,7 +244,7 @@ export class MarginsAligner {
     const changedMembers: MarginsAligner[] = [];
 
     for (const member of members) {
-      if (member.setShared(margins)) {
+      if (member.setShared(margins, anyStartLegend && anyEndLegend)) {
         changedMembers.push(member);
       }
     }
