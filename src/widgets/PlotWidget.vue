@@ -9988,6 +9988,41 @@ vue.watch([legendShown, currentLegendPosition], () => {
   });
 });
 
+// Give the keyboard focus back to the legend item that has it, if any, when our legend gets moved before or after our
+// plot (see legendAnchorRef), since our legend then gets removed from where it is and inserted where it goes, which
+// makes it lose the keyboard focus (e.g., if our legendPosition prop changes from 'right' to 'left').
+// Note #1: our watcher runs before Vue moves our legend (see the flush option of vue.watch()), so that we can tell
+//          which legend item has the keyboard focus, and whether it shows it (see onLegendFocus()), which it then does
+//          again (in browsers that support the focusVisible option of focus()).
+// Note #2: we don't give the keyboard focus back if it has gone somewhere else in the meantime (i.e. somewhere else
+//          than <body>), nor if our legend item has been removed (e.g., if our legend has been hidden at the same
+//          time). If our legend gets moved using our context menu, then the keyboard focus is in our context menu
+//          rather than in our legend, and it gets given back to our legend item when our context menu gets hidden (see
+//          onContextMenuHide()).
+
+vue.watch(legendBeforePlot, () => {
+  const focusedElement = document.activeElement;
+
+  if (!(focusedElement instanceof HTMLElement) || !legendRef.value?.contains(focusedElement)) {
+    return;
+  }
+
+  const focusVisible = focusedElement.matches(':focus-visible');
+
+  void vue.nextTick().then(() => {
+    const activeElement = document.activeElement;
+
+    if (
+      !isUnmounted &&
+      focusedElement.isConnected &&
+      activeElement !== focusedElement &&
+      (!activeElement || activeElement === document.body)
+    ) {
+      focusedElement.focus({ preventScroll: true, focusVisible });
+    }
+  });
+});
+
 // Update our plot when the theme changes.
 
 vue.watch(
