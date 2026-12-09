@@ -730,6 +730,20 @@ describe('AxisSyncer', () => {
     expect(plot3.syncer.groupLegendPosition('bottom')).toBe('bottom');
   });
 
+  it('does nothing if it is to share (or not) its legend position as it already does', () => {
+    const group = Symbol('group');
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = testSyncer(group);
+
+    plot1.syncer.setLegendPosition('top');
+    plot1.syncer.setLegendPositionShared(true);
+    plot2.syncer.setLegendPositionShared(false);
+
+    expect(plot1.syncer.sharesLegendPosition()).toBe(true);
+    expect(plot2.syncer.sharesLegendPosition()).toBe(false);
+    expect(plot1.syncer.groupLegendPosition('left')).toBe('top');
+  });
+
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {
     // Our second plot gives a wider natural range as soon as it gets told that the natural range of our group has
     // changed, which our first plot should end up with.
