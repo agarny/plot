@@ -12,9 +12,9 @@ export type AlignAxis = 'x' | 'y';
 
 /**
  * The margins (in pixels) of a plot along an axis, i.e. on either side of its plotting area: its left and right margins
- * along the X axis (i.e. the space taken by its plot title, if it is on the left or right, its Y axis, and its legend),
- * or its top and bottom margins along the Y axis (i.e. the space taken by its plot title, if it is at the top or
- * bottom, and its X axis).
+ * along the X axis (i.e. the space taken by its plot title and its legend, if they are on the left or right, and its Y
+ * axis (with its title)), or its top and bottom margins along the Y axis (i.e. the space taken by its plot title and
+ * its legend, if they are at the top or bottom, and its X axis).
  */
 
 export interface Margins {
@@ -24,8 +24,8 @@ export interface Margins {
   end: number;
   /**
    * The outer part of the margin before the plotting area (0 by default), i.e. the part of it that is furthest from the
-   * plotting area (e.g., the space taken by a plot title on the left). It is shared separately from the rest of the
-   * margin, so that what is in the rest of the margin (e.g., the title of the Y axis) also lines up.
+   * plotting area (e.g., the space taken by a plot title or a legend on the left). It is shared separately from the
+   * rest of the margin, so that what is in the rest of the margin (e.g., the title of the Y axis) also lines up.
    */
   outerStart?: number;
   /**

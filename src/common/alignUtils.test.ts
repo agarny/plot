@@ -337,8 +337,8 @@ describe('MarginsAligner', () => {
   });
 
   it('tells whether its group has legends on both sides', () => {
-    // Our first plot has a legend on the left, which is only on one side, even once our second plot has one on the
-    // left too.
+    // Our first plot has a legend on the left, which is only on one side, even once our second plot has one on the left
+    // too.
 
     const group = Symbol('group');
     const plot1 = testAligner(group);

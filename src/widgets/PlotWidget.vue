@@ -881,7 +881,7 @@ const resize = (): boolean => {
 };
 
 const relayoutPlot = (): void => {
-  // Lay out our plot again (e.g., when our right margin changes), at the size of our container rather than at its
+  // Lay out our plot again (e.g., when one of our margins changes), at the size of our container rather than at its
   // current size, since our plot may have been enlarged for our previous layout (see our setSize hook in createPlot()),
   // in which case it would otherwise remain enlarged (e.g., if our legend gets hidden when our container gets
   // narrower).
@@ -1066,16 +1066,17 @@ let marginsUpdatePending = false;
 
 // Our margins aligners, which share our margins along each axis with the other plots in the alignment group of that
 // axis, if any, and let us know when our shared margins change, so that we can update our layout (see
-// updateMarginsAsync()). Along our X axis, our margins are our left margin (i.e. the space taken by our plot title, if
-// it is on the left, our Y axis, and its title) and our right margin (i.e. the space taken by our plot title, if it is
-// on the right, and our legend), with the space taken by our plot title on the left or right also being shared on its
-// own (as the outer part of our left margin or the inner part of our right margin), so that our Y axis titles and our
-// legends also line up. Along our Y axis, our margins are our top margin (i.e. the space taken by our plot title, if it
-// is at the top) and our bottom margin (i.e. the space taken by our X axis and our plot title, if it is at the bottom),
-// with the space taken by our X axis also being shared on its own (as the inner part of our bottom margin), so that our
-// plot titles at the bottom also line up (see Margins in alignUtils.ts). Our margins aligners also tell us whether
-// the plots in the alignment group of each axis have legends on both sides of their plotting areas along that axis
-// (see Note #4 of the position and size of our legend).
+// updateMarginsAsync()). Along our X axis, our margins are our left margin (i.e. the space taken by our plot title and
+// our legend, if they are on the left, our Y axis, and its title) and our right margin (i.e. the space taken by our
+// plot title and our legend, if they are on the right), with the space taken by our plot title and our legend, if they
+// are on the left, or by our plot title, if it is on the right, also being shared on its own (as the outer part of our
+// left margin or the inner part of our right margin), so that our Y axis titles and our legends on the right also line
+// up. Along our Y axis, our margins are our top margin (i.e. the space taken by our plot title and our legend, if they
+// are at the top) and our bottom margin (i.e. the space taken by our X axis, and by our plot title and our legend, if
+// they are at the bottom), with the space taken by our X axis also being shared on its own (as the inner part of our
+// bottom margin), so that our plot titles at the bottom also line up (see Margins in alignUtils.ts). Our margins
+// aligners also tell us whether the plots in the alignment group of each axis have legends on both sides of their
+// plotting areas along that axis (see Note #4 of the position and size of our legend).
 // Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
 //       changes (e.g., to our data).
 
@@ -1637,9 +1638,9 @@ const legendMaxWidth = vue.computed<number>(() => {
   return Math.floor(ratio * containerWidth.value);
 });
 const legendMaxHeight = vue.computed<number>(() => {
-  // Return the maximum height of our legend above or below our plot (see Notes #2 and #4 above), or zero if there is
-  // no room for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet
-  // (in which case it is not limited).
+  // Return the maximum height of our legend above or below our plot (see Notes #2 and #4 above), or zero if there is no
+  // room for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet (in
+  // which case it is not limited).
 
   const plottingAreaAndLegendHeight =
     containerHeight.value -
