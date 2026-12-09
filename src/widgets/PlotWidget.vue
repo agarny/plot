@@ -161,8 +161,8 @@
           }"
         >
           <!--
-          Note: our legend items are toggle buttons, which are pressed when their trace is shown, so that they can be used
-                with the keyboard and their state is known to assistive technologies.
+          Note: our legend items are toggle buttons, which are pressed when their trace is shown, so that they can be
+                used with the keyboard and their state is known to assistive technologies.
           -->
           <button v-for="legendItem in legendItems" :key="legendItem.index" class="legend-item" :class="{ 'legend-item-hidden': !legendItem.visible }"
             type="button"
@@ -3446,7 +3446,14 @@ const finiteDataRange = (u: uPlot, axisKey: AxisKey, seriesIndex?: number): Rang
   return min <= max ? [min, max] : undefined;
 };
 
-const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRange: PartialRange): Range => {
+const autoRange = (
+  u: uPlot,
+  axisKey: AxisKey,
+  min: number,
+  max: number,
+  givenRange: PartialRange,
+  forScale: boolean
+): Range => {
   // Autorange the given axis like Plotly, i.e. our X axis is tight while our Y axis is padded by 5% of its length on
   // both ends, and the points of a trace with markers also get some padding for their markers (see markerPadding()).
   // This means that we have a minimum and a maximum extremum for our traces and for each trace with markers, each
@@ -3497,14 +3504,19 @@ const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRa
   // padding (e.g., if our axis is really short).
   // Note #1: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in
   //          which case it gets fixed by our caller (see partialRange()).
-  // Note #2: we keep track of whether we fell back to a tight range since our axis had no length (e.g., if our plotting
-  //          area had a negative size before our setSize hook enlarged it, see createPlot()), so that we autorange our
-  //          axis again once our plot gets resized (see setPlotSize()). Otherwise, our axis would keep its tight range
-  //          until our data changes, since uPlot doesn't autorange our axes when our plot gets resized.
+  // Note #2: if our range is for the scale of our axis (see scaleRange()), then we keep track of whether we fell back
+  //          to a tight range since our axis had no length (e.g., if our plotting area had a negative size before our
+  //          setSize hook enlarged it, see createPlot()), so that we autorange our axis again once our plot gets
+  //          resized (see setPlotSize()). Otherwise, our axis would keep its tight range until our data changes, since
+  //          uPlot doesn't autorange our axes when our plot gets resized. We don't keep track of it for a range that is
+  //          not for the scale of our axis (e.g., the target of a zoom animation, see animateScales()), since the
+  //          current range of our axis doesn't come from it.
 
   const res = paddedRange(minExtrema, maxExtrema, length);
 
-  lengthlessAutoRanges[axisKey] = !res && length <= 0;
+  if (forScale) {
+    lengthlessAutoRanges[axisKey] = !res && length <= 0;
+  }
 
   return res ?? [givenMin ?? min, givenMax ?? max];
 };
@@ -3544,10 +3556,10 @@ const givenRange = (axisKey: AxisKey): PartialRange => {
   return [end(range?.[0]), end(range?.[1])];
 };
 
-const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
+const ownNaturalRange = (u: uPlot, axisKey: AxisKey, forScale: boolean): Range | undefined => {
   // Return our own natural range for the given axis, i.e. the given range for the axis, if any, with any end that is
   // not given being autoranged to our data, or undefined if there is no given end and nothing to autorange to (e.g., if
-  // we have no data).
+  // we have no data). The range may be for the scale of the axis (see scaleRange() and Note #2 of autoRange()).
 
   // If both ends of the range of the axis were given (and can be plotted), then we use them.
   // Note: partialRange() makes sure that the given range is in increasing order (e.g., if our ending point is before
@@ -3596,7 +3608,7 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   // Note: we keep track of it here rather than rely on uPlot's scales since our plot may get recreated (e.g., when the
   //       theme changes) while all our traces are hidden.
 
-  const dataRange = autoRange(u, axisKey, min, max, range);
+  const dataRange = autoRange(u, axisKey, min, max, range, forScale);
   const res = partialRange(range, dataRange) ?? dataRange;
 
   lastAutoRanges[axisKey] = res;
@@ -3604,14 +3616,15 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey): Range | undefined => {
   return [...res];
 };
 
-const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
+const naturalRange = (u: uPlot, axisKey: AxisKey, forScale = false): Range => {
   // Return the natural range of the given axis, i.e. our own natural range or, if the axis is synchronised with other
   // plots, the union of their natural ranges and ours (see axisSyncers), so that we all autorange the axis to the same
-  // range. If there is nothing to autorange to (e.g., if there is no data), then we use Plotly's default range.
+  // range. If there is nothing to autorange to (e.g., if there is no data), then we use Plotly's default range. The
+  // range may be for the scale of the axis (see scaleRange() and Note #2 of autoRange()).
   // Note: a plot that has nothing to autorange to doesn't use (nor give to other plots) Plotly's default range, so that
   //       it doesn't widen the range of the plots that have something to autorange to.
 
-  const ownRange = ownNaturalRange(u, axisKey);
+  const ownRange = ownNaturalRange(u, axisKey, forScale);
   const range = axisSyncers[axisKey].naturalRange(ownRange);
 
   if (range) {
@@ -3646,9 +3659,10 @@ const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
       return [...zoomRange];
     }
 
-    // Use the natural range of the axis.
+    // Use the natural range of the axis, keeping track of whether it comes from an autorange that fell back to a tight
+    // range for lack of length (see Note #2 of autoRange()).
 
-    return naturalRange(u, axisKey);
+    return naturalRange(u, axisKey, true);
   };
 };
 
