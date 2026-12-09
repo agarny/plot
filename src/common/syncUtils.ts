@@ -101,13 +101,14 @@ export class AxisSyncer {
   // natural range of its plot (i.e. the range that it would autorange its axis to on its own) and gives it the natural
   // range of its group, i.e. the union of the natural ranges of the plots in its group, so that they all autorange
   // their axis to the same range. Finally, it tells the other plots in its group where its plot is hovered, if
-  // anywhere, whether they are to show their hover tooltip when another plot is hovered, and where their legend is
-  // (unless its plot doesn't share its legend position, see setLegendPositionShared()).
+  // anywhere, whether they are to show their hover tooltip when another plot is hovered, and where their legend is (if
+  // its plot shares its legend position, which it doesn't by default, as for the syncLegendPosition prop of
+  // PlotWidget.vue, see setLegendPositionShared()).
   // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
 
   private groupKey: PlotGroup | undefined;
   private natural: Range | undefined;
-  private legendPositionShared = true;
+  private legendPositionShared = false;
 
   constructor(
     private readonly axis: SyncAxis,

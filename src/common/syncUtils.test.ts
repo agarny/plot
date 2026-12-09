@@ -90,6 +90,17 @@ const testSyncer = (
   };
 };
 
+const sharingTestSyncer = (group?: PlotGroup, axis: SyncAxis = 'x'): TestSyncer => {
+  // Return a syncer (see testSyncer()) that shares its legend position with the other plots in its group, which it
+  // doesn't do by default.
+
+  const plot = testSyncer(group, LINEAR, axis);
+
+  plot.syncer.setLegendPositionShared(true);
+
+  return plot;
+};
+
 // sameRange().
 
 describe('sameRange()', () => {
@@ -110,7 +121,7 @@ describe('sameRange()', () => {
 
 describe('AxisSyncer', () => {
   it('does nothing but return its natural range if it is not in a group', () => {
-    const plot = testSyncer();
+    const plot = sharingTestSyncer();
 
     expect(plot.syncer.isInGroup()).toBe(false);
 
@@ -516,11 +527,12 @@ describe('AxisSyncer', () => {
 
   it('copes with a plot that does not want to know where the other plots are hovered', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
+    const plot1 = sharingTestSyncer(group);
     const plot2 = new AxisSyncer('x', { onZoom: () => {}, onLog: () => {}, onNaturalRangeChanged: () => {} });
 
     syncers.push(plot2);
     plot2.setGroup(group, LINEAR);
+    plot2.setLegendPositionShared(true);
 
     expect(() => {
       plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
@@ -590,12 +602,26 @@ describe('AxisSyncer', () => {
     expect(plot2.syncer.groupHoverTooltip(true)).toBe(true);
   });
 
-  it('tells the other plots in its group where their legend is to be', () => {
+  it('does not share its legend position by default', () => {
     const group = Symbol('group');
     const plot1 = testSyncer(group);
     const plot2 = testSyncer(group);
-    const plot3 = testSyncer(group);
-    const plot4 = testSyncer(Symbol('otherGroup'));
+
+    expect(plot1.syncer.sharesLegendPosition()).toBe(false);
+    expect(plot1.syncer.groupLegendPosition('left')).toBe('left');
+    expect(plot2.syncer.groupLegendPosition('right')).toBe('right');
+
+    plot1.syncer.setLegendPosition('top');
+
+    expect(plot2.legendPositions).toEqual([]);
+  });
+
+  it('tells the other plots in its group where their legend is to be', () => {
+    const group = Symbol('group');
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group);
+    const plot3 = sharingTestSyncer(group);
+    const plot4 = sharingTestSyncer(Symbol('otherGroup'));
 
     plot1.syncer.setLegendPosition('top');
     plot2.syncer.setLegendPosition('left');
@@ -608,9 +634,9 @@ describe('AxisSyncer', () => {
 
   it('gives its legend position to a new group and gets that of an existing group', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
-    const plot2 = testSyncer(group);
-    const plot3 = testSyncer();
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group);
+    const plot3 = sharingTestSyncer();
 
     expect(plot1.syncer.groupLegendPosition('bottom')).toBe('bottom');
     expect(plot2.syncer.groupLegendPosition('right')).toBe('bottom');
@@ -620,7 +646,7 @@ describe('AxisSyncer', () => {
 
     expect(plot1.syncer.groupLegendPosition('bottom')).toBe('top');
 
-    const plot4 = testSyncer(group);
+    const plot4 = sharingTestSyncer(group);
 
     expect(plot4.syncer.groupLegendPosition('right')).toBe('top');
     expect(plot4.legendPositions).toEqual([]);
@@ -628,8 +654,8 @@ describe('AxisSyncer', () => {
 
   it('keeps the legend position of a group separate from that of its Y axis', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
-    const plot2 = testSyncer(group, LINEAR, 'y');
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group, 'y');
 
     plot1.syncer.setLegendPosition('top');
 
@@ -639,21 +665,21 @@ describe('AxisSyncer', () => {
 
   it('forgets the legend position of a group once it is empty', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
+    const plot1 = sharingTestSyncer(group);
 
     plot1.syncer.setLegendPosition('top');
     plot1.syncer.setGroup(undefined, LINEAR);
 
-    const plot2 = testSyncer(group);
+    const plot2 = sharingTestSyncer(group);
 
     expect(plot2.syncer.groupLegendPosition('right')).toBe('right');
   });
 
   it('neither gives nor gets the legend position of a group if it does not share it', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
-    const plot2 = testSyncer(group);
-    const plot3 = testSyncer(group);
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group);
+    const plot3 = sharingTestSyncer(group);
 
     plot2.syncer.setLegendPositionShared(false);
 
@@ -670,8 +696,8 @@ describe('AxisSyncer', () => {
 
   it('adopts the legend position of a group once it shares it again', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
-    const plot2 = testSyncer(group);
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group);
 
     plot1.syncer.setLegendPosition('top');
     plot2.syncer.setLegendPositionShared(false);
@@ -683,9 +709,9 @@ describe('AxisSyncer', () => {
 
   it('forgets the legend position of a group once none of its plots share it', () => {
     const group = Symbol('group');
-    const plot1 = testSyncer(group);
-    const plot2 = testSyncer(group);
-    const plot3 = testSyncer(group);
+    const plot1 = sharingTestSyncer(group);
+    const plot2 = sharingTestSyncer(group);
+    const plot3 = sharingTestSyncer(group);
 
     plot1.syncer.setLegendPosition('top');
     plot2.syncer.setLegendPositionShared(false);
