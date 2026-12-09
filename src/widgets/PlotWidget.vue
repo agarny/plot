@@ -14,6 +14,12 @@
       @click.capture="onPanelClick"
     >
       <!--
+      Note: our legend gets moved here when it is above or to the left of our plot (see the Teleport of our legend
+            below), so that it comes before our plot when using the keyboard or assistive technologies, like it does on
+            screen.
+      -->
+      <div ref="legendAnchorRef" class="legend-anchor" />
+      <!--
       Note: our plot can be focused, so that it can be used with the keyboard (see onPlotKeyDown()), in which case it is
             described to assistive technologies as an application (i.e. a plot, see aria-roledescription), so that they
             pass our keys (e.g., the arrow keys to pan) to us rather than use them to navigate the page.
@@ -140,37 +146,45 @@
           />
         </template>
       </svg>
-      <div v-if="legendShown" ref="legendRef" class="legend" :class="{ 'legend-horizontal': isLegendHorizontal }"
-        :style="{
-          ...legendStyle,
-          backgroundColor: themeColors.background,
-          fontSize: `${LEGEND_FONT_SIZE}px`
-        }"
-      >
-        <!--
-        Note: our legend items are toggle buttons, which are pressed when their trace is shown, so that they can be used
-              with the keyboard and their state is known to assistive technologies.
-        -->
-        <button v-for="legendItem in legendItems" :key="legendItem.index" class="legend-item" :class="{ 'legend-item-hidden': !legendItem.visible }"
-          type="button"
-          :aria-pressed="legendItem.visible"
-          :aria-describedby="legendDescriptionId"
-          :data-legend-index="legendItem.index"
-          @click="onLegendClick($event, legendItem.index)"
-          @keydown="onLegendKeyDown($event, legendItem.index)"
-          @dblclick="onLegendDoubleClickEvent(legendItem.index)"
-          @pointerdown="onLegendPointerDown($event, legendItem.index)"
-          @pointerenter="onLegendPointerEnter($event, legendItem.index, legendItem.name)"
-          @pointerleave="highlightTrace(null)"
-          @focus="onLegendFocus($event, legendItem.index)"
-          @blur="highlightTrace(null)"
+      <!--
+      Note: our legend is rendered here, i.e. after our plot, unless it is above or to the left of our plot, in which
+            case it gets moved before our plot (see legendAnchorRef). It is also rendered here until we have that anchor
+            (i.e. until we have been mounted), which doesn't matter since where it is in our panel doesn't affect its
+            position or size on screen.
+      -->
+      <Teleport :to="legendAnchorRef" :disabled="!legendBeforePlot || !legendAnchorRef">
+        <div v-if="legendShown" ref="legendRef" class="legend" :class="{ 'legend-horizontal': isLegendHorizontal }"
+          :style="{
+            ...legendStyle,
+            backgroundColor: themeColors.background,
+            fontSize: `${LEGEND_FONT_SIZE}px`
+          }"
         >
-          <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :lineColor="legendItem.lineColor" :marker="legendItem.marker"
-            :hiddenColor="legendItem.visible ? undefined : themeColors.hiddenTrace"
-          />
-          <span v-html="common.sanitiseHtml(legendItem.name)" />
-        </button>
-      </div>
+          <!--
+          Note: our legend items are toggle buttons, which are pressed when their trace is shown, so that they can be used
+                with the keyboard and their state is known to assistive technologies.
+          -->
+          <button v-for="legendItem in legendItems" :key="legendItem.index" class="legend-item" :class="{ 'legend-item-hidden': !legendItem.visible }"
+            type="button"
+            :aria-pressed="legendItem.visible"
+            :aria-describedby="legendDescriptionId"
+            :data-legend-index="legendItem.index"
+            @click="onLegendClick($event, legendItem.index)"
+            @keydown="onLegendKeyDown($event, legendItem.index)"
+            @dblclick="onLegendDoubleClickEvent(legendItem.index)"
+            @pointerdown="onLegendPointerDown($event, legendItem.index)"
+            @pointerenter="onLegendPointerEnter($event, legendItem.index, legendItem.name)"
+            @pointerleave="highlightTrace(null)"
+            @focus="onLegendFocus($event, legendItem.index)"
+            @blur="highlightTrace(null)"
+          >
+            <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :lineColor="legendItem.lineColor" :marker="legendItem.marker"
+              :hiddenColor="legendItem.visible ? undefined : themeColors.hiddenTrace"
+            />
+            <span v-html="common.sanitiseHtml(legendItem.name)" />
+          </button>
+        </div>
+      </Teleport>
     </div>
     <ContextMenuWidget v-if="!customContextMenu" ref="contextMenuRef" :items="menuItems" :appendTo="appendTo" :darkMode="isDarkMode" :themeStyle="overlayThemeStyle" @hide="onContextMenuHide" />
     <Teleport v-if="hover?.tooltip" :to="appendTo ?? 'body'">
@@ -1032,6 +1046,7 @@ defineExpose<PlotMethods>({
 const mainDivRef = vue.shallowRef<HTMLElement | null>(null);
 const plotDivRef = vue.shallowRef<HTMLElement | null>(null);
 const legendRef = vue.shallowRef<HTMLElement | null>(null);
+const legendAnchorRef = vue.shallowRef<HTMLElement | null>(null);
 const xAxisTitleRef = vue.shallowRef<HTMLElement | null>(null);
 const yAxisTitleRef = vue.shallowRef<HTMLElement | null>(null);
 const plotTitleRef = vue.shallowRef<HTMLElement | null>(null);
@@ -1584,6 +1599,10 @@ vue.watch(legendPositionSetting, (position: PlotLegendPosition) => {
 
 const isLegendHorizontal = vue.computed<boolean>(
   () => currentLegendPosition.value === 'top' || currentLegendPosition.value === 'bottom'
+);
+
+const legendBeforePlot = vue.computed<boolean>(
+  () => currentLegendPosition.value === 'top' || currentLegendPosition.value === 'left'
 );
 
 const containerWidth = vue.ref<number>(0);
@@ -10099,6 +10118,9 @@ vue.watch(
     font-variant-numeric: tabular-nums;
   }
 
+  .legend-anchor {
+    display: contents;
+  }
   .legend {
     position: absolute;
     z-index: 2;
