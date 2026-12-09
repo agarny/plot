@@ -711,9 +711,11 @@ const props = withDefaults(
      * sharing its legend position (be it when it joins a group or when this prop becomes `true`) adopts that of the
      * plots of its group that already share theirs, if any, or gives them its own otherwise (as for
      * `syncHoverTooltip`), unless its `legendPosition` prop changes at the same time, in which case the plots of its
-     * group adopt its new legend position. A plot that stops sharing its legend position while it is in a group goes
-     * back to what its `legendPosition` prop says, rather than keep that of its group (unless `v-model:legendPosition`
-     * is used, in which case its `legendPosition` prop already says it).
+     * group adopt its new legend position. A plot that stops sharing its legend position goes back to what its
+     * `legendPosition` prop says if its legend position came from its group (i.e. from another plot of its group),
+     * rather than keep that of its group (unless `v-model:legendPosition` is used, in which case its `legendPosition`
+     * prop already says it). It otherwise keeps its legend where it is (e.g., where the user moved it using the context
+     * menu).
      */
     syncLegendPosition?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -1630,9 +1632,11 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          gives us its legend position nor gets ours, and it forgets its legend position once none of its plots share
 //          it anymore (see Note #2 of groups in syncUtils.ts), so that a plot that starts sharing its legend position
 //          then doesn't adopt the one that its group had before. Similarly, a plot that stops sharing its legend
-//          position while it is in a group goes back to what its legendPosition prop says (see
-//          setLegendPositionShared()), rather than keep that of its group (unless its parent uses
-//          v-model:legendPosition, in which case its legendPosition prop already says it).
+//          position goes back to what its legendPosition prop says if its legend position came from its group (see
+//          legendPositionFromGroup), rather than keep that of its group (unless its parent uses v-model:legendPosition,
+//          in which case its legendPosition prop already says it). It otherwise keeps its legend where it is, i.e.
+//          where its legendPosition prop or the user (using the context menu of our plot) put it, even if it is not in
+//          a group anymore.
 
 const LEGEND_POSITIONS: PlotLegendPosition[] = ['top', 'left', 'right', 'bottom'];
 
@@ -1643,6 +1647,7 @@ const currentLegendPosition = vue.computed<PlotLegendPosition>(() =>
 );
 
 let legendPositionPropPending = false;
+let legendPositionFromGroup = false; // Whether our legend position came from our group (see Note #3 above).
 
 const setLegendPosition = (position: PlotLegendPosition): void => {
   // Move our legend to the given position, and have the plots of our X axis synchronisation group with which we share
@@ -1650,20 +1655,23 @@ const setLegendPosition = (position: PlotLegendPosition): void => {
   // wants it for the whole group (e.g., to have the legends of stacked plots line up).
 
   legendPositionSetting.value = position;
+  legendPositionFromGroup = false;
 
   axisSyncers.x.setLegendPosition(position);
 };
 
 const setLegendPositionShared = (shared: boolean): void => {
   // Share (or not) our legend position with our X axis synchronisation group, going back to what our legendPosition
-  // prop says if we stop sharing it while we are in a group (see Note #3 of currentLegendPosition).
+  // prop says if we stop sharing it and it came from our group, even one that we left (see Note #3 of
+  // currentLegendPosition).
 
-  const wasShared = xAxisSyncGroup !== undefined && axisSyncers.x.sharesLegendPosition();
+  const wasShared = axisSyncers.x.sharesLegendPosition();
 
   axisSyncers.x.setLegendPositionShared(shared);
 
-  if (wasShared && !shared) {
+  if (wasShared && !shared && legendPositionFromGroup) {
     legendPositionSetting.value = props.legendPosition;
+    legendPositionFromGroup = false;
   }
 };
 
@@ -1691,6 +1699,7 @@ const shareLegendPosition = (): void => {
       axisSyncers.x.setLegendPosition(position);
     } else {
       legendPositionSetting.value = groupPosition;
+      legendPositionFromGroup = true;
     }
   }
 };
@@ -1705,6 +1714,7 @@ vue.watch(
     const oldPosition = currentLegendPosition.value;
 
     legendPositionSetting.value = position;
+    legendPositionFromGroup = false;
 
     if (props.xAxisSync === xAxisSyncGroup && props.syncLegendPosition === axisSyncers.x.sharesLegendPosition()) {
       if (currentLegendPosition.value !== oldPosition) {
@@ -4410,6 +4420,7 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
         ? (position: PlotLegendPosition) => {
             if (!isUnmounted) {
               legendPositionSetting.value = position;
+              legendPositionFromGroup = true;
             }
           }
         : undefined
