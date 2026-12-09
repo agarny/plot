@@ -649,6 +649,61 @@ describe('AxisSyncer', () => {
     expect(plot2.syncer.groupLegendPosition('right')).toBe('right');
   });
 
+  it('neither gives nor gets the legend position of a group if it does not share it', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+
+    plot2.syncer.setLegendPositionShared(false);
+
+    expect(plot1.syncer.groupLegendPosition('left')).toBe('left');
+    expect(plot2.syncer.groupLegendPosition('right')).toBe('right');
+
+    plot1.syncer.setLegendPosition('top');
+    plot2.syncer.setLegendPosition('bottom');
+
+    expect(plot2.legendPositions).toEqual([]);
+    expect(plot3.legendPositions).toEqual(['top']);
+    expect(plot3.syncer.groupLegendPosition('right')).toBe('top');
+  });
+
+  it('adopts the legend position of a group once it shares it again', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+
+    plot1.syncer.setLegendPosition('top');
+    plot2.syncer.setLegendPositionShared(false);
+    plot2.syncer.setLegendPositionShared(true);
+
+    expect(plot2.syncer.sharesLegendPosition()).toBe(true);
+    expect(plot2.syncer.groupLegendPosition('right')).toBe('top');
+  });
+
+  it('forgets the legend position of a group once none of its plots share it', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+
+    plot1.syncer.setLegendPosition('top');
+    plot2.syncer.setLegendPositionShared(false);
+    plot3.syncer.setLegendPositionShared(false);
+
+    expect(plot1.syncer.groupLegendPosition('left')).toBe('top');
+
+    plot1.syncer.setLegendPositionShared(false);
+    plot2.syncer.setLegendPositionShared(true);
+
+    expect(plot2.syncer.groupLegendPosition('left')).toBe('left');
+
+    plot2.syncer.setGroup(undefined, LINEAR);
+    plot3.syncer.setLegendPositionShared(true);
+
+    expect(plot3.syncer.groupLegendPosition('bottom')).toBe('bottom');
+  });
+
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {
     // Our second plot gives a wider natural range as soon as it gets told that the natural range of our group has
     // changed, which our first plot should end up with.

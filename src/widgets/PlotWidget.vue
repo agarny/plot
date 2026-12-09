@@ -695,12 +695,23 @@ const props = withDefaults(
      * group of aligned plots that have legends on both sides of their plotting areas (e.g., some on the left and others
      * on the right, see `xAxisAlign` and `yAxisAlign`), each legend takes at most half as much room. It is used when
      * the plot is created (unless the plot joins an X axis synchronisation group that already has some plots, in which
-     * case it takes on the legend position of the group, see `xAxisSync`) and whenever it changes (in which case the
-     * plots of its X axis synchronisation group, if any, do the same, as if the user had moved the legend using the
-     * context menu). In between, the user can still move the legend using the context menu, which moves the legends of
-     * all the plots of the X axis synchronisation group, if any (use `v-model:legendPosition` to keep it in sync).
+     * case it takes on the legend position of the group, see `xAxisSync` and `syncLegendPosition`) and whenever it
+     * changes (in which case the plots of its X axis synchronisation group, if any, do the same, as if the user had
+     * moved the legend using the context menu). In between, the user can still move the legend using the context menu,
+     * which moves the legends of all the plots of the X axis synchronisation group, if any (use
+     * `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
+    /**
+     * Whether to share our legend position with the other plots of our X axis synchronisation group (see `xAxisSync`)
+     * that also share theirs (`true` by default), i.e. whether moving our legend moves theirs, and the other way round.
+     * Not sharing it lets synchronised plots have their legends on different sides (e.g., some on the left and others
+     * on the right). A plot that starts sharing its legend position (be it when it joins a group or when this prop
+     * becomes `true`) adopts that of the plots of its group that already share theirs, if any, or gives them its own
+     * otherwise (as for `syncHoverTooltip`), unless its `legendPosition` prop changes at the same time, in which case
+     * the plots of its group adopt its new legend position.
+     */
+    syncLegendPosition?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
     theme?: PlotTheme;
     /** Where to append our overlays, i.e. our context menu, hover tooltip, and drag cursor (`'body'` by default). */
@@ -742,6 +753,7 @@ const props = withDefaults(
     legendPosition: 'right',
     theme: 'system',
     syncHoverTooltip: true,
+    syncLegendPosition: true,
     customContextMenu: false,
     levelOfDetail: true,
     live: false
@@ -783,8 +795,8 @@ const emit = defineEmits<{
   /**
    * The legend has moved, be it because the user moved it using the context menu of the plot or of another plot of its
    * X axis synchronisation group, because the `legendPosition` prop of another plot of its group changed, or because
-   * the plot joined a group whose legend position differs, so that the `legendPosition` prop can say the same (e.g.,
-   * using `v-model:legendPosition`).
+   * the plot joined a group whose legend position differs (or started sharing its legend position with its group, see
+   * `syncLegendPosition`), so that the `legendPosition` prop can say the same (e.g., using `v-model:legendPosition`).
    */
   'update:legendPosition': [position: PlotLegendPosition];
   /**
@@ -1591,9 +1603,10 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          is hidden for lack of room still counts.
 
 // Where our legend is, i.e. what our legendPosition prop says (if it says something valid) when we get created, and
-// what our X axis synchronisation group says while we are in one (see joinAxisSyncGroup()), unless the user has since
-// moved our legend using the context menu of a plot of our group (see setLegendPosition()) or our legendPosition prop
-// has since changed, in which case our whole group gets it, as for whether our X axis is logarithmic.
+// what our X axis synchronisation group says while we are in one and share our legend position with it (see
+// shareLegendPosition()), unless the user has since moved our legend using the context menu of a plot of our group (see
+// setLegendPosition()) or our legendPosition prop has since changed, in which case the plots of our group that share
+// their legend position get it, as for whether our X axis is logarithmic.
 // Note #1: we tell our parent when our legend moves (e.g., because the user moved it or because we adopted the legend
 //          position of a group that we joined), so that our legendPosition prop can say the same (e.g., using
 //          v-model:legendPosition), but only if our legendPosition prop doesn't already say it (e.g., because it has
@@ -1602,8 +1615,14 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          another plot of our group is hovered (see hoverTooltipSynced and its notes), i.e. our group has the legend
 //          position of its first plot, a plot that joins our group adopts it (even if its parent set its legendPosition
 //          prop when it got created), a plot that leaves our group keeps it, and our legendPosition prop changing at
-//          the same time as our xAxisSync prop gives our new group our new legend position (see
+//          the same time as our xAxisSync (or syncLegendPosition) prop gives our new group our new legend position (see
 //          legendPositionPropPending). We only share a valid legend position (see currentLegendPosition).
+// Note #3: unlike whether we show our hover tooltip when another plot of our group is hovered, our legend position
+//          doesn't have to be shared with our group (see our syncLegendPosition prop), e.g., so that plots that are
+//          stacked can have their legends on different sides while their X axes are synchronised. Our group then
+//          neither gives us its legend position nor gets ours, and it forgets its legend position once none of its
+//          plots share it anymore (see Note #2 of groups in syncUtils.ts), so that a plot that starts sharing its
+//          legend position then doesn't adopt the one that its group had before.
 
 const LEGEND_POSITIONS: PlotLegendPosition[] = ['top', 'left', 'right', 'bottom'];
 
@@ -1624,24 +1643,68 @@ const setLegendPosition = (position: PlotLegendPosition): void => {
   axisSyncers.x.setLegendPosition(position);
 };
 
+const shareLegendPosition = (): void => {
+  // Adopt where the plots of our X axis synchronisation group that share their legend position have their legend (or
+  // give them ours if none of them has said so yet), unless our legendPosition prop changed at the same time as our
+  // xAxisSync or syncLegendPosition prop, in which case we give our group ours (see Note #2 of currentLegendPosition).
+  // Nothing gets shared if we don't share our legend position (see Note #3 of currentLegendPosition).
+  // Note: we only change our legend position if it differs from that of our group, so that an invalid legendPosition
+  //       prop doesn't get replaced with its fallback (and reported to our parent) when there is nothing to adopt.
+
+  const propPending = legendPositionPropPending;
+
+  legendPositionPropPending = false;
+
+  if (!axisSyncers.x.sharesLegendPosition()) {
+    return;
+  }
+
+  const position = currentLegendPosition.value;
+  const groupPosition = axisSyncers.x.groupLegendPosition(position);
+
+  if (groupPosition !== position) {
+    if (propPending) {
+      axisSyncers.x.setLegendPosition(position);
+    } else {
+      legendPositionSetting.value = groupPosition;
+    }
+  }
+};
+
 vue.watch(
   () => props.legendPosition,
   (position: PlotLegendPosition) => {
     // Use our new legend position and give it to our group, unless our group already has it (see Note #6 of
-    // hoverTooltipSynced), or let joinAxisSyncGroup() give it to our new group if our xAxisSync prop changed at the
-    // same time (see Note #4 of hoverTooltipSynced).
+    // hoverTooltipSynced), or let joinAxisSyncGroup() or our syncLegendPosition prop watcher give it to our group if
+    // our xAxisSync or syncLegendPosition prop changed at the same time (see Note #4 of hoverTooltipSynced).
 
     const oldPosition = currentLegendPosition.value;
 
     legendPositionSetting.value = position;
 
-    if (props.xAxisSync === xAxisSyncGroup) {
+    if (props.xAxisSync === xAxisSyncGroup && props.syncLegendPosition === axisSyncers.x.sharesLegendPosition()) {
       if (currentLegendPosition.value !== oldPosition) {
         axisSyncers.x.setLegendPosition(currentLegendPosition.value);
       }
     } else {
       legendPositionPropPending = true;
     }
+  }
+);
+
+vue.watch(
+  () => props.syncLegendPosition,
+  (syncLegendPosition: boolean) => {
+    // Share (or not) our legend position with our group, unless our xAxisSync prop changed at the same time, in which
+    // case joinAxisSyncGroup() takes care of it (and may already have done so).
+
+    if (props.xAxisSync !== xAxisSyncGroup || syncLegendPosition === axisSyncers.x.sharesLegendPosition()) {
+      return;
+    }
+
+    axisSyncers.x.setLegendPositionShared(syncLegendPosition);
+
+    shareLegendPosition();
   }
 );
 
@@ -4337,6 +4400,12 @@ const axisSyncers: Record<AxisKey, AxisSyncer> = {
 const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void => {
   // Leave the current synchronisation group of the given axis, if any, and join the given one, if any, adopting the
   // state of its axis if it already has some plots (or giving it ours otherwise).
+  // Note: whether we share our legend position with our new X axis synchronisation group is set beforehand, since our
+  //       syncLegendPosition prop may have changed at the same time as our xAxisSync prop (see shareLegendPosition()).
+
+  if (axisKey === 'x') {
+    axisSyncers.x.setLegendPositionShared(props.syncLegendPosition);
+  }
 
   const groupState = axisSyncers[axisKey].setGroup(group, {
     zoomRange: zoomRanges[axisKey],
@@ -4372,28 +4441,11 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
     }
   }
 
-  // Similarly, adopt where the plots of our new X axis synchronisation group have their legend, unless our
-  // legendPosition prop changed at the same time as our xAxisSync prop, in which case we give our group ours (see Note
-  // #2 of currentLegendPosition).
-  // Note: we only change our legend position if it differs from that of our group, so that an invalid legendPosition
-  //       prop doesn't get replaced with its fallback (and reported to our parent) when there is nothing to adopt.
+  // Similarly, adopt where the plots of our new X axis synchronisation group have their legend, if we share it with
+  // them (see shareLegendPosition()).
 
   if (axisKey === 'x') {
-    const position = currentLegendPosition.value;
-
-    if (legendPositionPropPending) {
-      legendPositionPropPending = false;
-
-      if (axisSyncers.x.groupLegendPosition(position) !== position) {
-        axisSyncers.x.setLegendPosition(position);
-      }
-    } else {
-      const groupPosition = axisSyncers.x.groupLegendPosition(position);
-
-      if (groupPosition !== position) {
-        legendPositionSetting.value = groupPosition;
-      }
-    }
+    shareLegendPosition();
   }
 
   // Tell the other plots of our new X axis synchronisation group where we are hovered, if anywhere, or show where

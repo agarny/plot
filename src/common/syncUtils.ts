@@ -81,11 +81,13 @@ interface Group {
 
 // Our groups for each axis, i.e. the syncers (i.e. plots) that are in each of them, the state of their axis, their
 // natural range, which of them is hovered and where, if any, whether they show their hover tooltip when another of them
-// is hovered, if any of them has said so yet (see groupHoverTooltip()), and where their legend is, if any of them has
-// said so yet (see groupLegendPosition()).
+// is hovered, if any of them has said so yet (see groupHoverTooltip()), and where their legend is, if any of them that
+// share it has said so yet (see groupLegendPosition()).
 // Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both
 //          without the X axis of a plot being synchronised with the Y axis of another.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
+//          Similarly, a group forgets where its legend is once none of its plots share it anymore (see
+//          setLegendPositionShared()), so that the next plot that shares it gives it its own.
 
 const groups: Record<SyncAxis, Map<PlotGroup, Group>> = {
   x: new Map<PlotGroup, Group>(),
@@ -98,11 +100,13 @@ export class AxisSyncer {
   // natural range of its plot (i.e. the range that it would autorange its axis to on its own) and gives it the natural
   // range of its group, i.e. the union of the natural ranges of the plots in its group, so that they all autorange
   // their axis to the same range. Finally, it tells the other plots in its group where its plot is hovered, if
-  // anywhere, whether they are to show their hover tooltip when another plot is hovered, and where their legend is.
+  // anywhere, whether they are to show their hover tooltip when another plot is hovered, and where their legend is
+  // (unless its plot doesn't share its legend position, see setLegendPositionShared()).
   // Note: a plot doesn't get told about its own changes, so that it doesn't apply them twice.
 
   private groupKey: PlotGroup | undefined;
   private natural: Range | undefined;
+  private legendPositionShared = true;
 
   constructor(
     private readonly axis: SyncAxis,
@@ -119,6 +123,10 @@ export class AxisSyncer {
 
   isInGroup(): boolean {
     return this.groupKey !== undefined;
+  }
+
+  sharesLegendPosition(): boolean {
+    return this.legendPositionShared;
   }
 
   setGroup(groupKey: PlotGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
@@ -143,6 +151,7 @@ export class AxisSyncer {
         groups[this.axis].delete(this.groupKey as PlotGroup);
       } else {
         AxisSyncer.updateNaturalRange(oldGroup, []);
+        AxisSyncer.forgetUnsharedLegendPosition(oldGroup);
       }
     }
 
@@ -250,14 +259,14 @@ export class AxisSyncer {
     // Return where the plots of our group have their legend, which our plot must adopt (e.g., when it joins a group
     // whose plots have had their legend moved using the context menu of one of them). If our group doesn't have that
     // setting yet (i.e. our plot is its first plot to ask), then it gets the given one (i.e. that of our plot). If we
-    // are not in a group, then return the given position.
+    // are not in a group or if our plot doesn't share its legend position, then return the given position.
     // Note: this is not part of SyncAxisState since it is not about an axis, but it is shared by the plots of an X axis
     //       synchronisation group (see the position of our legend in PlotWidget.vue), as is the hover tooltip setting
     //       (see groupHoverTooltip()).
 
     const group = this.group();
 
-    if (!group) {
+    if (!group || !this.legendPositionShared) {
       return position;
     }
 
@@ -269,18 +278,40 @@ export class AxisSyncer {
   setLegendPosition(position: PlotLegendPosition): void {
     // Our plot moved its legend to the given position (e.g., because the user chose so using its context menu), so keep
     // track of it, so that a plot that joins our group later on adopts it (see groupLegendPosition()), and tell the
-    // other plots in our group, if any, so that they do the same.
+    // other plots in our group that share their legend position, if any, so that they do the same. Nothing gets shared
+    // if our plot doesn't share its legend position.
 
     const group = this.group();
 
-    if (!group) {
+    if (!group || !this.legendPositionShared) {
       return;
     }
 
     group.legendPosition = position;
 
     for (const member of this.otherMembers(group)) {
-      member.handlers.onLegendPosition?.(position);
+      if (member.legendPositionShared) {
+        member.handlers.onLegendPosition?.(position);
+      }
+    }
+  }
+
+  setLegendPositionShared(shared: boolean): void {
+    // Have our plot share (or not) its legend position with the other plots in our group (e.g., so that plots that are
+    // stacked can have their legends on different sides while their X axes are synchronised). If it stops sharing it,
+    // then our group forgets its legend position if no other plot shares it (see Note #2 of groups).
+    // Note: our plot is to adopt the legend position of our group (see groupLegendPosition()) once it shares it again.
+
+    if (shared === this.legendPositionShared) {
+      return;
+    }
+
+    this.legendPositionShared = shared;
+
+    const group = this.group();
+
+    if (group && !shared) {
+      AxisSyncer.forgetUnsharedLegendPosition(group);
     }
   }
 
@@ -342,6 +373,14 @@ export class AxisSyncer {
     AxisSyncer.updateNaturalRange(group, [this]);
 
     return copiedRange(group.naturalRange);
+  }
+
+  private static forgetUnsharedLegendPosition(group: Group): void {
+    // Forget where the plots of the given group have their legend if none of them shares it (see Note #2 of groups).
+
+    if (![...group.members].some((member: AxisSyncer) => member.legendPositionShared)) {
+      group.legendPosition = undefined;
+    }
   }
 
   private static updateNaturalRange(group: Group, ignoredMembers: AxisSyncer[]): void {
