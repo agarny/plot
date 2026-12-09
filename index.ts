@@ -1,7 +1,7 @@
 // Our plotting component, which is our plot widget (see PlotWidget.vue), as well as the types that are needed to use it
 // (e.g., to provide it with some data or to handle its events).
 
-export type { PlotGroup } from './src/common/common';
+export type { PlotGroup, PlotLegendPosition } from './src/common/common';
 export type { IconName } from './src/common/icons';
 export type {
   ContextMenuAction,
@@ -22,7 +22,6 @@ export type {
   PlotCsvExportStartedEvent,
   PlotData,
   PlotImageExportEvent,
-  PlotLegendPosition,
   PlotLineStyle,
   PlotLineType,
   PlotMarkerStyle,

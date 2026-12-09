@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import type { PlotGroup } from './common';
+import type { PlotGroup, PlotLegendPosition } from './common';
 import type { Range } from './rangeUtils';
 import {
   AxisSyncer,
@@ -30,6 +30,7 @@ interface TestSyncer {
   logs: SyncAxisState[];
   hovers: (SyncHover | undefined)[];
   hoverTooltips: boolean[];
+  legendPositions: PlotLegendPosition[];
   nbOfNaturalRangeChanges: () => number;
 }
 
@@ -48,6 +49,7 @@ const testSyncer = (
   const logs: SyncAxisState[] = [];
   const hovers: (SyncHover | undefined)[] = [];
   const hoverTooltips: boolean[] = [];
+  const legendPositions: PlotLegendPosition[] = [];
   let nbOfNaturalRangeChanges = 0;
   const handlers: AxisSyncerHandlers = {
     onZoom: (zoomRange: Range | undefined, duration: number) => {
@@ -66,6 +68,9 @@ const testSyncer = (
     },
     onHoverTooltip: (shown: boolean) => {
       hoverTooltips.push(shown);
+    },
+    onLegendPosition: (position: PlotLegendPosition) => {
+      legendPositions.push(position);
     }
   };
   const syncer = new AxisSyncer(axis, handlers);
@@ -74,7 +79,15 @@ const testSyncer = (
 
   syncer.setGroup(group, state);
 
-  return { syncer, zooms, logs, hovers, hoverTooltips, nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges };
+  return {
+    syncer,
+    zooms,
+    logs,
+    hovers,
+    hoverTooltips,
+    legendPositions,
+    nbOfNaturalRangeChanges: () => nbOfNaturalRangeChanges
+  };
 };
 
 // sameRange().
@@ -105,8 +118,11 @@ describe('AxisSyncer', () => {
     plot.syncer.setLog({ zoomRange: undefined, log: true });
     plot.syncer.setHover({ x: 5, yFraction: 0.25 });
     plot.syncer.setHoverTooltip(false);
+    plot.syncer.setLegendPosition('top');
 
     expect(plot.hoverTooltips).toEqual([]);
+    expect(plot.legendPositions).toEqual([]);
+    expect(plot.syncer.groupLegendPosition('left')).toBe('left');
     expect(plot.syncer.naturalRange([3, 4])).toEqual([3, 4]);
     expect(plot.syncer.naturalRange(undefined)).toBeUndefined();
   });
@@ -509,6 +525,7 @@ describe('AxisSyncer', () => {
     expect(() => {
       plot1.syncer.setHover({ x: 5, yFraction: 0.25 });
       plot1.syncer.setHoverTooltip(false);
+      plot1.syncer.setLegendPosition('top');
     }).not.toThrow();
   });
 
@@ -571,6 +588,65 @@ describe('AxisSyncer', () => {
     const plot2 = testSyncer(group);
 
     expect(plot2.syncer.groupHoverTooltip(true)).toBe(true);
+  });
+
+  it('tells the other plots in its group where their legend is to be', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer(group);
+    const plot4 = testSyncer(Symbol('otherGroup'));
+
+    plot1.syncer.setLegendPosition('top');
+    plot2.syncer.setLegendPosition('left');
+
+    expect(plot1.legendPositions).toEqual(['left']);
+    expect(plot2.legendPositions).toEqual(['top']);
+    expect(plot3.legendPositions).toEqual(['top', 'left']);
+    expect(plot4.legendPositions).toEqual([]);
+  });
+
+  it('gives its legend position to a new group and gets that of an existing group', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group);
+    const plot3 = testSyncer();
+
+    expect(plot1.syncer.groupLegendPosition('bottom')).toBe('bottom');
+    expect(plot2.syncer.groupLegendPosition('right')).toBe('bottom');
+    expect(plot3.syncer.groupLegendPosition('right')).toBe('right');
+
+    plot2.syncer.setLegendPosition('top');
+
+    expect(plot1.syncer.groupLegendPosition('bottom')).toBe('top');
+
+    const plot4 = testSyncer(group);
+
+    expect(plot4.syncer.groupLegendPosition('right')).toBe('top');
+    expect(plot4.legendPositions).toEqual([]);
+  });
+
+  it('keeps the legend position of a group separate from that of its Y axis', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+    const plot2 = testSyncer(group, LINEAR, 'y');
+
+    plot1.syncer.setLegendPosition('top');
+
+    expect(plot2.legendPositions).toEqual([]);
+    expect(plot2.syncer.groupLegendPosition('left')).toBe('left');
+  });
+
+  it('forgets the legend position of a group once it is empty', () => {
+    const group = Symbol('group');
+    const plot1 = testSyncer(group);
+
+    plot1.syncer.setLegendPosition('top');
+    plot1.syncer.setGroup(undefined, LINEAR);
+
+    const plot2 = testSyncer(group);
+
+    expect(plot2.syncer.groupLegendPosition('right')).toBe('right');
   });
 
   it('keeps the natural range of a group right if a plot gives its own while being told about it', () => {

@@ -161,7 +161,14 @@
         <label class="demo-field">
           <span>Legend position</span>
           <select v-model="legendPosition">
-            <option v-for="(name, value) in LEGEND_POSITIONS" :key="value" :value="value">{{ name }}</option>
+            <option
+              v-for="(name, value) in LEGEND_POSITIONS"
+              :key="value"
+              :value="value"
+              :disabled="value === 'mixed' && linkedXAxes"
+            >
+              {{ name }}
+            </option>
           </select>
         </label>
         <label class="demo-field">
@@ -750,7 +757,15 @@ const instanceLegendPosition = (index: number): PlotLegendPosition => {
 };
 
 const onLegendPositionUpdated = (position: PlotLegendPosition, index: number): void => {
-  // Keep track of where the user moved the legend of the given instance using its context menu.
+  // Keep track of where the user moved the legend of the given instance using its context menu or, if the X axes of our
+  // instances are linked, where all our instances now have their legend (since they share it), so that our legend
+  // position says the same.
+
+  if (linkedXAxes.value) {
+    legendPosition.value = position;
+
+    return;
+  }
 
   instanceLegendPositions.value = datasets.value.map((_data, i) =>
     i === index ? position : instanceLegendPositions.value[i]
@@ -762,6 +777,16 @@ const onLegendPositionUpdated = (position: PlotLegendPosition, index: number): v
 
 vue.watch(legendPosition, () => {
   instanceLegendPositions.value = [];
+});
+
+// Stop mixing our legend positions when the X axes of our instances get linked, since our instances then share where
+// their legend is (hence the Mixed option being disabled), using the position that they would otherwise all take on,
+// i.e. that of our first instance, which is the first one to join our synchronisation group.
+
+vue.watch(linkedXAxes, (linked: boolean) => {
+  if (linked && legendPosition.value === 'mixed') {
+    legendPosition.value = instanceLegendPosition(0);
+  }
 });
 
 const allLegends = (): boolean => {
