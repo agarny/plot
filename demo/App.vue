@@ -9,6 +9,7 @@
           :live="liveRunning"
           :showLegend="instanceLegend(index)"
           :legendPosition="instanceLegendPosition(index)"
+          :syncLegendPosition="linkedLegendPositions"
           :customContextMenu="customContextMenu"
           :contextMenuItems="contextMenuItems"
           :xAxisAlign="alignedXAxes ? ALIGN_GROUP : undefined"
@@ -161,7 +162,14 @@
         <label class="demo-field">
           <span>Legend position</span>
           <select v-model="legendPosition">
-            <option v-for="(name, value) in LEGEND_POSITIONS" :key="value" :value="value">{{ name }}</option>
+            <option
+              v-for="(name, value) in LEGEND_POSITIONS"
+              :key="value"
+              :value="value"
+              :disabled="value === 'mixed' && sharedLegendPositions"
+            >
+              {{ name }}
+            </option>
           </select>
         </label>
         <label class="demo-field">
@@ -214,6 +222,10 @@
         <label class="demo-check">
           <input v-model="linkedHoverTooltips" type="checkbox" :disabled="!linkedXAxes" />
           Linked hover tooltips
+        </label>
+        <label class="demo-check">
+          <input v-model="linkedLegendPositions" type="checkbox" :disabled="!linkedXAxes" />
+          Linked legend positions
         </label>
       </details>
       <details class="demo-section" v-bind="sectionBindings('lines')">
@@ -340,6 +352,9 @@ const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instanc
 // Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered,
 // which the user can also change using the context menu of any of them (hence v-model:syncHoverTooltip).
 const linkedHoverTooltips = vue.ref<boolean>(true);
+// Whether our instances share where their legend is with the other instances, which X axis is linked to theirs (see
+// sharedLegendPositions).
+const linkedLegendPositions = vue.ref<boolean>(true);
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
 const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).
 const live = vue.ref<boolean>(false);
@@ -749,8 +764,21 @@ const instanceLegendPosition = (index: number): PlotLegendPosition => {
   );
 };
 
+// Whether our instances share where their legend is, i.e. whether their X axes and legend positions are linked, in
+// which case our legend positions cannot be mixed (hence the Mixed option being disabled then).
+
+const sharedLegendPositions = vue.computed<boolean>(() => linkedXAxes.value && linkedLegendPositions.value);
+
 const onLegendPositionUpdated = (position: PlotLegendPosition, index: number): void => {
-  // Keep track of where the user moved the legend of the given instance using its context menu.
+  // Keep track of where the user moved the legend of the given instance using its context menu or, if our instances
+  // share where their legend is, where all our instances now have their legend, so that our legend position says the
+  // same.
+
+  if (sharedLegendPositions.value) {
+    legendPosition.value = position;
+
+    return;
+  }
 
   instanceLegendPositions.value = datasets.value.map((_data, i) =>
     i === index ? position : instanceLegendPositions.value[i]
@@ -762,6 +790,21 @@ const onLegendPositionUpdated = (position: PlotLegendPosition, index: number): v
 
 vue.watch(legendPosition, () => {
   instanceLegendPositions.value = [];
+});
+
+// Have all our instances use the same legend position when they start sharing where their legend is (be it because
+// their X axes or their legend positions get linked), using the position that they would otherwise all take on, i.e.
+// that of our first instance, which is the first one to share it with our synchronisation group (e.g., Top if our
+// legend positions were mixed).
+// Note: we also forget where the user moved the legend of our instances, since an instance that adopts the legend
+//       position of our group only updates our legend position (see onLegendPositionUpdated()), which may already be
+//       that position, in which case its legendPosition prop would otherwise keep saying where the user moved it.
+
+vue.watch(sharedLegendPositions, (shared: boolean) => {
+  if (shared) {
+    legendPosition.value = instanceLegendPosition(0);
+    instanceLegendPositions.value = [];
+  }
 });
 
 const allLegends = (): boolean => {

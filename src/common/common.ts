@@ -8,6 +8,14 @@
 
 export type PlotGroup = string | symbol;
 
+/**
+ * Where the legend of the plot is, i.e. along which edge of the plot: above it (`'top'`) or below it (`'bottom'`), with
+ * its items centred and next to one another (wrapping onto several rows if needed), or to its left (`'left'`) or right
+ * (`'right'`), with its items one below the other.
+ */
+
+export type PlotLegendPosition = 'top' | 'left' | 'right' | 'bottom';
+
 // A method to format an error into a string.
 
 export const formatError = (error: unknown): string => {
