@@ -335,4 +335,78 @@ describe('MarginsAligner', () => {
     expect(plot2.aligner.sharedMargins()).toEqual({ start: 50, end: 60 });
     expect(plot3?.aligner.sharedMargins()).toEqual({ start: 50, end: 60 });
   });
+
+  it('tells whether its group has legends on both sides', () => {
+    // Our first plot has a legend on the left, which is only on one side, even once our second plot has one on the
+    // left too.
+
+    const group = Symbol('group');
+    const plot1 = testAligner(group);
+    const plot2 = testAligner(group);
+
+    plot1.aligner.setLegendSides({ start: true, end: false });
+    plot2.aligner.setLegendSides({ start: true, end: false });
+
+    expect(plot1.aligner.legendsOnBothSides()).toBe(false);
+    expect(plot2.aligner.legendsOnBothSides()).toBe(false);
+    expect(plot1.nbOfCalls()).toBe(0);
+    expect(plot2.nbOfCalls()).toBe(0);
+
+    // Our second plot moves its legend to the right, so our group has legends on both sides.
+
+    plot2.aligner.setLegendSides({ start: false, end: true });
+
+    expect(plot1.aligner.legendsOnBothSides()).toBe(true);
+    expect(plot2.aligner.legendsOnBothSides()).toBe(true);
+    expect(plot1.nbOfCalls()).toBe(1);
+    expect(plot2.nbOfCalls()).toBe(1);
+
+    // Telling our second plot the same sides again changes nothing.
+
+    plot2.aligner.setLegendSides({ start: false, end: true });
+
+    expect(plot1.nbOfCalls()).toBe(1);
+    expect(plot2.nbOfCalls()).toBe(1);
+
+    // Our second plot leaves our group, so our group has a legend on one side only again, and our second plot is no
+    // longer in a group.
+
+    plot2.aligner.setGroup(undefined);
+
+    expect(plot1.aligner.legendsOnBothSides()).toBe(false);
+    expect(plot2.aligner.legendsOnBothSides()).toBe(false);
+    expect(plot1.nbOfCalls()).toBe(2);
+    expect(plot2.nbOfCalls()).toBe(2);
+  });
+
+  it('has no legends on both sides if it is not in a group', () => {
+    const plot = testAligner();
+
+    plot.aligner.setLegendSides({ start: true, end: false });
+
+    expect(plot.aligner.legendsOnBothSides()).toBe(false);
+    expect(plot.nbOfCalls()).toBe(0);
+  });
+
+  it('tells whether its group has legends on both sides independently of its shared margins', () => {
+    // Our plots don't know their natural margins yet, but they already know whether they have legends on both sides,
+    // and our shared margins don't affect it once they are known.
+
+    const group = Symbol('group');
+    const plot1 = testAligner(group);
+    const plot2 = testAligner(group);
+
+    plot1.aligner.setLegendSides({ start: true, end: false });
+    plot2.aligner.setLegendSides({ start: false, end: true });
+
+    expect(plot1.aligner.sharedMargins()).toBeUndefined();
+    expect(plot1.aligner.legendsOnBothSides()).toBe(true);
+
+    plot1.aligner.setNaturalMargins({ start: 10, end: 20 });
+
+    expect(plot1.aligner.sharedMargins()).toEqual({ start: 10, end: 20 });
+    expect(plot2.aligner.sharedMargins()).toEqual({ start: 10, end: 20 });
+    expect(plot1.aligner.legendsOnBothSides()).toBe(true);
+    expect(plot2.aligner.legendsOnBothSides()).toBe(true);
+  });
 });

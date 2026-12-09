@@ -693,9 +693,11 @@ const props = withDefaults(
      * below the plot, it is as wide as the plot, less a small margin on both sides (rather than as wide as the plotting
      * area), with long trace names truncated, takes at most 40% of the height of the plot (and can be scrolled if it
      * needs more room), and is hidden if the plot is too short or too narrow for it to be useful. The legend is always
-     * on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side of the plot. It is
-     * used when the plot is created and whenever it changes. In between, the user can still move the legend using the
-     * context menu (use `v-model:legendPosition` to keep it in sync).
+     * on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side of the plot. In a
+     * group of aligned plots that have legends on both sides of their plotting areas (e.g., some on the left and others
+     * on the right, see `xAxisAlign` and `yAxisAlign`), each legend takes at most half as much room. It is used when
+     * the plot is created and whenever it changes. In between, the user can still move the legend using the context
+     * menu (use `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -1071,11 +1073,18 @@ let marginsUpdatePending = false;
 // legends also line up. Along our Y axis, our margins are our top margin (i.e. the space taken by our plot title, if it
 // is at the top) and our bottom margin (i.e. the space taken by our X axis and our plot title, if it is at the bottom),
 // with the space taken by our X axis also being shared on its own (as the inner part of our bottom margin), so that our
-// plot titles at the bottom also line up (see Margins in alignUtils.ts).
+// plot titles at the bottom also line up (see Margins in alignUtils.ts). Our margins aligners also tell us whether
+// the plots in the alignment group of each axis have legends on both sides of their plotting areas along that axis
+// (see Note #4 of the position and size of our legend).
 // Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
 //       changes (e.g., to our data).
 
+const groupLegendsOnBothSides = vue.reactive<Record<AxisKey, boolean>>({ x: false, y: false });
+
 const onSharedMarginsChanged = (): void => {
+  groupLegendsOnBothSides.x = marginsAligners.x.legendsOnBothSides();
+  groupLegendsOnBothSides.y = marginsAligners.y.legendsOnBothSides();
+
   if (!isUnmounted) {
     void vue.nextTick().then(() => {
       relayoutPlot();
@@ -1552,12 +1561,12 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          So, a plot that is too short for our legend doesn't get left with next to no plotting area.
 //          LEGEND_MIN_HEIGHT is the height of a row of items with a coarse pointer (see the legend-item class), but we
 //          also use it with a fine pointer (with which a row is shorter), so that our plotting area is never shorter
-//          than that either. The same goes for the height of our container as for its width in Note #1. These limits
-//          don't account for the margins that we may share with the other plots in our Y axis alignment group (see
-//          marginsAligners), which only get known once we have been laid out. Our legend is not as wide as our plotting
-//          area since its height would then depend on the width of our plotting area, which depends on the width of our
-//          Y axis, which depends on the height of our plotting area (see yAxisSize()), which depends on the height of
-//          our legend, i.e. our layout might never settle.
+//          than that either. The same goes for the height of our container as for its width in Note #1. Other than as
+//          in Note #4, these limits don't account for the margins that we may share with the other plots in our Y axis
+//          alignment group (see marginsAligners), which only get known once we have been laid out. Our legend is not as
+//          wide as our plotting area since its height would then depend on the width of our plotting area, which
+//          depends on the width of our Y axis, which depends on the height of our plotting area (see yAxisSize()),
+//          which depends on the height of our legend, i.e. our layout might never settle.
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
@@ -1568,6 +1577,14 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          below it, so that it gets clipped too rather than overlap our plotting area, X axis, or plot title.
 //          Otherwise, it remains within our container, i.e. above or below our plot, it is only as wide as the part of
 //          our plot that can be seen.
+// Note #4: if the plots in an alignment group have legends on both sides of their plotting areas (e.g., some on the
+//          left and others on the right in our X axis alignment group), then their shared margins include the legends
+//          on both sides. So, each of those legends is at most half as wide (or tall) as in Note #1 (or Note #2), so
+//          that together they take no more room than a single legend would, rather than leave next to no plotting area.
+//          We don't limit our legend using our shared margins since our legends would then depend on each other's size,
+//          so they could keep adjusting to each other (see Note #2 of updateMarginsAsync()). Instead, we only share the
+//          sides on which our legends are (see marginsAligners), which don't depend on their size, i.e. a legend that
+//          is hidden for lack of room still counts.
 
 // Where our legend is, i.e. what our legendPosition prop says (if it says something valid), unless the user has since
 // moved our legend using our context menu.
@@ -1611,11 +1628,18 @@ const legendBeforePlot = vue.computed<boolean>(
 const containerWidth = vue.ref<number>(0);
 const containerHeight = vue.ref<number>(0);
 
-const legendMaxWidth = vue.computed<number>(() => Math.floor(LEGEND_MAX_WIDTH_RATIO * containerWidth.value));
+const legendMaxWidth = vue.computed<number>(() => {
+  // Return the maximum width of our legend to the left or right of our plot (see Notes #1 and #4 above), or zero if we
+  // don't know the width of our container yet (in which case it is not limited).
+
+  const ratio = groupLegendsOnBothSides.x ? 0.5 * LEGEND_MAX_WIDTH_RATIO : LEGEND_MAX_WIDTH_RATIO;
+
+  return Math.floor(ratio * containerWidth.value);
+});
 const legendMaxHeight = vue.computed<number>(() => {
-  // Return the maximum height of our legend above or below our plot (see Note #2 above), or zero if there is no room
-  // for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet (in which
-  // case it is not limited).
+  // Return the maximum height of our legend above or below our plot (see Notes #2 and #4 above), or zero if there is
+  // no room for it (in which case it is hidden, see legendShown) or if we don't know the height of our container yet
+  // (in which case it is not limited).
 
   const plottingAreaAndLegendHeight =
     containerHeight.value -
@@ -1625,9 +1649,11 @@ const legendMaxHeight = vue.computed<number>(() => {
     LEGEND_INNER_MARGIN -
     LEGEND_OUTER_MARGIN;
 
+  const factor = groupLegendsOnBothSides.y ? 0.5 : 1;
+
   return Math.max(
     0,
-    Math.floor(Math.min(LEGEND_MAX_HEIGHT_RATIO * containerHeight.value, 0.5 * plottingAreaAndLegendHeight))
+    Math.floor(factor * Math.min(LEGEND_MAX_HEIGHT_RATIO * containerHeight.value, 0.5 * plottingAreaAndLegendHeight))
   );
 });
 
@@ -9886,6 +9912,20 @@ vue.watch(
   () => props.yAxisAlign,
   (yAxisAlign: PlotGroup | undefined) => {
     marginsAligners.y.setGroup(yAxisAlign);
+  },
+  { immediate: true }
+);
+
+// Tell our margins aligners the sides on which we have a legend, so that they can tell us whether the plots in our
+// alignment groups have legends on both sides (see Note #4 of the position and size of our legend).
+// Note: we don't check whether our legend is shown (see legendShown) since that depends on whether the plots in our
+//       alignment groups have legends on both sides.
+
+vue.watch(
+  () => (legendEnabled.value && legendItems.value.length > 0 ? currentLegendPosition.value : undefined),
+  (position: PlotLegendPosition | undefined) => {
+    marginsAligners.x.setLegendSides({ start: position === 'left', end: position === 'right' });
+    marginsAligners.y.setLegendSides({ start: position === 'top', end: position === 'bottom' });
   },
   { immediate: true }
 );
