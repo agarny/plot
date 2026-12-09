@@ -779,13 +779,17 @@ vue.watch(legendPosition, () => {
   instanceLegendPositions.value = [];
 });
 
-// Stop mixing our legend positions when the X axes of our instances get linked, since our instances then share where
-// their legend is (hence the Mixed option being disabled), using the position that they would otherwise all take on,
-// i.e. that of our first instance, which is the first one to join our synchronisation group.
+// Have all our instances use the same legend position when their X axes get linked, since they then share where their
+// legend is (hence the Mixed option being disabled), using the position that they would otherwise all take on, i.e.
+// that of our first instance, which is the first one to join our synchronisation group.
+// Note: we also forget where the user moved the legend of our instances, since an instance that adopts the legend
+//       position of our group only updates our legend position (see onLegendPositionUpdated()), which may already be
+//       that position, in which case its legendPosition prop would otherwise keep saying where the user moved it.
 
 vue.watch(linkedXAxes, (linked: boolean) => {
-  if (linked && legendPosition.value === 'mixed') {
+  if (linked) {
     legendPosition.value = instanceLegendPosition(0);
+    instanceLegendPositions.value = [];
   }
 });
 
