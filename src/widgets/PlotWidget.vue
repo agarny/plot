@@ -795,10 +795,11 @@ const emit = defineEmits<{
    */
   'update:showLegend': [shown: boolean];
   /**
-   * The legend has moved, be it because the user moved it using the context menu of the plot or of another plot of its
-   * X axis synchronisation group, because the `legendPosition` prop of another plot of its group changed, or because
-   * the plot joined a group whose legend position differs (or started sharing its legend position with its group, see
-   * `syncLegendPosition`), so that the `legendPosition` prop can say the same (e.g., using `v-model:legendPosition`).
+   * The legend has moved, be it because the user moved it using the context menu of the plot or, if the plot shares its
+   * legend position with its X axis synchronisation group (see `syncLegendPosition`), because the legend of another
+   * plot of its group that shares its own got moved (using the context menu of that plot or its `legendPosition` prop)
+   * or because the plot adopted the legend position of its group (when joining it or when starting to share its legend
+   * position with it), so that the `legendPosition` prop can say the same (e.g., using `v-model:legendPosition`).
    */
   'update:legendPosition': [position: PlotLegendPosition];
   /**
