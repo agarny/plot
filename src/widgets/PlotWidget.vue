@@ -4418,7 +4418,11 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
     onLegendPosition:
       axisKey === 'x'
         ? (position: PlotLegendPosition) => {
-            if (!isUnmounted) {
+            // Our legend position only comes from our group if it changes, so that our legend stays where we put it if
+            // another plot of our group picks the same position (e.g., using its context menu), see Note #3 of
+            // currentLegendPosition.
+
+            if (!isUnmounted && position !== currentLegendPosition.value) {
               legendPositionSetting.value = position;
               legendPositionFromGroup = true;
             }
