@@ -802,7 +802,7 @@ const TICK_FONT_SIZE = 11; // Font size of our tick labels.
 const TITLE_FONT_SIZE = 13; // Font size of our axis titles.
 const LEGEND_FONT_SIZE = 12; // Font size of our legend items.
 const LEGEND_INNER_MARGIN = 8; // Margin between our legend and what is next to it towards our plotting area.
-const LEGEND_OUTER_MARGIN = 8; // Margin between our legend and the edge of our container.
+const LEGEND_OUTER_MARGIN = 8; // Minimum margin between our legend and the outer edge of the space that it takes.
 const X_TICK_LABEL_LEFT_MARGIN = 8; // Minimum gap between our first X tick label and the left edge of our container.
 const X_TICK_LABEL_RIGHT_MARGIN = 8; // Minimum gap between our last X tick label and the right edge of our container.
 const LEGEND_MAX_WIDTH_RATIO = 0.4; // Maximum width of our legend, relative to the width of our container.
@@ -10232,9 +10232,10 @@ vue.watch(
   }
 
   /**
-   * Note: our legend items are buttons (see our template), which we style like the rest of our legend (and which take
-   *       the whole width of our legend, so that their hover background is as wide as our legend). Their focus ring is
-   *       drawn inside them since our legend would otherwise clip it (since it can scroll).
+   * Note: our legend items are buttons (see our template), which we style like the rest of our legend (and which, to
+   *       the left or right of our plot, take the whole width of our legend, so that their hover background is as wide
+   *       as our legend). Their focus ring is drawn inside them since our legend would otherwise clip it (since it can
+   *       scroll).
    */
 
   .legend-item {
