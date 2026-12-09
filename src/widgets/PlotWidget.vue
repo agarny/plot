@@ -10131,6 +10131,7 @@ vue.watch(
   .legend-anchor {
     display: contents;
   }
+
   .legend {
     position: absolute;
     z-index: 2;
