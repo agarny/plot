@@ -3509,7 +3509,8 @@ const autoRange = (u: uPlot, axisKey: AxisKey, min: number, max: number, givenRa
   return res ?? [givenMin ?? min, givenMax ?? max];
 };
 
-// Whether our last autorange of an axis fell back to a tight range since our axis had no length (see autoRange()).
+// Whether the current range of an axis comes from an autorange that fell back to a tight range since the axis had no
+// length (see autoRange() and scaleRange()).
 
 const lengthlessAutoRanges: Record<AxisKey, boolean> = { x: false, y: false };
 
@@ -3622,6 +3623,12 @@ const naturalRange = (u: uPlot, axisKey: AxisKey): Range => {
 
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
   return (u: uPlot): Range => {
+    // Forget whether our last autorange of the axis fell back to a tight range for lack of length, since we are about
+    // to give the axis a new range, which may not come from an autorange (e.g., if the axis is zoomed into or if both
+    // ends of its range are given), in which case there is no autorange to redo (see lengthlessAutoRanges).
+
+    lengthlessAutoRanges[axisKey] = false;
+
     // If the axis is being animated, then we use its animated range (e.g., if our data gets updated while we are
     // animating a zoom, see animateScales()).
 
