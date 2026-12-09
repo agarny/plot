@@ -1561,10 +1561,13 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // Note #3: our legend is always on the outer side of our plot title, if they are on the same side of our plot. To the
 //          right of our plotting area, it is next to our plot title (or to the space that we leave for that of the
 //          other plots in our X axis alignment group, see rightTitleSpace()), so that our legends line up. Elsewhere,
-//          it is at the edge of our plot, which is that of our container (so that our legends also line up, as long as
-//          our containers do), unless our plot had to be made taller than our container (see our setSize hook in
-//          createPlot()). In that case, our legend, if it is below our plot, gets clipped (like whatever else doesn't
-//          fit in our container) rather than overlap our X axis or plot title.
+//          it is at the edge of our container (so that our legends also line up, as long as our containers do) and,
+//          above or below our plot, it is as wide as our container (see Note #2). Our plot may, however, have had to be
+//          made wider or taller than our container (see our setSize hook in createPlot()), in which case whatever
+//          doesn't fit in our container gets clipped. Our legend then follows our plot if it is to the right of or
+//          below it, so that it gets clipped too rather than overlap our plotting area, X axis, or plot title.
+//          Otherwise, it remains within our container, i.e. above or below our plot, it is only as wide as the part of
+//          our plot that can be seen.
 
 // Where our legend is, i.e. what our legendPosition prop says (if it says something valid), unless the user has since
 // moved our legend using our context menu.
