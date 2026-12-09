@@ -381,6 +381,12 @@ export interface PlotMarkerStyle {
 
 export type PlotTitlePosition = 'top' | 'left' | 'right' | 'bottom';
 
+// Where the legend of the plot is (see PlotLegendPosition in common.ts, where it lives since our synchronisation
+// utilities also need it), which we also export from here, like our other types, so that code that imports it from here
+// keeps working.
+
+export type { PlotLegendPosition } from '../common/common';
+
 /**
  * The labels of some values of an axis (e.g., times, dates, or categories), i.e. the text (`texts[i]`) of each value
  * (`values[i]`). They are plain text (i.e. not HTML). A value that is not finite is ignored, as is any label of a value
