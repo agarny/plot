@@ -9438,16 +9438,16 @@ const createPlot = (width: number, height: number): void => {
               // isn't already.
 
               const pxRatio = uPlot.pxRatio;
-              const plotWidth = u.bbox.width / pxRatio;
-              const plotHeight = u.bbox.height / pxRatio;
+              const areaWidth = u.bbox.width / pxRatio;
+              const areaHeight = u.bbox.height / pxRatio;
 
-              if (plotWidth >= 1 && plotHeight >= 1) {
+              if (areaWidth >= 1 && areaHeight >= 1) {
                 return undefined;
               }
 
               return {
-                width: Math.ceil(u.width + Math.max(0, 1 - plotWidth)),
-                height: Math.ceil(u.height + Math.max(0, 1 - plotHeight))
+                width: Math.ceil(u.width + Math.max(0, 1 - areaWidth)),
+                height: Math.ceil(u.height + Math.max(0, 1 - areaHeight))
               };
             };
 
