@@ -694,22 +694,24 @@ const props = withDefaults(
      * on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side of the plot. In a
      * group of aligned plots that have legends on both sides of their plotting areas (e.g., some on the left and others
      * on the right, see `xAxisAlign` and `yAxisAlign`), each legend takes at most half as much room. It is used when
-     * the plot is created (unless the plot joins an X axis synchronisation group that already has some plots, in which
-     * case it takes on the legend position of the group, see `xAxisSync` and `syncLegendPosition`) and whenever it
-     * changes (in which case the plots of its X axis synchronisation group, if any, do the same, as if the user had
-     * moved the legend using the context menu). In between, the user can still move the legend using the context menu,
-     * which moves the legends of all the plots of the X axis synchronisation group, if any (use
-     * `v-model:legendPosition` to keep it in sync).
+     * the plot is created (unless the plot shares its legend position with an X axis synchronisation group that already
+     * has some plots that share theirs, in which case it takes on their legend position, see `xAxisSync` and
+     * `syncLegendPosition`) and whenever it changes (in which case the plots with which it shares its legend position,
+     * if any, do the same, as if the user had moved the legend using the context menu). In between, the user can still
+     * move the legend using the context menu, which also moves the legends of the plots with which it shares its legend
+     * position, if any (use `v-model:legendPosition` to keep it in sync).
      */
     legendPosition?: PlotLegendPosition;
     /**
      * Whether to share our legend position with the other plots of our X axis synchronisation group (see `xAxisSync`)
-     * that also share theirs (`true` by default), i.e. whether moving our legend moves theirs, and the other way round.
-     * Not sharing it lets synchronised plots have their legends on different sides (e.g., some on the left and others
-     * on the right). A plot that starts sharing its legend position (be it when it joins a group or when this prop
-     * becomes `true`) adopts that of the plots of its group that already share theirs, if any, or gives them its own
-     * otherwise (as for `syncHoverTooltip`), unless its `legendPosition` prop changes at the same time, in which case
-     * the plots of its group adopt its new legend position.
+     * that also share theirs (`false` by default, so that each plot of the group keeps its own `legendPosition`), i.e.
+     * whether moving our legend moves theirs, and the other way round. Sharing it lets synchronised plots keep their
+     * legends on the same side (e.g., so that the legends of stacked plots line up), while not sharing it lets them
+     * have their legends on different sides (e.g., some on the left and others on the right). A plot that starts
+     * sharing its legend position (be it when it joins a group or when this prop becomes `true`) adopts that of the
+     * plots of its group that already share theirs, if any, or gives them its own otherwise (as for
+     * `syncHoverTooltip`), unless its `legendPosition` prop changes at the same time, in which case the plots of its
+     * group adopt its new legend position.
      */
     syncLegendPosition?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -753,7 +755,7 @@ const props = withDefaults(
     legendPosition: 'right',
     theme: 'system',
     syncHoverTooltip: true,
-    syncLegendPosition: true,
+    syncLegendPosition: false,
     customContextMenu: false,
     levelOfDetail: true,
     live: false
@@ -1617,12 +1619,13 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          prop when it got created), a plot that leaves our group keeps it, and our legendPosition prop changing at
 //          the same time as our xAxisSync (or syncLegendPosition) prop gives our new group our new legend position (see
 //          legendPositionPropPending). We only share a valid legend position (see currentLegendPosition).
-// Note #3: unlike whether we show our hover tooltip when another plot of our group is hovered, our legend position
-//          doesn't have to be shared with our group (see our syncLegendPosition prop), e.g., so that plots that are
-//          stacked can have their legends on different sides while their X axes are synchronised. Our group then
-//          neither gives us its legend position nor gets ours, and it forgets its legend position once none of its
-//          plots share it anymore (see Note #2 of groups in syncUtils.ts), so that a plot that starts sharing its
-//          legend position then doesn't adopt the one that its group had before.
+// Note #3: unlike whether we show our hover tooltip when another plot of our group is hovered, our legend position is
+//          only shared with our group if our syncLegendPosition prop says so, which it doesn't by default, so that
+//          plots that are in a group keep the legend position that their parent gives them (e.g., so that stacked plots
+//          can have their legends on different sides while their X axes are synchronised). Otherwise, our group neither
+//          gives us its legend position nor gets ours, and it forgets its legend position once none of its plots share
+//          it anymore (see Note #2 of groups in syncUtils.ts), so that a plot that starts sharing its legend position
+//          then doesn't adopt the one that its group had before.
 
 const LEGEND_POSITIONS: PlotLegendPosition[] = ['top', 'left', 'right', 'bottom'];
 
@@ -1635,8 +1638,9 @@ const currentLegendPosition = vue.computed<PlotLegendPosition>(() =>
 let legendPositionPropPending = false;
 
 const setLegendPosition = (position: PlotLegendPosition): void => {
-  // Move our legend to the given position, and have the other plots of our X axis synchronisation group do the same,
-  // since the user most likely wants it for the whole group (e.g., to have the legends of stacked plots line up).
+  // Move our legend to the given position, and have the plots of our X axis synchronisation group with which we share
+  // our legend position, if any, do the same (see Note #3 of currentLegendPosition), since the user then most likely
+  // wants it for the whole group (e.g., to have the legends of stacked plots line up).
 
   legendPositionSetting.value = position;
 
