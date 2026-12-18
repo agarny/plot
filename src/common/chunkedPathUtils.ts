@@ -63,13 +63,11 @@ export const createChunkedPath = <T extends ChunkablePath>(
   let polylineLength = 0; // Length of our current polyline, up to its last point.
   let lastSegmentLength = 0; // Length of the last segment of our current polyline.
 
-  const newPathIfNeeded = (isNeeded: boolean = false): void => {
-    // Create a new path if needed or if our current one is full, carrying on from the last segment of our current
-    // polyline, if any (see Note #1 above), i.e. from where that segment starts along our polyline (see Note #3 above).
-
-    if (!isNeeded && nbOfPoints < maxPoints) {
-      return;
-    }
+  const startNewPath = (): void => {
+    // Create a new path, carrying on from the last segment of our current polyline, if any (see Note #1 above), i.e.
+    // from where that segment starts along our polyline (see Note #3 above).
+    // Note: we only get called when a new path is needed (rather than be the one to check whether it is), so that
+    //       adding a point to our current path is as fast as possible.
 
     path = newPath();
     nbOfPoints = 0;
@@ -99,11 +97,13 @@ export const createChunkedPath = <T extends ChunkablePath>(
     dashOffsets,
     moveTo: (x: number, y: number) => {
       // We start a new polyline, so we have nothing to carry on from if we need a new path, which we do if our current
-      // path has a dash offset (see Note #3 above).
+      // path is full or if it has a dash offset (see Note #3 above).
 
       nbOfPolylinePoints = 0;
 
-      newPathIfNeeded(dashOffsets[dashOffsets.length - 1] !== 0);
+      if (nbOfPoints >= maxPoints || dashOffsets[dashOffsets.length - 1] !== 0) {
+        startNewPath();
+      }
 
       path.moveTo(x, y);
 
@@ -114,7 +114,11 @@ export const createChunkedPath = <T extends ChunkablePath>(
       polylineLength = 0;
     },
     lineTo: (x: number, y: number) => {
-      newPathIfNeeded();
+      // We need a new path if our current one is full.
+
+      if (nbOfPoints >= maxPoints) {
+        startNewPath();
+      }
 
       path.lineTo(x, y);
 

@@ -7889,18 +7889,26 @@ const linearPathPoints = (
 
   tracePoints[seriesIndex - 1] = { xValues, yValues, count };
 
-  if (!props.levelOfDetail || count <= minNbOfPoints || !(xFactor > 0) || !Number.isFinite(xFactor)) {
+  if (!props.levelOfDetail || !(xFactor > 0) || !Number.isFinite(xFactor)) {
     return res;
   }
 
   // Update our level of detail, from the first point that may have changed.
+  // Note: we do this however few points our trace has, since our level of detail is what tells us whether our X values
+  //       are sorted, in which case we only go through our visible points (see below), i.e. panning and zooming a trace
+  //       that we are zoomed into doesn't cost O(number of points) (e.g., 30 noisy traces of 10,000 points of which 1%
+  //       are visible get panned about 4.5 times faster in Chrome and 2.5 times faster in Firefox).
 
   const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
 
   // Only go through the points that keep our trace within our tolerance of what it would otherwise look like, if our X
-  // values are not sorted (see Note #5 above).
+  // values are not sorted (see Note #5 above) and if we have many points.
 
   if (lod.sortedLength < count) {
+    if (count <= minNbOfPoints) {
+      return res;
+    }
+
     const level = selectedPathLevel(seriesIndex - 1, xValues, yValues, count, area);
 
     return level ? selectionPoints(xValues, yValues, level.indices, 0, level.count, false) : res;
@@ -8134,37 +8142,59 @@ const strokeTrace = (
     }
 
     // Build our path, either as paths that we keep, or stroking it as we go if it may have too many points to be
-    // stroked in one go, which is always the case if we dash our trace ourselves since our path then gets the points
-    // of our dashes (see Note #4 of dashedPathUtils.ts).
+    // stroked in one go. If we dash our trace ourselves, then we only add to our path the dashes that can be seen, i.e.
+    // those that are in our plotting area, give or take the width of our line (see Note #3 of dashedPathUtils.ts). Our
+    // path then gets the points of our dashes, i.e. many more points than we go through, so our dashed path is the one
+    // to tell us when it needs another path (see Note #4 of dashedPathUtils.ts), which it does at the very same places
+    // whether we keep our paths or not, i.e. either way, our trace looks the very same (see Note #5 of
+    // dashedPathUtils.ts).
 
-    const keptPath = tracePaths ? createChunkedPath(() => new Path2D(), maxPathPoints, isContextDashed) : undefined;
+    const keptPath =
+      tracePaths && !dashesTrace ? createChunkedPath(() => new Path2D(), maxPathPoints, isContextDashed) : undefined;
+    const keptDashPaths: Path2D[] = [];
     const strokedPath =
-      !keptPath && (dashesTrace || nbOfDrawnPoints > maxPathPoints)
+      !tracePaths && !dashesTrace && nbOfDrawnPoints > maxPathPoints
         ? createStrokedPath(context, maxPathPoints, isContextDashed)
         : undefined;
+    let nbOfDashStrokes = 0;
 
-    if (!keptPath && !strokedPath) {
+    const nextDashPath = tracePaths
+      ? (): Path2D => {
+          const dashPath = new Path2D();
+
+          keptDashPaths.push(dashPath);
+
+          return dashPath;
+        }
+      : (): CanvasRenderingContext2D => {
+          context.stroke();
+          context.beginPath();
+
+          ++nbOfDashStrokes;
+
+          return context;
+        };
+
+    if (!tracePaths && !strokedPath) {
       context.beginPath();
     }
 
-    // Dash our trace ourselves, if needed, i.e. only add to our path the dashes that can be seen, i.e. those that are
-    // in our plotting area, give or take the width of our line (see Note #3 of dashedPathUtils.ts).
-
-    const path = keptPath ?? strokedPath ?? context;
     const lineWidth = lineStyle.thickness * area.pxRatio;
     const dashMargin = lineWidth + 1;
 
     const simplifiedPath = new SimplifiedPath(
       dashesTrace
         ? new DashedPath(
-            path,
+            tracePaths ? nextDashPath() : context,
             dash,
             area.left - dashMargin,
             area.top - dashMargin,
             area.left + area.width + dashMargin,
-            area.top + area.height + dashMargin
+            area.top + area.height + dashMargin,
+            maxPathPoints,
+            nextDashPath
           )
-        : path,
+        : (keptPath ?? strokedPath ?? context),
       points.simplify ? SIMPLIFIED_PATH_TOLERANCE : 0,
       SMOOTH_TRACE_RATIO * nbOfDrawnPoints
     );
@@ -8176,10 +8206,10 @@ const strokeTrace = (
     // Stroke our paths, if we keep them, or our path (or what is left of it), in which case we leave uPlot's context
     // without it (so that it doesn't hold on to its memory until uPlot draws something else).
 
-    if (tracePaths && keptPath) {
-      tracePaths.paths = keptPath.paths;
+    if (tracePaths) {
+      tracePaths.paths = keptPath?.paths ?? keptDashPaths;
       tracePaths.dash = isContextDashed ? dash : [];
-      tracePaths.dashOffsets = keptPath.dashOffsets;
+      tracePaths.dashOffsets = keptPath?.dashOffsets ?? [];
 
       strokeTracePaths(context, tracePaths);
 
@@ -8190,7 +8220,7 @@ const strokeTrace = (
       context.stroke();
       context.beginPath();
 
-      ++nbOfDrawnPaths;
+      nbOfDrawnPaths += nbOfDashStrokes + 1;
     }
 
     if (isDirectlyDashed) {
@@ -8318,15 +8348,10 @@ const markerPoints = (
   let index0 = 0;
   let index1 = count - 1;
 
-  // Only go through our visible points, if our X values are sorted.
+  // Only go through our visible points, if our X values are sorted, however few points our trace has (see
+  // linearPathPoints()).
 
-  if (
-    seriesIndex !== undefined &&
-    props.levelOfDetail &&
-    count > levelOfDetailUtils.MIN_POINTS_PER_COLUMN * (Math.ceil(width) + 1) &&
-    xFactor > 0 &&
-    Number.isFinite(xFactor)
-  ) {
+  if (seriesIndex !== undefined && props.levelOfDetail && xFactor > 0 && Number.isFinite(xFactor)) {
     const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
 
     if (lod.sortedLength >= count) {

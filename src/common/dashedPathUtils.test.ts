@@ -6,27 +6,50 @@ import { DashedPath } from './dashedPathUtils';
 
 // Some helpers.
 
-type Command = ['M' | 'L', number, number];
+type Command = ['M' | 'L' | 'E', number, number];
 type Area = [left: number, top: number, right: number, bottom: number];
 type Piece = [x1: number, y1: number, x2: number, y2: number];
 
 const EVERYWHERE: Area = [-1e9, -1e9, 1e9, 1e9];
 const MIN_PIECE_LENGTH = 1e-6;
 
-const dashedCommands = (commands: Command[], dash: number[], area: Area = EVERYWHERE): Command[] => {
+const dashedCommands = (
+  commands: Command[],
+  dash: number[],
+  area: Area = EVERYWHERE,
+  maxNbOfPoints?: number
+): Command[] => {
   // Return what gets added to a path when the given commands get dashed using the given dash pattern, in the given
-  // area.
+  // area, and when another path gets asked for (as an 'E' command, i.e. the path that we had is ended), if a path may
+  // only have the given number of points.
+  // Note: every path that gets asked for is a new one, which is the only one that may then be added to.
 
   const res: Command[] = [];
-  const path: ChunkablePath = {
-    moveTo: (x: number, y: number) => {
-      res.push(['M', x, y]);
-    },
-    lineTo: (x: number, y: number) => {
-      res.push(['L', x, y]);
-    }
+  let nbOfPaths = 0;
+  const newPath = (): ChunkablePath => {
+    const pathNb = ++nbOfPaths;
+
+    return {
+      moveTo: (x: number, y: number) => {
+        expect(pathNb).toBe(nbOfPaths);
+
+        res.push(['M', x, y]);
+      },
+      lineTo: (x: number, y: number) => {
+        expect(pathNb).toBe(nbOfPaths);
+
+        res.push(['L', x, y]);
+      }
+    };
   };
-  const dashedPath = new DashedPath(path, dash, ...area);
+  const dashedPath =
+    maxNbOfPoints === undefined
+      ? new DashedPath(newPath(), dash, ...area)
+      : new DashedPath(newPath(), dash, ...area, maxNbOfPoints, () => {
+          res.push(['E', 0, 0]);
+
+          return newPath();
+        });
 
   for (const [command, x, y] of commands) {
     if (command === 'M') {
@@ -48,6 +71,10 @@ const pieces = (commands: Command[]): Piece[] => {
   let y = 0;
 
   for (const [command, commandX, commandY] of commands) {
+    if (command === 'E') {
+      continue;
+    }
+
     if (command === 'L' && Math.hypot(commandX - x, commandY - y) >= MIN_PIECE_LENGTH) {
       res.push([x, y, commandX, commandY]);
     }
@@ -426,6 +453,165 @@ describe('DashedPath', () => {
         ['L', 100, 5]
       ]
     );
+  });
+
+  it('carries on in another path before a dash once its path has nearly as many points as it may have', () => {
+    // Note: a path may have 8 points, so we carry on in another one before a dash from 7 points.
+
+    expectSameCommands(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 100, 0]
+        ],
+        [10, 5],
+        EVERYWHERE,
+        8
+      ),
+      [
+        ['M', 0, 0],
+        ['L', 10, 0],
+        ['M', 15, 0],
+        ['L', 25, 0],
+        ['M', 30, 0],
+        ['L', 40, 0],
+        ['M', 45, 0],
+        ['L', 55, 0],
+        ['E', 0, 0],
+        ['M', 60, 0],
+        ['L', 70, 0],
+        ['M', 75, 0],
+        ['L', 85, 0],
+        ['M', 90, 0],
+        ['L', 100, 0]
+      ]
+    );
+
+    // Likewise before the first dash of a polyline (here, a path may have 5 points, i.e. another one from 4 points).
+
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 5, 0],
+          ['M', 0, 10],
+          ['L', 5, 10],
+          ['M', 0, 20],
+          ['L', 5, 20]
+        ],
+        [10, 5],
+        EVERYWHERE,
+        5
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 5, 0],
+      ['M', 0, 10],
+      ['L', 5, 10],
+      ['E', 0, 0],
+      ['M', 0, 20],
+      ['L', 5, 20]
+    ]);
+  });
+
+  it('carries on in another path within a dash that has as many points as its path may have', () => {
+    // Note: the dash carries on from where it was in the path that we had.
+
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 1, 0],
+          ['L', 2, 0],
+          ['L', 3, 0],
+          ['L', 4, 0],
+          ['L', 5, 0]
+        ],
+        [100, 5],
+        EVERYWHERE,
+        4
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 1, 0],
+      ['L', 2, 0],
+      ['L', 3, 0],
+      ['E', 0, 0],
+      ['M', 3, 0],
+      ['L', 4, 0],
+      ['L', 5, 0]
+    ]);
+  });
+
+  it('carries on in another path even if its dash pattern cannot be used', () => {
+    // Note: a path may have 8 points, so we carry on in another one before a polyline from 7 points, and it may then
+    //       have 3 points, so we carry on in another one as soon as a polyline has 3 points, from its last point.
+
+    const commands: Command[] = [
+      ['M', 0, 0],
+      ['L', 1, 0],
+      ['L', 2, 0],
+      ['M', 0, 10],
+      ['L', 1, 10],
+      ['M', 0, 20],
+      ['L', 1, 20],
+      ['M', 0, 30],
+      ['L', 1, 30]
+    ];
+
+    expect(dashedCommands(commands, [], EVERYWHERE, 8)).toEqual([
+      ['M', 0, 0],
+      ['L', 1, 0],
+      ['L', 2, 0],
+      ['M', 0, 10],
+      ['L', 1, 10],
+      ['M', 0, 20],
+      ['L', 1, 20],
+      ['E', 0, 0],
+      ['M', 0, 30],
+      ['L', 1, 30]
+    ]);
+    expect(dashedCommands(commands.slice(0, 5), [], EVERYWHERE, 3)).toEqual([
+      ['M', 0, 0],
+      ['L', 1, 0],
+      ['L', 2, 0],
+      ['E', 0, 0],
+      ['M', 2, 0],
+      ['M', 0, 10],
+      ['L', 1, 10],
+      ['E', 0, 0],
+      ['M', 1, 10]
+    ]);
+  });
+
+  it('adds the same dashes however many points a path may have, and never more points than that', () => {
+    const random = randomGenerator(1234);
+
+    for (let i = 0; i < 200; ++i) {
+      const area: Area = [0, 0, 100, 60];
+      const dash = Array.from({ length: 2 * (1 + Math.floor(3 * random())) }, () => 0.5 + 20 * random() * random());
+      const maxNbOfPoints = 3 + Math.floor(40 * random() * random());
+      const commands: Command[] = [];
+
+      for (let j = 0, nbOfCommands = 2 + Math.floor(80 * random()); j < nbOfCommands; ++j) {
+        commands.push([
+          j === 0 || random() < 0.1 ? 'M' : 'L',
+          -20 + 140 * random(),
+          random() < 0.5 ? 30 + 2 * random() : -20 + 100 * random()
+        ]);
+      }
+
+      const splitCommands = dashedCommands(commands, dash, area, maxNbOfPoints);
+      let nbOfPoints = 0;
+
+      for (const [command] of splitCommands) {
+        nbOfPoints = command === 'E' ? 0 : nbOfPoints + 1;
+
+        expect(nbOfPoints).toBeLessThanOrEqual(maxNbOfPoints);
+      }
+
+      expectSamePieces(pieces(splitCommands), pieces(dashedCommands(commands, dash, area)));
+    }
   });
 
   it('adds the same dashes as if it went through all of them', () => {
