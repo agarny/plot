@@ -18,6 +18,14 @@
 //          that a polyline that carries on in a new path keeps its dash pattern. A dash offset applies to all the
 //          polylines of a path, so a polyline that starts in a path that has a dash offset gets a new path, so that its
 //          dash pattern starts from the beginning, as it would if our polylines were in one path.
+// Note #4: our paths may be the current path of a canvas context, one after the other (see createStrokedPath()), i.e.
+//          each of them gets stroked (with its dash offset, if we keep track of it) before the next one is begun. This
+//          is how PlotWidget.vue draws its traces, rather than using Path2D objects, since the memory of a Path2D
+//          object only gets released once it has been garbage collected, which a browser only does every so often since
+//          it doesn't know how big it is (e.g., drawing three traces of 100,000 points 60 times a second using Path2D
+//          objects has Chrome use about 350 MB more every second, i.e. several gigabytes before they get collected,
+//          which may crash our page). The current path of a canvas context is reused instead, i.e. it needs no garbage
+//          collection (and it is also slightly faster to build and stroke).
 
 export const MAX_PATH_POINTS = 1_000_000;
 
@@ -122,6 +130,78 @@ export const createChunkedPath = <T extends ChunkablePath>(
       previousY = lastY;
       lastX = x;
       lastY = y;
+    }
+  };
+};
+
+// A canvas context (or anything like it), as far as createStrokedPath() is concerned.
+
+export interface StrokableContext extends ChunkablePath {
+  lineDashOffset: number;
+  beginPath: () => void;
+  stroke: () => void;
+}
+
+export interface StrokedPath extends ChunkablePath {
+  end: () => number; // Stroke what is left of our path, and return the number of times that we have stroked.
+}
+
+export const createStrokedPath = (
+  context: StrokableContext,
+  maxNbOfPoints: number = MAX_PATH_POINTS,
+  tracksDashOffsets: boolean = false
+): StrokedPath => {
+  // Return a path that adds its points to the current path of the given context, which gets stroked and begun again
+  // whenever it has the given number of points (see createChunkedPath() and Note #4 above), with its dash offset, if
+  // requested (see Note #3 above), and once more when our path is ended (see end()), which must therefore be called
+  // once all of our points have been added.
+  // Note: this leaves the given context with an empty current path and, if requested, with the dash offset of our last
+  //       stroke.
+
+  let nbOfStrokes = 0;
+  let hasPath = false;
+
+  const stroke = (): void => {
+    // Stroke the current path of our context, which has the dash offset that we last kept track of.
+
+    if (tracksDashOffsets) {
+      context.lineDashOffset = chunkedPath.dashOffsets[chunkedPath.dashOffsets.length - 1] as number;
+    }
+
+    context.stroke();
+
+    ++nbOfStrokes;
+  };
+
+  const chunkedPath = createChunkedPath(
+    () => {
+      // Stroke our current path, if any, before beginning a new one.
+      // Note: this gets called before the dash offset of our new path is kept track of, i.e. the dash offset that we
+      //       last kept track of is that of our current path.
+
+      if (hasPath) {
+        stroke();
+      }
+
+      context.beginPath();
+
+      hasPath = true;
+
+      return context;
+    },
+    maxNbOfPoints,
+    tracksDashOffsets
+  );
+
+  return {
+    moveTo: chunkedPath.moveTo,
+    lineTo: chunkedPath.lineTo,
+    end: () => {
+      stroke();
+
+      context.beginPath();
+
+      return nbOfStrokes;
     }
   };
 };

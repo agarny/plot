@@ -650,6 +650,72 @@ describe('selectPoints()', () => {
     }
   });
 
+  it('selects the points needed to draw some points, however many points their columns have', () => {
+    // The end of a column is looked for from where it is expected to be, i.e. as many points after its start as its
+    // previous column had, as long as that column had about as many points as the one before it. So, check our
+    // selection for some points that are evenly spaced (i.e. our columns have the same number of points, give or take
+    // a point, so our guess is right or a point off, either way), for some points that are more or less evenly spaced
+    // (i.e. our guess is a few points off, either way), and for some bursts of points (i.e. our columns have a very
+    // different number of points, so our guess is way off, either way, or we don't have one), with or without gaps
+    // (including where our guess is).
+
+    const random = randomGenerator(321);
+
+    for (const [spacing, gaps] of ['even', 'uneven', 'bursts'].flatMap((spacing) => [
+      [spacing, false] as const,
+      [spacing, true] as const
+    ])) {
+      const nbOfPoints = 70000;
+      const xValues = new Float64Array(nbOfPoints);
+      const yValues = new Float64Array(nbOfPoints);
+      let x = 0;
+      let burstLength = 0;
+
+      for (let i = 0; i < nbOfPoints; ++i) {
+        if (spacing === 'even') {
+          x += 1;
+        } else if (spacing === 'uneven') {
+          x += 0.5 + random();
+        } else if (burstLength > 0) {
+          --burstLength;
+
+          x += 0.001;
+        } else {
+          burstLength = Math.floor(2000 * random() * random());
+
+          x += 100 * random();
+        }
+
+        xValues[i] = x;
+        yValues[i] = 1000 * (random() - 0.5);
+      }
+
+      if (gaps) {
+        for (let i = 0; i < nbOfPoints; ++i) {
+          if (random() < 0.02) {
+            const gapLength = 1 + Math.floor(40 * random() * random());
+
+            for (let j = i; j < Math.min(nbOfPoints, i + gapLength); ++j) {
+              randomGap(random, xValues, yValues, j);
+            }
+          }
+        }
+      }
+
+      const lod = levelOfDetail(xValues, yValues);
+
+      for (let run = 0; run < 20; ++run) {
+        const xMin = x * (1.2 * random() - 0.1);
+        const xMax = xMin + x * (0.01 + random());
+        const nbOfColumns = 1 + Math.floor(1000 * random());
+        const [start, end] = visibleRange(lod, xValues, yValues, nbOfPoints, xMin, xMax);
+        const selection = selectPoints(lod, xValues, yValues, start, end, xMin, xMax, nbOfColumns);
+
+        checkSelection(xValues, yValues, start, end, xMin, xMax, nbOfColumns, selection);
+      }
+    }
+  });
+
   it('selects the first points with the minimum and maximum Y values of a range, like linearPath()', () => {
     // Our minimum and maximum Y values are first reached within a block of points, and then again after the last block
     // that is fully within our range, so the points within that block must be selected (see Note #9 of

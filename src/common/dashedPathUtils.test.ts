@@ -1,0 +1,455 @@
+import { describe, expect, it } from 'bun:test';
+
+import { randomGenerator } from '../../test.utils';
+import type { ChunkablePath } from './chunkedPathUtils';
+import { DashedPath } from './dashedPathUtils';
+
+// Some helpers.
+
+type Command = ['M' | 'L', number, number];
+type Area = [left: number, top: number, right: number, bottom: number];
+type Piece = [x1: number, y1: number, x2: number, y2: number];
+
+const EVERYWHERE: Area = [-1e9, -1e9, 1e9, 1e9];
+const MIN_PIECE_LENGTH = 1e-6;
+
+const dashedCommands = (commands: Command[], dash: number[], area: Area = EVERYWHERE): Command[] => {
+  // Return what gets added to a path when the given commands get dashed using the given dash pattern, in the given
+  // area.
+
+  const res: Command[] = [];
+  const path: ChunkablePath = {
+    moveTo: (x: number, y: number) => {
+      res.push(['M', x, y]);
+    },
+    lineTo: (x: number, y: number) => {
+      res.push(['L', x, y]);
+    }
+  };
+  const dashedPath = new DashedPath(path, dash, ...area);
+
+  for (const [command, x, y] of commands) {
+    if (command === 'M') {
+      dashedPath.moveTo(x, y);
+    } else {
+      dashedPath.lineTo(x, y);
+    }
+  }
+
+  return res;
+};
+
+const pieces = (commands: Command[]): Piece[] => {
+  // Return the pieces of line (i.e. the dashes, or parts of them) that the given commands draw, but for the ones that
+  // are too short to matter, sorted.
+
+  const res: Piece[] = [];
+  let x = 0;
+  let y = 0;
+
+  for (const [command, commandX, commandY] of commands) {
+    if (command === 'L' && Math.hypot(commandX - x, commandY - y) >= MIN_PIECE_LENGTH) {
+      res.push([x, y, commandX, commandY]);
+    }
+
+    x = commandX;
+    y = commandY;
+  }
+
+  return res.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+};
+
+const expectedPieces = (commands: Command[], dash: number[], area: Area): Piece[] => {
+  // Return the pieces of line that the given commands should draw when dashed using the given dash pattern (which has
+  // an even number of lengths), in the given area, i.e. for each of their segments, what is both in a dash (given how
+  // far along its polyline the segment is) and in the area.
+
+  const [left, top, right, bottom] = area;
+  const period = dash.reduce((sum, length) => sum + length, 0);
+  const res: Command[] = [];
+  let x0 = 0;
+  let y0 = 0;
+  let polylineLength = 0;
+
+  for (const [command, x, y] of commands) {
+    const dx = x - x0;
+    const dy = y - y0;
+    const length = Math.hypot(dx, dy);
+
+    if (command === 'L' && length > 0) {
+      // The part of our segment that is in our area (Liang-Barsky), from start to end, as ratios of its length.
+
+      let start = 0;
+      let end = 1;
+
+      for (const [p, q] of [
+        [-dx, x0 - left],
+        [dx, right - x0],
+        [-dy, y0 - top],
+        [dy, bottom - y0]
+      ] as [number, number][]) {
+        if (p === 0) {
+          if (q < 0) {
+            end = -1;
+          }
+        } else if (p < 0) {
+          start = Math.max(start, q / p);
+        } else {
+          end = Math.min(end, q / p);
+        }
+      }
+
+      // The dashes that are along that part of our segment.
+
+      if (start < end) {
+        const from = polylineLength + start * length;
+        const to = polylineLength + end * length;
+
+        for (let i = Math.floor(from / period); i <= Math.floor(to / period); ++i) {
+          let dashStart = i * period;
+
+          for (let j = 0; j < dash.length; j += 2) {
+            const pieceStart = (Math.max(from, dashStart) - polylineLength) / length;
+            const pieceEnd = (Math.min(to, dashStart + (dash[j] as number)) - polylineLength) / length;
+
+            if (pieceStart < pieceEnd) {
+              res.push(
+                ['M', x0 + pieceStart * dx, y0 + pieceStart * dy],
+                ['L', x0 + pieceEnd * dx, y0 + pieceEnd * dy]
+              );
+            }
+
+            dashStart += (dash[j] as number) + (dash[j + 1] as number);
+          }
+        }
+      }
+    }
+
+    polylineLength = command === 'M' ? 0 : polylineLength + length;
+    x0 = x;
+    y0 = y;
+  }
+
+  return pieces(res);
+};
+
+const expectSameCommands = (actual: Command[], expected: Command[]): void => {
+  expect(actual.map(([command]) => command)).toEqual(expected.map(([command]) => command));
+
+  for (const [index, command] of actual.entries()) {
+    expect(command[1]).toBeCloseTo(expected[index]?.[1] as number, 9);
+    expect(command[2]).toBeCloseTo(expected[index]?.[2] as number, 9);
+  }
+};
+
+const expectSamePieces = (actual: Piece[], expected: Piece[]): void => {
+  // Note: two pieces may be so close to one another that they are not sorted the same way, so we look for each piece
+  //       around where it is expected.
+
+  expect(actual.length).toBe(expected.length);
+
+  const isMatched = new Array<boolean>(expected.length).fill(false);
+
+  for (const [index, piece] of actual.entries()) {
+    let match = -1;
+
+    for (let i = Math.max(0, index - 8); i < Math.min(expected.length, index + 9) && match === -1; ++i) {
+      if (!isMatched[i] && piece.every((value, j) => Math.abs(value - (expected[i]?.[j] as number)) < 1e-5)) {
+        match = i;
+      }
+    }
+
+    expect([index, piece, match !== -1]).toEqual([index, piece, true]);
+
+    isMatched[match] = true;
+  }
+};
+
+// Our tests.
+
+describe('DashedPath', () => {
+  it('only adds the dashes of a segment', () => {
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 50, 0]
+        ],
+        [10, 5]
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 10, 0],
+      ['M', 15, 0],
+      ['L', 25, 0],
+      ['M', 30, 0],
+      ['L', 40, 0],
+      ['M', 45, 0],
+      ['L', 50, 0]
+    ]);
+  });
+
+  it('adds nothing for a polyline that only has one point', () => {
+    expect(dashedCommands([['M', 1, 2]], [10, 5])).toEqual([]);
+  });
+
+  it('carries on with a dash (or a gap) through the points of a polyline', () => {
+    // Note: the dash that goes through (8, 0) is not interrupted, i.e. it keeps its join, and the dash pattern carries
+    //       on through (8, 20), which is in a gap.
+
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 8, 0],
+          ['L', 8, 20],
+          ['L', 20, 20]
+        ],
+        [10, 5]
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 8, 0],
+      ['L', 8, 2],
+      ['M', 8, 7],
+      ['L', 8, 17],
+      ['M', 10, 20],
+      ['L', 20, 20]
+    ]);
+  });
+
+  it('ends a dash (or a gap) that ends at a point of a polyline', () => {
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 10, 0],
+          ['L', 15, 0],
+          ['L', 30, 0]
+        ],
+        [10, 5]
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 10, 0],
+      ['L', 10, 0],
+      ['M', 15, 0],
+      ['L', 25, 0]
+    ]);
+  });
+
+  it('starts its dash pattern again with each polyline', () => {
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 12, 0],
+          ['M', 0, 10],
+          ['L', 12, 10]
+        ],
+        [10, 5]
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 10, 0],
+      ['M', 0, 10],
+      ['L', 10, 10]
+    ]);
+  });
+
+  it('ignores a segment that has no length', () => {
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 0, 0],
+          ['L', 12, 0],
+          ['L', 12, 0],
+          ['L', 16, 0]
+        ],
+        [10, 5]
+      ).filter(([command], index, commands) => command !== 'L' || commands[index - 1]?.[1] !== commands[index]?.[1])
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 10, 0],
+      ['M', 15, 0],
+      ['L', 16, 0]
+    ]);
+  });
+
+  it('repeats a dash pattern that has an odd number of lengths', () => {
+    const commands: Command[] = [
+      ['M', 0, 0],
+      ['L', 100, 0]
+    ];
+
+    expect(dashedCommands(commands, [10])).toEqual(dashedCommands(commands, [10, 10]));
+    expect(dashedCommands(commands, [10, 5, 2])).toEqual(dashedCommands(commands, [10, 5, 2, 10, 5, 2]));
+  });
+
+  it('adds a solid line if its dash pattern cannot be used', () => {
+    const commands: Command[] = [
+      ['M', 0, 0],
+      ['L', 100, 0],
+      ['L', 100, 50],
+      ['M', 5, 5],
+      ['L', 7, 9]
+    ];
+
+    for (const dash of [[], [0, 5], [10, 0], [-1, 5], [Number.NaN, 5], [10, Number.POSITIVE_INFINITY]]) {
+      expect(dashedCommands(commands, dash)).toEqual(commands);
+    }
+  });
+
+  it('adds a segment as is if its length is not finite', () => {
+    // Note: the second polyline is in a dash when it gets to its segment that has no finite length, unlike the first
+    //       one, which starts with it.
+
+    expect(
+      dashedCommands(
+        [
+          ['M', 0, 0],
+          ['L', 1e200, 0],
+          ['M', 0, 10],
+          ['L', 4, 10],
+          ['L', Number.POSITIVE_INFINITY, 10]
+        ],
+        [10, 5]
+      )
+    ).toEqual([
+      ['M', 0, 0],
+      ['L', 1e200, 0],
+      ['M', 0, 10],
+      ['L', 4, 10],
+      ['L', Number.POSITIVE_INFINITY, 10]
+    ]);
+  });
+
+  it('only adds the dashes (or the parts of them) that are in its area', () => {
+    // Note: the dashes are where they would be if they were all added, e.g., the first dash that can be seen is the
+    //       one that starts 1,005 pixels along the first segment, i.e. 5 pixels into the area.
+
+    const area: Area = [0, 0, 40, 10];
+
+    expectSameCommands(
+      dashedCommands(
+        [
+          ['M', -1000, 5],
+          ['L', 1000, 5]
+        ],
+        [10, 5],
+        area
+      ),
+      [
+        ['M', 5, 5],
+        ['L', 15, 5],
+        ['M', 20, 5],
+        ['L', 30, 5],
+        ['M', 35, 5],
+        ['L', 40, 5]
+      ]
+    );
+    expectSameCommands(
+      dashedCommands(
+        [
+          ['M', 5, -995],
+          ['L', 5, 1000]
+        ],
+        [10, 5],
+        area
+      ),
+      [
+        ['M', 5, 0],
+        ['L', 5, 5]
+      ]
+    );
+  });
+
+  it('adds nothing for a segment that is not in its area', () => {
+    const area: Area = [0, 0, 40, 10];
+
+    for (const [x1, y1, x2, y2] of [
+      [-10, 5, -5, 5], // To the left, horizontal.
+      [50, 5, 45, 5], // To the right, horizontal.
+      [-10, -5, -10, 20], // To the left, vertical.
+      [45, -5, 45, 20], // To the right, vertical.
+      [5, -10, 5, -5], // Above, vertical.
+      [5, 30, 5, 15], // Below, vertical.
+      [-5, -10, 50, -10], // Above, horizontal.
+      [-5, 15, 50, 15], // Below, horizontal.
+      [-10, 5, 5, -10], // Past the top left corner.
+      [35, 20, 50, 5], // Past the bottom right corner.
+      [-30, -20, -10, -5] // Towards the area, without reaching it.
+    ] as Piece[]) {
+      expect(
+        dashedCommands(
+          [
+            ['M', x1, y1],
+            ['L', x2, y2]
+          ],
+          [10, 5],
+          area
+        )
+      ).toEqual([]);
+    }
+  });
+
+  it('accounts for the dashes that are not in its area', () => {
+    // Note: the polyline leaves the area 25 pixels along (in a dash) and comes back to it 115 pixels along, and its
+    //       dash pattern carries on as if all of it could be seen, i.e. it comes back in a gap, which ends 120 pixels
+    //       along, where its last segment starts.
+
+    expectSameCommands(
+      dashedCommands(
+        [
+          ['M', 0, 5],
+          ['L', 20, 5],
+          ['L', 20, -25],
+          ['L', 60, -25],
+          ['L', 60, 5],
+          ['L', 100, 5]
+        ],
+        [10, 5],
+        [0, 0, 100, 10]
+      ),
+      [
+        ['M', 0, 5],
+        ['L', 10, 5],
+        ['M', 15, 5],
+        ['L', 20, 5],
+        ['L', 20, 0],
+        ['M', 60, 5],
+        ['L', 70, 5],
+        ['M', 75, 5],
+        ['L', 85, 5],
+        ['M', 90, 5],
+        ['L', 100, 5]
+      ]
+    );
+  });
+
+  it('adds the same dashes as if it went through all of them', () => {
+    const random = randomGenerator(2026);
+    const coordinate = (): number => {
+      // A coordinate that is in the area, around it, or far from it, and that is often the same as another one (i.e.
+      // horizontal and vertical segments, and segments that have no length).
+
+      const value = random();
+      const range = value < 0.6 ? 150 : value < 0.9 ? 600 : 20000;
+
+      return random() < 0.2 ? Math.round((random() - 0.4) * 4) * 50 : (random() - 0.4) * range;
+    };
+
+    for (let i = 0; i < 400; ++i) {
+      const area: Area = [-20 + 40 * random(), -20 + 40 * random(), 60 + 60 * random(), 40 + 60 * random()];
+      const dash = Array.from({ length: 2 * (1 + Math.floor(3 * random())) }, () => 0.5 + 30 * random() * random());
+      const commands: Command[] = [];
+
+      for (let j = 0, nbOfCommands = 2 + Math.floor(60 * random()); j < nbOfCommands; ++j) {
+        commands.push([j === 0 || random() < 0.1 ? 'M' : 'L', coordinate(), coordinate()]);
+      }
+
+      expectSamePieces(pieces(dashedCommands(commands, dash, area)), expectedPieces(commands, dash, area));
+    }
+  });
+});

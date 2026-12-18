@@ -1,3 +1,5 @@
+import type { PlotLineType } from '../index';
+
 import type { DataKind } from './data';
 
 // What our benchmark script (see scripts/benchmark.ts) needs to know about our demo's benchmark (see App.vue), i.e. its
@@ -12,11 +14,24 @@ export const BENCHMARK_INTERACTIONS: [name: string, label: string][] = [
   ['resize', 'Resize']
 ];
 
+export type BenchmarkLineType = PlotLineType | 'mixed'; // The type of the line of our traces, or one type per trace.
+
+export const BENCHMARK_LINE_TYPES: BenchmarkLineType[] = [
+  'mixed',
+  'solid',
+  'dash',
+  'dot',
+  'dashDot',
+  'dashDotDot',
+  'none'
+];
+
 export interface BenchmarkScenario {
   kind: DataKind; // Kind of data (e.g., noisy sine waves or unsorted Lissajous curves).
   traces: number; // Number of traces per instance.
   points: number; // Number of points per trace.
   instances: number; // Number of instances of our plot.
+  lineType?: BenchmarkLineType; // Type of the line of our traces (mixed by default, i.e. one type per trace, in turn).
 }
 
 export interface BenchmarkResult {

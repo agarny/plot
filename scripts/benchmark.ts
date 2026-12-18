@@ -22,7 +22,13 @@ import { parseArgs } from 'node:util';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import * as vite from 'vite';
 
-import { BENCHMARK_INTERACTIONS, type BenchmarkReport, type BenchmarkScenario } from '../demo/benchmark';
+import {
+  BENCHMARK_INTERACTIONS,
+  BENCHMARK_LINE_TYPES,
+  type BenchmarkLineType,
+  type BenchmarkReport,
+  type BenchmarkScenario
+} from '../demo/benchmark';
 
 // Our scenarios, i.e. what we benchmark.
 
@@ -63,6 +69,8 @@ Options:
   --browsers <names>     Browsers to use: ${BROWSERS.join(', ')} (default: all of them, Safari only on macOS,
                          skipping those that cannot be launched)
   --scenarios <ids>      Scenarios to run (default: all of them, see --list)
+  --line-type <type>     Type of the line of the traces: ${BENCHMARK_LINE_TYPES.join(', ')}
+                         (default: mixed, i.e. each trace has one of them, in turn)
   --capped               Cap the frame rate of Chrome and Firefox to the refresh rate of the display
   --headed               Show Chrome (Firefox and Safari are always shown)
   --chrome-path <path>   Path to Chrome (default: the installed stable version of Chrome)
@@ -89,6 +97,7 @@ const parsedArgs = (() => {
       options: {
         browsers: { type: 'string' },
         scenarios: { type: 'string' },
+        'line-type': { type: 'string', default: 'mixed' },
         capped: { type: 'boolean', default: false },
         headed: { type: 'boolean', default: false },
         'chrome-path': { type: 'string' },
@@ -148,6 +157,11 @@ const scenarioIds = options.scenarios
     )
   : SCENARIOS.map((scenario) => scenario.id);
 const scenarios = SCENARIOS.filter((scenario) => scenarioIds.includes(scenario.id));
+const lineType = options['line-type'] as BenchmarkLineType;
+
+if (!BENCHMARK_LINE_TYPES.includes(lineType)) {
+  exitWithUsageError(`Unknown line type '${lineType}' (expected one of: ${BENCHMARK_LINE_TYPES.join(', ')}).`);
+}
 
 // A browser that runs the benchmark of our demo, i.e. Chrome or Firefox driven by Puppeteer, or Safari driven by
 // safaridriver.
@@ -441,6 +455,7 @@ interface BrowserResults {
   browser: BrowserName;
   description: string;
   capped: boolean;
+  lineType: BenchmarkLineType;
   results: { scenario: string; report: BenchmarkReport }[];
 }
 
@@ -455,7 +470,7 @@ const HEADERS = ['Scenario', 'First draw', ...BENCHMARK_INTERACTIONS.map(([, lab
 const browserTitle = (browserResults: BrowserResults): string => {
   const name = browserResults.browser.charAt(0).toUpperCase() + browserResults.browser.slice(1);
 
-  return `${name} (${browserResults.capped ? 'capped' : 'uncapped'} frame rate)`;
+  return `${name} (${browserResults.capped ? 'capped' : 'uncapped'} frame rate, ${browserResults.lineType} lines)`;
 };
 
 const markdownReport = (date: Date): string => {
@@ -680,6 +695,7 @@ try {
         browser: browserName,
         description: await browser.description(),
         capped: browserName === 'safari' || options.capped,
+        lineType,
         results: []
       };
 
@@ -690,7 +706,7 @@ try {
 
         const { id, ...benchmarkScenario } = scenario;
 
-        browserResults.results.push({ scenario: id, report: await browser.run(benchmarkScenario) });
+        browserResults.results.push({ scenario: id, report: await browser.run({ ...benchmarkScenario, lineType }) });
 
         saveReport(date, reportBasePath);
       }

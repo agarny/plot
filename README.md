@@ -499,6 +499,7 @@ Our [demo app](https://opencor.github.io/plot/) gets deployed to GitHub Pages wh
 bun benchmark                                       # All the browsers and scenarios.
 bun benchmark --browsers chrome                     # Only Chrome.
 bun benchmark --scenarios noisy-3x1m,unsorted-3x1m  # Only some scenarios (see bun benchmark --list).
+bun benchmark --line-type solid                     # Only solid lines (rather than a mix of line types).
 bun benchmark --output ~/results                    # Save the report somewhere else.
 bun benchmark --help                                # All the options.
 ```
@@ -509,7 +510,7 @@ Requirements:
 - **Browsers:** by default, Chrome, Firefox, and (on macOS) Safari are used, skipping those that cannot be launched (e.g., if they are not installed).
 - **Time:** each scenario takes about 40 seconds, so all of them take about 10 minutes per browser (i.e. about half an hour for all three browsers). Don't use the computer in the meantime, since it would affect the results. On macOS, the benchmark keeps the display on while it runs (browsers stop drawing when the display is off), and refuses to start if the screen is locked.
 
-A scenario is a kind of data (e.g., `noisy` sine waves or `unsorted` Lissajous curves, like in the demo app) with a number of plots, traces, and points (e.g., `noisy-16-plots-3x100k` is 16 plots of 3 noisy traces of 100,000 points). For each scenario, the benchmark zooms the plots in and out, pans them at a zoom of 1×, 10×, and 100× (the more zoomed in, the fewer the visible points), plots their data live (as if it was being generated), and resizes them, each for 5 seconds.
+A scenario is a kind of data (e.g., `noisy` sine waves or `unsorted` Lissajous curves, like in the demo app) with a number of plots, traces, and points (e.g., `noisy-16-plots-3x100k` is 16 plots of 3 noisy traces of 100,000 points). For each scenario, the benchmark zooms the plots in and out, pans them at a zoom of 1×, 10×, and 100× (the more zoomed in, the fewer the visible points), plots their data live (as if it was being generated), and resizes them, each for 5 seconds. By default, the traces of a scenario use our types of lines in turn (i.e. solid, dashed, dotted, etc., like in the demo app). A dashed line takes much longer to draw than a solid one when its trace is dense, since it then has several dashes for each of its points (e.g., for 30 noisy traces of 10,000 points, about five times longer per frame in Chrome and about four times longer in Firefox), so use `--line-type` to give all the traces the same type of line (e.g., `solid`) and tell the cost of drawing a trace from that of dashing it.
 
 Reading the results:
 - **Header:** each table is preceded by the browser's version, the GPU, and the device pixel ratio.

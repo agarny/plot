@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 
 import { randomGenerator } from '../../test.utils';
-import { type ChunkablePath, createChunkedPath, MAX_PATH_POINTS } from './chunkedPathUtils';
+import {
+  type ChunkablePath,
+  createChunkedPath,
+  createStrokedPath,
+  MAX_PATH_POINTS,
+  type StrokableContext
+} from './chunkedPathUtils';
 
 // Some helpers.
 
@@ -56,6 +62,38 @@ const chunkedDashedCommands = (commands: Command[], maxNbOfPoints: number): [Com
   addCommands(path, commands);
 
   return [path.paths.map((recorded) => recorded.commands), path.dashOffsets];
+};
+
+interface RecordedContext extends StrokableContext {
+  strokes: Command[][]; // The commands of each path that got stroked.
+  strokeDashOffsets: number[]; // The dash offset with which each of those paths got stroked.
+  commands: Command[]; // The commands of the current path.
+}
+
+const recordedContext = (): RecordedContext => {
+  // Return a context that records the paths that get stroked, and the dash offset with which they get stroked.
+
+  const res: RecordedContext = {
+    strokes: [],
+    strokeDashOffsets: [],
+    commands: [],
+    lineDashOffset: -1,
+    beginPath: () => {
+      res.commands = [];
+    },
+    moveTo: (x: number, y: number) => {
+      res.commands.push(['M', x, y]);
+    },
+    lineTo: (x: number, y: number) => {
+      res.commands.push(['L', x, y]);
+    },
+    stroke: () => {
+      res.strokes.push(res.commands);
+      res.strokeDashOffsets.push(res.lineDashOffset);
+    }
+  };
+
+  return res;
 };
 
 const segmentDashPositions = (paths: Command[][], dashOffsets: number[]): Map<string, number> => {
@@ -372,6 +410,74 @@ describe('createChunkedPath()', () => {
 
       expect(unchunkedCommands(paths)).toEqual(commands);
       expect(actualJoins).toEqual(expectedJoins);
+    }
+  });
+});
+
+describe('createStrokedPath()', () => {
+  it('strokes one path if it has at most the maximum number of points', () => {
+    const commands = [...polyline(0, 2), ...polyline(3, 4)];
+    const context = recordedContext();
+    const path = createStrokedPath(context, 5);
+
+    addCommands(path, commands);
+
+    expect(context.strokes).toEqual([]);
+    expect(path.end()).toBe(1);
+    expect(context.strokes).toEqual([commands]);
+    expect(context.commands).toEqual([]);
+  });
+
+  it('strokes an empty path if it has no points', () => {
+    const context = recordedContext();
+
+    expect(createStrokedPath(context).end()).toBe(1);
+    expect(context.strokes).toEqual([[]]);
+  });
+
+  it('does not set the dash offset of its context, unless requested', () => {
+    const context = recordedContext();
+    const path = createStrokedPath(context, 3);
+
+    addCommands(path, polyline(0, 7));
+
+    expect(path.end()).toBe(6);
+    expect(context.lineDashOffset).toBe(-1);
+  });
+
+  it('strokes each path as soon as the next one is needed', () => {
+    const context = recordedContext();
+    const path = createStrokedPath(context, 4);
+
+    addCommands(path, polyline(0, 3));
+
+    expect(context.strokes).toEqual([]);
+
+    addCommands(path, [['L', 4, 40]]);
+
+    expect(context.strokes).toEqual([polyline(0, 3)]);
+    expect(context.commands).toEqual(polyline(2, 4));
+  });
+
+  it('strokes random polylines like createChunkedPath() splits them, with or without dash offsets', () => {
+    const random = randomGenerator(99);
+
+    for (let k = 0; k < 500; ++k) {
+      const commands = randomCommands(random, 1 + Math.floor(200 * random()));
+      const maxNbOfPoints = 3 + Math.floor(20 * random());
+      const tracksDashOffsets = random() < 0.5;
+      const chunkedPath = createChunkedPath(recordedPath, maxNbOfPoints, tracksDashOffsets);
+      const context = recordedContext();
+      const strokedPath = createStrokedPath(context, maxNbOfPoints, tracksDashOffsets);
+
+      addCommands(chunkedPath, commands);
+      addCommands(strokedPath, commands);
+
+      expect(strokedPath.end()).toBe(chunkedPath.paths.length);
+      expect(context.strokes).toEqual(chunkedPath.paths.map((recorded) => recorded.commands));
+      expect(context.strokeDashOffsets).toEqual(
+        tracksDashOffsets ? chunkedPath.dashOffsets : chunkedPath.dashOffsets.map(() => -1)
+      );
     }
   });
 });
