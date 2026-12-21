@@ -3,6 +3,7 @@ node_modules
 benchmark-results
 coverage
 dist
+screenshots
 
 # Editor directories and files
 .vscode/*
