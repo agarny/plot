@@ -7424,8 +7424,8 @@ const linearPath = (
   //          that we draw. So, our state is only kept in local variables and we don't use any inner function (e.g. to
   //          draw a column), which would otherwise have our state kept where that inner function can get to it rather
   //          than in registers (e.g. building the path of a noisy trace is then about 1.3 times slower with the
-  //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most
-  //          of its points are in the same columns).
+  //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most of
+  //          its points are in the same columns).
   //          This is also why a column gets drawn in one place only, i.e. we go through one more "point" than we have,
   //          a non-finite one, so that our last column gets drawn like any other column.
 
@@ -7575,8 +7575,8 @@ const linearPath = (
     }
 
     if (!connected) {
-      // Either our point is not finite or the segment between our previous point, if any, and our point cannot be
-      // seen. So, break our path and, if our point is finite, keep track of it since it may be the start of a visible
+      // Either our point is not finite or the segment between our previous point, if any, and our point cannot be seen.
+      // So, break our path and, if our point is finite, keep track of it since it may be the start of a visible
       // segment.
 
       penDown = false;

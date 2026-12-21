@@ -365,13 +365,13 @@ const query = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float64Array,
   // the raw points and then the blocks (of the different levels) that cover our range, in order (see Note #9 above),
   // i.e. those that cover the beginning of our range, from our raw points to our biggest blocks, and then those that
   // cover the end of our range, from our biggest blocks to our raw points.
-  // Note: this gets called for every column of every trace that we select the points of (see selectPoints()), and it
-  //       is where most of that time is spent. So, we first determine the points/blocks that we need to go through
-  //       (which only requires some integer arithmetic) and then go through them in one place, only using local
-  //       variables, rather than use a helper function for the points/blocks of a level, which would have to be given
-  //       (and to give back) our results so far, and which a JavaScript engine may not inline (e.g. selecting the
-  //       points of noisy traces of 1,000,000 points is then about 1.2 times slower, be it with the JavaScript engine
-  //       of Chrome or that of Safari).
+  // Note: this gets called for every column of every trace that we select the points of (see selectPoints()), and it is
+  //       where most of that time is spent. So, we first determine the points/blocks that we need to go through (which
+  //       only requires some integer arithmetic) and then go through them in one place, only using local variables,
+  //       rather than use a helper function for the points/blocks of a level, which would have to be given (and to give
+  //       back) our results so far, and which a JavaScript engine may not inline (e.g. selecting the points of noisy
+  //       traces of 1,000,000 points is then about 1.2 times slower, be it with the JavaScript engine of Chrome or that
+  //       of Safari).
 
   // Determine, for each level, the points/blocks up to the first block (of the next level) that is fully within our
   // range and those from the last block (of the next level) that is fully within our range, until we have reached our
@@ -532,8 +532,8 @@ const gallopingLowerBound = (
 
     if (finite === end || (xValues[finite] as number) >= value) {
       // Our guess is at or after what we are looking for, so look backwards for a point that is before it.
-      // Note: if there is no finite point from the point that we look at to our high point, then the point that we
-      //       look at is like our high point (see lowerBound()).
+      // Note: if there is no finite point from the point that we look at to our high point, then the point that we look
+      //       at is like our high point (see lowerBound()).
 
       for (let probe = high - step; probe > start; probe = high - step) {
         const probeFinite = skipBlocks(lod, xValues, yValues, probe, high, false);
@@ -551,8 +551,8 @@ const gallopingLowerBound = (
       return lowerBound(lod, xValues, yValues, low, high, value);
     }
 
-    // Our guess is before what we are looking for, so look forwards from the point after the finite point that told
-    // us so.
+    // Our guess is before what we are looking for, so look forwards from the point after the finite point that told us
+    // so.
 
     low = finite + 1;
     high = low;
@@ -980,10 +980,10 @@ export const selectPoints = (
     const value = iteration === nbOfColumns ? xMax : xMin + iteration * columnWidth;
 
     if ((xValues[nextFinitePoint] as number) < value) {
-      // Look for the end of our range, expecting our range to have as many points as our previous range, as long as
-      // our previous range had about as many points as the one before it (i.e. within GUESS_TOLERANCE of it), which is
-      // the case of the columns of a trace whose points are (more or less) evenly spaced. Otherwise, a guess is as
-      // likely to make things slower as it is to make them faster (e.g. with bursts of points), so we don't make one.
+      // Look for the end of our range, expecting our range to have as many points as our previous range, as long as our
+      // previous range had about as many points as the one before it (i.e. within GUESS_TOLERANCE of it), which is the
+      // case of the columns of a trace whose points are (more or less) evenly spaced. Otherwise, a guess is as likely
+      // to make things slower as it is to make them faster (e.g. with bursts of points), so we don't make one.
 
       const rangeEnd = gallopingLowerBound(
         lod,

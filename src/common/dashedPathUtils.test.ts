@@ -465,8 +465,8 @@ describe('DashedPath', () => {
     //          was how we got to the end of what can be seen of a segment.
     // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.
     //          2,048 pixels of our first segment, rather than 1,100, when it starts 1e19 pixels from our area), so we
-    //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't
-    //          get more dashes than can be seen in our area, i.e. along its diagonal.
+    //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't get
+    //          more dashes than can be seen in our area, i.e. along its diagonal.
 
     const area: Area = [0, 0, 1100, 10];
     const dash = [10, 5];

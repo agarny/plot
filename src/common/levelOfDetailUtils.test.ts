@@ -653,8 +653,8 @@ describe('selectPoints()', () => {
   it('selects the points needed to draw some points, however many points their columns have', () => {
     // The end of a column is looked for from where it is expected to be, i.e. as many points after its start as its
     // previous column had, as long as that column had about as many points as the one before it. So, check our
-    // selection for some points that are evenly spaced (i.e. our columns have the same number of points, give or take
-    // a point, so our guess is right or a point off, either way), for some points that are more or less evenly spaced
+    // selection for some points that are evenly spaced (i.e. our columns have the same number of points, give or take a
+    // point, so our guess is right or a point off, either way), for some points that are more or less evenly spaced
     // (i.e. our guess is a few points off, either way), and for some bursts of points (i.e. our columns have a very
     // different number of points, so our guess is way off, either way, or we don't have one), with or without gaps
     // (including where our guess is).

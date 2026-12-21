@@ -16,15 +16,15 @@
 //          width of the line, at least). Indeed, a segment may go far beyond what is shown (e.g. when zoomed in), so it
 //          may have many more dashes than can be seen (e.g. millions of them). The dashes that we don't add are
 //          accounted for, i.e. the ones that we add are where they would be if we added them all.
-// Note #4: a dash is a polyline of its own (i.e. it starts with a moveTo()), so the path that we add our dashes to
-//          gets many more points than we are given (see Note #1), i.e. it may get more points than a browser can
-//          stroke, or stroke quickly (see chunkedPathUtils.ts). So, we can be given the maximum number of points that
-//          it may have and a function that we call whenever it has that many, and that gives us the path to which we
-//          carry on adding our dashes (e.g. the current path of a canvas context, once it has been stroked and begun
-//          again, or a new Path2D object). A dash that is in two paths has no join where it was split, so we do this
-//          before starting a dash as soon as our path has nearly as many points as it may have (see SOFT_MAX_RATIO),
-//          i.e. a dash only gets split if it has more points than what is left (e.g. 125 points in Firefox, while a
-//          dash usually has two or three). This is much faster than adding our dashes to a path that splits itself (see
+// Note #4: a dash is a polyline of its own (i.e. it starts with a moveTo()), so the path that we add our dashes to gets
+//          many more points than we are given (see Note #1), i.e. it may get more points than a browser can stroke, or
+//          stroke quickly (see chunkedPathUtils.ts). So, we can be given the maximum number of points that it may have
+//          and a function that we call whenever it has that many, and that gives us the path to which we carry on
+//          adding our dashes (e.g. the current path of a canvas context, once it has been stroked and begun again, or a
+//          new Path2D object). A dash that is in two paths has no join where it was split, so we do this before
+//          starting a dash as soon as our path has nearly as many points as it may have (see SOFT_MAX_RATIO), i.e. a
+//          dash only gets split if it has more points than what is left (e.g. 125 points in Firefox, while a dash
+//          usually has two or three). This is much faster than adding our dashes to a path that splits itself (see
 //          createStrokedPath() in chunkedPathUtils.ts), which needs to keep track of the last segment of each of its
 //          polylines (e.g. it takes about 20% less time to draw 30 noisy traces of 10,000 points, most of them dashed,
 //          in Chrome).
@@ -191,8 +191,8 @@ export class DashedPath implements ChunkablePath {
       return;
     }
 
-    // Determine the part of our segment that can be seen, if any (see Note #3 above), i.e. from start to end, as
-    // ratios of its length.
+    // Determine the part of our segment that can be seen, if any (see Note #3 above), i.e. from start to end, as ratios
+    // of its length.
 
     const left = this.left;
     const top = this.top;
