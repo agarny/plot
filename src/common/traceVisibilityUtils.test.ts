@@ -11,11 +11,11 @@ import {
 
 describe('toggledTraceVisibilities()', () => {
   it('toggles the visibility of the given trace, without changing the given visibilities', () => {
-    const visibilities = [true, false, true];
+    const VISIBILITIES = [true, false, true];
 
-    expect(toggledTraceVisibilities(visibilities, 0)).toEqual([false, false, true]);
-    expect(toggledTraceVisibilities(visibilities, 1)).toEqual([true, true, true]);
-    expect(visibilities).toEqual([true, false, true]);
+    expect(toggledTraceVisibilities(VISIBILITIES, 0)).toEqual([false, false, true]);
+    expect(toggledTraceVisibilities(VISIBILITIES, 1)).toEqual([true, true, true]);
+    expect(VISIBILITIES).toEqual([true, false, true]);
   });
 
   it('considers a trace with no visibility as visible', () => {

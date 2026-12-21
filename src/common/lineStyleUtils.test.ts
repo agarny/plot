@@ -141,10 +141,10 @@ describe('isValidColor()', () => {
 
 describe('resolvedLineStyle()', () => {
   it('uses a solid line of a default colour and of the default thickness by default', () => {
-    const defaultStyle: ResolvedLineStyle = { type: 'solid', color: '#f28e2b', thickness: DEFAULT_LINE_THICKNESS };
+    const DEFAULT_STYLE: ResolvedLineStyle = { type: 'solid', color: '#f28e2b', thickness: DEFAULT_LINE_THICKNESS };
 
-    expect(resolvedLineStyle(undefined, 1)).toEqual(defaultStyle);
-    expect(resolvedLineStyle({}, 1)).toEqual(defaultStyle);
+    expect(resolvedLineStyle(undefined, 1)).toEqual(DEFAULT_STYLE);
+    expect(resolvedLineStyle({}, 1)).toEqual(DEFAULT_STYLE);
   });
 
   it('uses what the style specifies', () => {

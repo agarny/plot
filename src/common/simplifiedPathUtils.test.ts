@@ -375,6 +375,7 @@ describe('SimplifiedPath', () => {
 
 describe('TraceSmoothness', () => {
   const SMOOTH_TRACE_RATIO = 0.25;
+
   const zigZag: Command[] = Array.from({ length: 100 }, (_value, i) => [i ? 'L' : 'M', i, 10 * (i % 2)]);
 
   const simplifiedPath = (commands: Command[], tolerance: number = 0.25): SimplifiedPath => {

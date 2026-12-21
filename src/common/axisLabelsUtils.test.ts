@@ -64,9 +64,9 @@ describe('sortedAxisLabels()', () => {
   });
 
   it('only sorts a labels object once', () => {
-    const labels = { values: [2, 1], texts: ['b', 'a'] };
+    const LABELS = { values: [2, 1], texts: ['b', 'a'] };
 
-    expect(sortedAxisLabels(labels)).toBe(sortedAxisLabels(labels));
+    expect(sortedAxisLabels(LABELS)).toBe(sortedAxisLabels(LABELS));
   });
 
   it('only sorts the same values and texts once, even if they are given through a new labels object', () => {
@@ -87,34 +87,37 @@ describe('sortedAxisLabels()', () => {
   });
 
   it('takes into account texts that are replaced for the same values', () => {
-    const values = [2, 1];
-    const res = sortedAxisLabels({ values, texts: ['b', 'a'] });
-    const newRes = sortedAxisLabels({ values, texts: ['B', 'A'] });
+    const VALUES = [2, 1];
+
+    const res = sortedAxisLabels({ values: VALUES, texts: ['b', 'a'] });
+    const newRes = sortedAxisLabels({ values: VALUES, texts: ['B', 'A'] });
 
     expect(newRes).not.toBe(res);
     expect(textsOf(newRes)).toEqual(['A', 'B']);
   });
 
   it('only sorts the same values once per texts, even if they are given with other texts in between', () => {
-    const values = [2, 1];
-    const xTexts = ['b', 'a'];
-    const yTexts = ['B', 'A'];
-    const xRes = sortedAxisLabels({ values, texts: xTexts });
-    const yRes = sortedAxisLabels({ values, texts: yTexts });
+    const VALUES = [2, 1];
+    const X_TEXTS = ['b', 'a'];
+    const Y_TEXTS = ['B', 'A'];
+
+    const xRes = sortedAxisLabels({ values: VALUES, texts: X_TEXTS });
+    const yRes = sortedAxisLabels({ values: VALUES, texts: Y_TEXTS });
 
     expect(yRes).not.toBe(xRes);
-    expect(sortedAxisLabels({ values, texts: xTexts })).toBe(xRes);
-    expect(sortedAxisLabels({ values, texts: yTexts })).toBe(yRes);
+    expect(sortedAxisLabels({ values: VALUES, texts: X_TEXTS })).toBe(xRes);
+    expect(sortedAxisLabels({ values: VALUES, texts: Y_TEXTS })).toBe(yRes);
     expect(textsOf(xRes)).toEqual(['a', 'b']);
     expect(textsOf(yRes)).toEqual(['A', 'B']);
   });
 
   it('only sorts the same values and texts once when their texts are a string', () => {
-    const values = [2, 1];
-    const res = sortedAxisLabels({ values, texts: 'ba' });
+    const VALUES = [2, 1];
 
-    expect(sortedAxisLabels({ values, texts: ['B', 'A'] })).not.toBe(res);
-    expect(sortedAxisLabels({ values, texts: 'ba' })).toBe(res);
+    const res = sortedAxisLabels({ values: VALUES, texts: 'ba' });
+
+    expect(sortedAxisLabels({ values: VALUES, texts: ['B', 'A'] })).not.toBe(res);
+    expect(sortedAxisLabels({ values: VALUES, texts: 'ba' })).toBe(res);
     expect(textsOf(res)).toEqual(['a', 'b']);
   });
 

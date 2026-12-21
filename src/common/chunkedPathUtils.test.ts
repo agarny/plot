@@ -231,14 +231,14 @@ describe('createChunkedPath()', () => {
   it('carries on from a polyline that starts with a line, like a canvas would', () => {
     // Note: a canvas treats a line without any current point as a move, so our polyline starts at (0, 0).
 
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['L', 0, 0],
       ['L', 1, 10],
       ['L', 2, 20],
       ['L', 3, 30]
     ];
 
-    expect(chunkedCommands(commands, 3)).toEqual([commands.slice(0, 3), polyline(1, 3)]);
+    expect(chunkedCommands(COMMANDS, 3)).toEqual([COMMANDS.slice(0, 3), polyline(1, 3)]);
     expect(chunkedCommands([['L', 0, 0], ...polyline(1, 3)], 3)).toEqual([
       [['L', 0, 0], ...polyline(1, 2)],
       polyline(1, 3)
@@ -280,7 +280,7 @@ describe('createChunkedPath()', () => {
   });
 
   it('keeps track of the dash offset of each path, if requested', () => {
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['M', 0, 0],
       ['L', 3, 4],
       ['L', 6, 8],
@@ -288,7 +288,7 @@ describe('createChunkedPath()', () => {
       ['L', 12, 16]
     ];
 
-    expect(chunkedDashedCommands(commands, 3)).toEqual([
+    expect(chunkedDashedCommands(COMMANDS, 3)).toEqual([
       [
         [
           ['M', 0, 0],
@@ -308,7 +308,7 @@ describe('createChunkedPath()', () => {
       ],
       [0, 5, 10]
     ]);
-    expect(chunkedDashedCommands(commands, 5)).toEqual([[commands], [0]]);
+    expect(chunkedDashedCommands(COMMANDS, 5)).toEqual([[COMMANDS], [0]]);
   });
 
   it('has no dash offsets, unless requested', () => {
@@ -321,7 +321,7 @@ describe('createChunkedPath()', () => {
   });
 
   it('starts a polyline in a new path if the current path has a dash offset', () => {
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['M', 0, 0],
       ['L', 3, 4],
       ['L', 6, 8],
@@ -330,7 +330,7 @@ describe('createChunkedPath()', () => {
       ['L', 23, 4]
     ];
 
-    expect(chunkedDashedCommands(commands, 4)).toEqual([
+    expect(chunkedDashedCommands(COMMANDS, 4)).toEqual([
       [
         [
           ['M', 0, 0],
@@ -345,7 +345,7 @@ describe('createChunkedPath()', () => {
       ],
       [0, 0]
     ]);
-    expect(chunkedDashedCommands(commands, 3)).toEqual([
+    expect(chunkedDashedCommands(COMMANDS, 3)).toEqual([
       [
         [
           ['M', 0, 0],

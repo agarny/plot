@@ -31,7 +31,7 @@ const style = (markerStyle: MarkerStyle): ResolvedMarkerStyle => resolvedMarkerS
 
 describe('resolvedMarkerStyle()', () => {
   it('uses a circle of the default size, in the given colour, and with no outline by default', () => {
-    const defaultStyle: ResolvedMarkerStyle = {
+    const DEFAULT_STYLE: ResolvedMarkerStyle = {
       type: 'circle',
       size: DEFAULT_MARKER_SIZE,
       fill: RED,
@@ -40,8 +40,8 @@ describe('resolvedMarkerStyle()', () => {
       isDefault: true
     };
 
-    expect(resolvedMarkerStyle(undefined, RED)).toEqual(defaultStyle);
-    expect(resolvedMarkerStyle({}, RED)).toEqual({ ...defaultStyle, isDefault: false });
+    expect(resolvedMarkerStyle(undefined, RED)).toEqual(DEFAULT_STYLE);
+    expect(resolvedMarkerStyle({}, RED)).toEqual({ ...DEFAULT_STYLE, isDefault: false });
   });
 
   it('uses an outline of the default thickness by default, unless it has the same colour as the fill', () => {
@@ -410,17 +410,17 @@ describe('legendMarker()', () => {
   });
 
   it('has a marker in the middle of the legend swatch', () => {
-    const x = 0.5 * LEGEND_SWATCH_WIDTH;
-    const y = 0.5 * LEGEND_SWATCH_HEIGHT;
+    const X = 0.5 * LEGEND_SWATCH_WIDTH;
+    const Y = 0.5 * LEGEND_SWATCH_HEIGHT;
 
     expect(legendMarker(style({}))).toEqual({
-      path: markerPathData('circle', x, y, 3),
+      path: markerPathData('circle', X, Y, 3),
       fill: RED,
       stroke: undefined,
       lineWidth: 0
     });
     expect(legendMarker(style({ type: 'plus', size: 8, lineThickness: 2 }))).toEqual({
-      path: markerPathData('plus', x, y, 4),
+      path: markerPathData('plus', X, Y, 4),
       fill: undefined,
       stroke: RED,
       lineWidth: 2
@@ -428,13 +428,13 @@ describe('legendMarker()', () => {
   });
 
   it('has a marker that is no bigger than what fits in the legend swatch, outline included', () => {
-    const size = 40 * (LEGEND_MARKER_MAX_SIZE / 48);
+    const SIZE = 40 * (LEGEND_MARKER_MAX_SIZE / 48);
 
     expect(legendMarker(style({ type: 'square', size: 40, lineColor: BLUE, lineThickness: 8 }))).toEqual({
-      path: markerPathData('square', 0.5 * LEGEND_SWATCH_WIDTH, 0.5 * LEGEND_SWATCH_HEIGHT, 0.5 * size),
+      path: markerPathData('square', 0.5 * LEGEND_SWATCH_WIDTH, 0.5 * LEGEND_SWATCH_HEIGHT, 0.5 * SIZE),
       fill: RED,
       stroke: BLUE,
-      lineWidth: (8 * size) / 40
+      lineWidth: (8 * SIZE) / 40
     });
     expect(legendMarker(style({ type: 'plus', size: 20, lineThickness: 8 }))).toEqual({
       path: markerPathData('plus', 0.5 * LEGEND_SWATCH_WIDTH, 0.5 * LEGEND_SWATCH_HEIGHT, 0.5 * LEGEND_MARKER_MAX_SIZE),

@@ -134,11 +134,13 @@ describe('valuesStatistics()', () => {
     // last value gets retrieved again (and may therefore change), and check that, at each step, our statistics are the
     // same as those of the same values processed from scratch.
 
-    const random = randomGenerator(123);
     const SPECIAL_VALUES = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+
+    const random = randomGenerator(123);
 
     for (let run = 0; run < 50; ++run) {
       const NB_OF_VALUES = 200;
+
       const buffer = new Float64Array(NB_OF_VALUES);
       const randomValue = (index: number): number => {
         const r = random();
@@ -272,11 +274,13 @@ describe('logValues()', () => {
     // check that, at each step, our logarithm (and its statistics) is the same as that of the same values processed
     // from scratch, and that our buffer never has room for more than what is left of the buffer of our values.
 
-    const random = randomGenerator(456);
     const SPECIAL_VALUES = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+
+    const random = randomGenerator(456);
 
     for (let run = 0; run < 50; ++run) {
       const NB_OF_VALUES = 200;
+
       const OFFSET = run % 3;
       const buffer = new Float64Array(OFFSET + NB_OF_VALUES);
       const randomValue = (): number => {

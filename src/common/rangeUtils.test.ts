@@ -143,11 +143,12 @@ describe('partialRange()', () => {
   });
 
   it('returns a copy of the autorange', () => {
-    const autoRange: Range = [-5, 5];
-    const range = partialRange([undefined, undefined], autoRange);
+    const AUTO_RANGE: Range = [-5, 5];
 
-    expect(range).toEqual(autoRange);
-    expect(range).not.toBe(autoRange);
+    const range = partialRange([undefined, undefined], AUTO_RANGE);
+
+    expect(range).toEqual(AUTO_RANGE);
+    expect(range).not.toBe(AUTO_RANGE);
   });
 
   it('takes the missing end from the autorange', () => {
@@ -188,26 +189,27 @@ describe('paddedRange()', () => {
   });
 
   it('fits all the extrema, each with its own padding', () => {
-    const minExtrema: Extremum[] = [
+    const MIN_EXTREMA: Extremum[] = [
       { value: 0, padding: 5 },
       { value: 2, padding: 30 }
     ];
-    const maxExtrema: Extremum[] = [
+    const MAX_EXTREMA: Extremum[] = [
       { value: 10, padding: 5 },
       { value: 8, padding: 30 }
     ];
-    const range = paddedRange(minExtrema, maxExtrema, 100);
+
+    const range = paddedRange(MIN_EXTREMA, MAX_EXTREMA, 100);
 
     expect(range).toBeDefined();
 
     if (range) {
       const valuePerPixel = (range[1] - range[0]) / 100;
 
-      for (const extremum of minExtrema) {
+      for (const extremum of MIN_EXTREMA) {
         expect(extremum.value - range[0]).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
       }
 
-      for (const extremum of maxExtrema) {
+      for (const extremum of MAX_EXTREMA) {
         expect(range[1] - extremum.value).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
       }
     }

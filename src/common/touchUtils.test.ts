@@ -79,7 +79,7 @@ describe('pinchShift()', () => {
 // isDoubleTap().
 
 describe('isDoubleTap()', () => {
-  const firstTap = { pressTime: 1000, releaseTime: 1100, x: 50, y: 60 };
+  const FIRST_TAP = { pressTime: 1000, releaseTime: 1100, x: 50, y: 60 };
   const secondTap = (delay: number, x: number = 50, y: number = 60) => ({
     pressTime: 1100 + delay,
     releaseTime: 1100 + delay + 100,
@@ -92,16 +92,16 @@ describe('isDoubleTap()', () => {
   });
 
   it('returns whether the second tap was pressed soon enough after the first one was released', () => {
-    expect(isDoubleTap(firstTap, secondTap(0))).toBe(true);
-    expect(isDoubleTap(firstTap, secondTap(DOUBLE_TAP_DELAY))).toBe(true);
-    expect(isDoubleTap(firstTap, secondTap(DOUBLE_TAP_DELAY + 1))).toBe(false);
-    expect(isDoubleTap(firstTap, secondTap(-1))).toBe(false);
+    expect(isDoubleTap(FIRST_TAP, secondTap(0))).toBe(true);
+    expect(isDoubleTap(FIRST_TAP, secondTap(DOUBLE_TAP_DELAY))).toBe(true);
+    expect(isDoubleTap(FIRST_TAP, secondTap(DOUBLE_TAP_DELAY + 1))).toBe(false);
+    expect(isDoubleTap(FIRST_TAP, secondTap(-1))).toBe(false);
   });
 
   it('returns whether the second tap was pressed close enough to the first one', () => {
-    expect(isDoubleTap(firstTap, secondTap(100, 50 + TOUCH_TARGET_SIZE - 1, 60))).toBe(true);
-    expect(isDoubleTap(firstTap, secondTap(100, 50, 60 - TOUCH_TARGET_SIZE))).toBe(false);
-    expect(isDoubleTap(firstTap, secondTap(100, 50 + 0.8 * TOUCH_TARGET_SIZE, 60 + 0.8 * TOUCH_TARGET_SIZE))).toBe(
+    expect(isDoubleTap(FIRST_TAP, secondTap(100, 50 + TOUCH_TARGET_SIZE - 1, 60))).toBe(true);
+    expect(isDoubleTap(FIRST_TAP, secondTap(100, 50, 60 - TOUCH_TARGET_SIZE))).toBe(false);
+    expect(isDoubleTap(FIRST_TAP, secondTap(100, 50 + 0.8 * TOUCH_TARGET_SIZE, 60 + 0.8 * TOUCH_TARGET_SIZE))).toBe(
       false
     );
   });
