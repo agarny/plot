@@ -32,7 +32,7 @@
   ],
   "type": "module",
   "types": "dist/index.d.ts",
-  "version": "0.20261209.1",
+  "version": "0.20261221.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
