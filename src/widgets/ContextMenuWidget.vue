@@ -64,18 +64,18 @@ import IconWidget from './IconWidget.vue';
 //    ArrowLeft to close a submenu, Enter/Space to select the focused item, typing the first letters of an item to focus
 //    it, and Escape/Tab to hide our context menu); and
 //  - gets hidden when an item is selected, when the user clicks outside of it, or when the window gets resized.
-// Note #1: an item with a (boolean) checked property is a checkable item (e.g., to make an axis logarithmic), in which
+// Note #1: an item with a (boolean) checked property is a checkable item (e.g. to make an axis logarithmic), in which
 //          case it has a check mark to the left of its icon when it is checked, and it is described as such to
 //          assistive technologies. All the items of a menu (or submenu) that has a checked item have room for a check
 //          mark, so that their icons and labels remain aligned, while the items of a menu that has no checked item
 //          don't (so that no space is wasted). A checkable item can also be one of several mutually exclusive choices
-//          (e.g., where the legend of a plot is), in which case it is described as a radio item to assistive
+//          (e.g. where the legend of a plot is), in which case it is described as a radio item to assistive
 //          technologies, but it otherwise looks and behaves like any other checkable item.
-// Note #2: a header (e.g., the full name of a trace, which may be truncated in the legend) can't be focused or chosen,
+// Note #2: a header (e.g. the full name of a trace, which may be truncated in the legend) can't be focused or chosen,
 //          and it wraps rather than makes our context menu wider. A menu can only contain items, groups, and
 //          separators, so a header is hidden from assistive technologies, but it labels its menu (or submenu), so that
 //          it gets announced when its menu gets the keyboard focus.
-// Note #3: a disabled action (e.g., one that makes sense in general, but not right now) is greyed out, can't be chosen
+// Note #3: a disabled action (e.g. one that makes sense in general, but not right now) is greyed out, can't be chosen
 //          (be it with the mouse or the keyboard), and its submenu, if any, can't be opened. It can still be focused,
 //          like in the WAI-ARIA menu pattern, so that it gets announced (as disabled) by assistive technologies rather
 //          than being silently skipped. It also still shows whether it is checked, if it is checkable.
@@ -86,7 +86,7 @@ import IconWidget from './IconWidget.vue';
 
 export interface ContextMenuAction {
   /**
-   * The ID of the action, if any, so that it can be found (e.g., `'logarithmicXAxis'` for one of the actions of a plot,
+   * The ID of the action, if any, so that it can be found (e.g. `'logarithmicXAxis'` for one of the actions of a plot,
    * see the `contextMenuItems` prop of `OpenCORPlot`).
    */
   id?: string;
@@ -94,10 +94,10 @@ export interface ContextMenuAction {
   label: string;
   /** The icon of the action, if any. */
   icon?: IconName;
-  /** Whether the action is checked, only for a checkable action (e.g., to make an axis logarithmic). */
+  /** Whether the action is checked, only for a checkable action (e.g. to make an axis logarithmic). */
   checked?: boolean;
   /**
-   * Whether a checkable action is one of several mutually exclusive choices (e.g., where the legend of a plot is), only
+   * Whether a checkable action is one of several mutually exclusive choices (e.g. where the legend of a plot is), only
    * one of which is checked, so that it gets described as such to assistive technologies (`false` by default).
    */
   radio?: boolean;
@@ -118,7 +118,7 @@ export interface ContextMenuSeparator {
   separator: true;
 }
 
-/** A header of a context menu, i.e. some text that can't be chosen (e.g., the name of a trace). */
+/** A header of a context menu, i.e. some text that can't be chosen (e.g. the name of a trace). */
 
 export interface ContextMenuHeader {
   /**
@@ -532,7 +532,7 @@ const show = async (event: MouseEvent, usingKeyboard: boolean = false): Promise<
 };
 
 // Updating of our context menu while it is shown.
-// Note: our items may change while our context menu is shown (e.g., the label of an item may depend on some data that
+// Note: our items may change while our context menu is shown (e.g. the label of an item may depend on some data that
 //       gets updated in the meantime), in which case we update our levels. Our items may get recreated, so we identify
 //       an item by its label, but only if no other item of its level has the same label, both before and after the
 //       update: the focused item of a level remains focused (even if it has moved or got disabled) as long as it can be
@@ -663,7 +663,7 @@ defineExpose({ show, hide });
   /**
    * Note #1: our context menu looks like OpenCOR's context menus, i.e. PrimeVue's (Aura) context menus with OpenCOR's
    *          customisations. Our hover tooltip is shown below it (see .hover-tooltip in PlotWidget.vue).
-   * Note #2: our elements are sized using their border box, whatever the consumer's styles are (e.g., the width of our
+   * Note #2: our elements are sized using their border box, whatever the consumer's styles are (e.g. the width of our
    *          chevron includes its padding).
    */
 
@@ -750,7 +750,7 @@ defineExpose({ show, hide });
   }
 
   /**
-   * Note: with a coarse pointer (e.g., a finger), our items are about 44 pixels high, so that they are easy to touch.
+   * Note: with a coarse pointer (e.g. a finger), our items are about 44 pixels high, so that they are easy to touch.
    */
 
   @media (any-pointer: coarse) {

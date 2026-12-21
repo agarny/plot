@@ -14,24 +14,24 @@ import * as vue from 'vue';
 
 import * as common from '../common/common';
 
-// The last point of the visible traces of a plot when its data is live (e.g., while a simulation is running), so that
+// The last point of the visible traces of a plot when its data is live (e.g. while a simulation is running), so that
 // their latest value can easily be identified (see PlotWidget.vue). The last point of a trace is shown as a target,
 // i.e. (from the inside out) a disc of its colour, a gap of the background colour, a ring of the text colour (i.e. near
 // black in light mode and near white in dark mode), and a halo of the background colour. Being a high-contrast shape
-// that is not otherwise found in our plots, it stands out even where a trace overlaps itself (e.g., in a phase plot),
+// that is not otherwise found in our plots, it stands out even where a trace overlaps itself (e.g. in a phase plot),
 // while its disc still shows which trace it belongs to.
 // Note #1: we are an overlay, so that we can be shown and hidden without our plot having to be redrawn.
 // Note #2: we are a canvas (rather than, say, an SVG element) and our points are not a property but are drawn using
-//          setPoints(). Indeed, our points are updated whenever our plot gets drawn (e.g., many times a second while a
+//          setPoints(). Indeed, our points are updated whenever our plot gets drawn (e.g. many times a second while a
 //          simulation is running), and both updating some SVG elements and re-rendering the (big) template of our plot
 //          take about a millisecond, while drawing a few circles on a canvas takes next to nothing.
 // Note #3: a target is drawn as a disc and three annuli, so that each pixel is only painted once, which matters if its
 //          trace is faded (i.e. if another trace is highlighted).
 // Note #4: our plotting area is given to setPoints() (rather than being a property), so that our canvas always has the
-//          size of the plotting area for which our points were determined (e.g., when our plot gets resized).
+//          size of the plotting area for which our points were determined (e.g. when our plot gets resized).
 // Note #5: our canvas extends beyond our plotting area by MARGIN pixels on each side, so that a target on the edge of
 //          our plotting area doesn't get clipped. However, a target is only drawn if its point is within our plotting
-//          area (e.g., not if we are zoomed in and the last point of its trace is not visible).
+//          area (e.g. not if we are zoomed in and the last point of its trace is not visible).
 
 export interface PlotLivePoint {
   x: number; // In CSS pixels, relative to our plotting area.

@@ -23,10 +23,10 @@ import type * as markerStyleUtils from '../common/markerStyleUtils';
 
 // The swatch of a trace, i.e. its line (see legendLine() in lineStyleUtils.ts), if any, and its marker (see
 // legendMarker() in markerStyleUtils.ts), if any, which we use in our legend and in our hover tooltip, so that a trace
-// looks the same in both. If a hidden colour is given (e.g., for a hidden trace), then it is used instead of our
-// colours, except for a transparent colour (e.g., the fill of a hollow marker), which remains transparent.
+// looks the same in both. If a hidden colour is given (e.g. for a hidden trace), then it is used instead of our
+// colours, except for a transparent colour (e.g. the fill of a hollow marker), which remains transparent.
 // Note #1: our SVG export draws our swatch itself (see PlotWidget.vue), so it must be kept in sync with our template.
-// Note #2: we let our marker overflow our swatch, since a sharp corner of its outline (e.g., the tip of a triangle)
+// Note #2: we let our marker overflow our swatch, since a sharp corner of its outline (e.g. the tip of a triangle)
 //          sticks out by more than half its thickness.
 
 const props = defineProps<{
