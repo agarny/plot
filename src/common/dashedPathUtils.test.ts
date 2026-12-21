@@ -12,6 +12,7 @@ type Piece = [x1: number, y1: number, x2: number, y2: number];
 
 const EVERYWHERE: Area = [-1e9, -1e9, 1e9, 1e9];
 const MIN_PIECE_LENGTH = 1e-6;
+const MAX_NB_OF_COMMANDS = 100000; // Many more commands than any of our tests should end up with.
 
 const dashedCommands = (
   commands: Command[],
@@ -22,24 +23,27 @@ const dashedCommands = (
   // Return what gets added to a path when the given commands get dashed using the given dash pattern, in the given
   // area, and when another path gets asked for (as an 'E' command, i.e. the path that we had is ended), if a path may
   // only have the given number of points.
-  // Note: every path that gets asked for is a new one, which is the only one that may then be added to.
+  // Note #1: every path that gets asked for is a new one, which is the only one that may then be added to.
+  // Note #2: we give up if we end up with too many commands, so that a test fails (rather than never ends) if dashes
+  //          were to be added forever.
 
   const res: Command[] = [];
   let nbOfPaths = 0;
+  const addCommand = (pathNb: number, command: Command): void => {
+    expect(pathNb).toBe(nbOfPaths);
+
+    if (res.length === MAX_NB_OF_COMMANDS) {
+      throw new Error('Too many commands.');
+    }
+
+    res.push(command);
+  };
   const newPath = (): ChunkablePath => {
     const pathNb = ++nbOfPaths;
 
     return {
-      moveTo: (x: number, y: number) => {
-        expect(pathNb).toBe(nbOfPaths);
-
-        res.push(['M', x, y]);
-      },
-      lineTo: (x: number, y: number) => {
-        expect(pathNb).toBe(nbOfPaths);
-
-        res.push(['L', x, y]);
-      }
+      moveTo: (x: number, y: number) => addCommand(pathNb, ['M', x, y]),
+      lineTo: (x: number, y: number) => addCommand(pathNb, ['L', x, y])
     };
   };
   const dashedPath =
@@ -453,6 +457,71 @@ describe('DashedPath', () => {
         ['L', 100, 5]
       ]
     );
+  });
+
+  it('gets to the end of what can be seen of a segment however far from its area it starts', () => {
+    // Note #1: adding the length of a dash to how far along a segment we are gets us nowhere once we are far enough
+    //          along it (i.e. from about 1e17 pixels with our dash pattern), so dashes would be added forever if that
+    //          was how we got to the end of what can be seen of a segment.
+    // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.,
+    //          2,048 pixels of our first segment, rather than 1,100, when it starts 1e19 pixels from our area), so we
+    //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't
+    //          get more dashes than can be seen in our area, i.e. along its diagonal.
+
+    const area: Area = [0, 0, 1100, 10];
+    const dash = [10, 5];
+    const maxNbOfDashes = Math.ceil(Math.hypot(1100, 10) / 15) + 1;
+
+    for (let exponent = 3; exponent <= 150; ++exponent) {
+      const far = 10 ** exponent;
+
+      for (const [x1, y1, x2, y2] of [
+        [-far, 5, far, 5], // Horizontal.
+        [far, 5, -far, 6], // Nearly horizontal, the other way round.
+        [550, -far, 551, far], // Nearly vertical.
+        [-far, -far, far + 1000, far], // Along a diagonal.
+        [-far, 5, 550, 5], // Ends in our area.
+        [550, 5, far, 2 * far] // Starts in our area.
+      ] as Piece[]) {
+        const commands: Command[] = [
+          ['M', x1, y1],
+          ['L', x2, y2]
+        ];
+        const addedCommands = dashedCommands(commands, dash, area);
+
+        expect(addedCommands.filter(([command]) => command === 'M').length).toBeLessThanOrEqual(maxNbOfDashes);
+        expect(addedCommands.every(([, x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+
+        if (exponent <= 6) {
+          expectSamePieces(pieces(addedCommands), expectedPieces(commands, dash, area));
+        }
+      }
+    }
+  });
+
+  it('accurately dashes a segment that ends very far from its area', () => {
+    // Note: what can be seen of a segment that starts in our area is at its start, however far it ends.
+
+    for (const far of [1e9, 1e18, 1e100]) {
+      expectSameCommands(
+        dashedCommands(
+          [
+            ['M', 5, 5],
+            ['L', far, 5]
+          ],
+          [10, 5],
+          [0, 0, 40, 10]
+        ),
+        [
+          ['M', 5, 5],
+          ['L', 15, 5],
+          ['M', 20, 5],
+          ['L', 30, 5],
+          ['M', 35, 5],
+          ['L', 40, 5]
+        ]
+      );
+    }
   });
 
   it('carries on in another path before a dash once its path has nearly as many points as it may have', () => {

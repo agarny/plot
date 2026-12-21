@@ -33,6 +33,13 @@
 //          stroked (see TraceStroke in PlotWidget.vue) are stroked using the very same paths, i.e. they look the very
 //          same. This matters in Firefox, which doesn't quite antialias the same dashes the same way when they are
 //          split differently.
+// Note #6: a segment may start so far from our area (e.g., when zoomed in a lot) that the dashes that can be seen of
+//          it cannot be told apart, i.e. adding the length of a dash to how far along our segment we are would get us
+//          nowhere, in which case we would never get to the end of what can be seen of it (i.e. we would add the same
+//          dash forever). So, we keep track of how far along what can be seen of our segment we are (rather than of how
+//          far along our segment we are), which is never longer than the diagonal of our area (however inaccurate what
+//          can be seen of our segment is). This way, we always get to the end of what can be seen of our segment, and
+//          this in a number of dashes that only depends on our area and on our dash pattern.
 
 import type { ChunkablePath } from './chunkedPathUtils';
 
@@ -47,6 +54,7 @@ export class DashedPath implements ChunkablePath {
   private readonly top: number;
   private readonly right: number;
   private readonly bottom: number;
+  private readonly maxVisibleLength: number; // Diagonal of our area, i.e. the most that can be seen of a segment.
   private x = 0; // Last point of our current polyline.
   private y = 0;
   private index = 0; // Index, in our dash pattern, of the dash (if even) or gap (if odd) that we are in.
@@ -84,6 +92,7 @@ export class DashedPath implements ChunkablePath {
     this.top = top;
     this.right = right;
     this.bottom = bottom;
+    this.maxVisibleLength = Math.hypot(right - left, bottom - top);
   }
 
   moveTo(x: number, y: number): void {
@@ -228,13 +237,19 @@ export class DashedPath implements ChunkablePath {
       }
     }
 
-    // Skip the part of our segment that cannot be seen yet, if any.
+    // Skip the part of our segment that cannot be seen yet, if any, and determine the length of what can be seen of it,
+    // which cannot be longer than the diagonal of our area (see Note #6 above).
 
-    let position = start * length; // How far along our segment we are.
+    const startPosition = start * length; // How far along our segment what can be seen of it starts.
     const endPosition = end * length;
+    let visibleLength = endPosition - startPosition;
+
+    if (visibleLength > this.maxVisibleLength) {
+      visibleLength = this.maxVisibleLength;
+    }
 
     if (start > 0) {
-      this.skip(position);
+      this.skip(startPosition);
 
       this.isDrawing = false;
     }
@@ -251,6 +266,7 @@ export class DashedPath implements ChunkablePath {
     let index = this.index;
     let remaining = this.remaining;
     let nbOfPoints = this.nbOfPoints;
+    let travelled = 0; // How far along what can be seen of our segment we are (see Note #6 above).
 
     if ((index & 1) === 0 && !this.isDrawing) {
       if (nbOfPoints >= softMaxNbOfPoints) {
@@ -263,10 +279,10 @@ export class DashedPath implements ChunkablePath {
       ++nbOfPoints;
     }
 
-    while (endPosition - position > remaining) {
-      position += remaining;
+    while (visibleLength - travelled > remaining) {
+      travelled += remaining;
 
-      const ratio = position / length;
+      const ratio = (startPosition + travelled) / length;
 
       if ((index & 1) === 0) {
         path.lineTo(x0 + ratio * dx, y0 + ratio * dy);
@@ -285,7 +301,7 @@ export class DashedPath implements ChunkablePath {
     }
 
     this.index = index;
-    this.remaining = remaining - (endPosition - position);
+    this.remaining = remaining - (visibleLength - travelled);
     this.nbOfPoints = nbOfPoints;
 
     // Carry on with the dash that we are in, if any, up to the end of what can be seen of our segment, and skip the
