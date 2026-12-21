@@ -207,7 +207,7 @@ describe('logValues()', () => {
 
     expect(logValues(view(buffer, 3, 7)).buffer.length).toBe(3);
 
-    // So, the values of a view of a big (e.g., shared) buffer don't get a buffer as big as what is left of that buffer.
+    // So, the values of a view of a big (e.g. shared) buffer don't get a buffer as big as what is left of that buffer.
 
     expect(logValues(view(new Float64Array(1000000), 1000)).buffer.length).toBe(2000);
   });
@@ -267,7 +267,7 @@ describe('logValues()', () => {
   });
 
   it('gives the same results incrementally as from scratch, as do the statistics of its results', () => {
-    // Simulate some live data that is a view of a bigger (e.g., shared) buffer, i.e. a buffer that gets appended to (by
+    // Simulate some live data that is a view of a bigger (e.g. shared) buffer, i.e. a buffer that gets appended to (by
     // a random number of values at a time) and which last value gets retrieved again (and may therefore change), and
     // check that, at each step, our logarithm (and its statistics) is the same as that of the same values processed
     // from scratch, and that our buffer never has room for more than what is left of the buffer of our values.

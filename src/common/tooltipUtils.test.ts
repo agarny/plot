@@ -108,7 +108,7 @@ describe('layOutTooltips()', () => {
 
   it('stacks tooltips with the same anchor (to within half a pixel) from left to right', () => {
     // Note: our tooltips overlap horizontally, but the one on the left is given last, and its anchor is slightly lower
-    //       (e.g., due to a rounding error), yet it is still stacked first.
+    //       (e.g. due to a rounding error), yet it is still stacked first.
 
     expect(layOutTooltips([box(100, 50, { left: 50, anchor: 100 }), box(100, 50, { anchor: 100.000001 })], 4)).toEqual([
       127, 73
@@ -149,10 +149,10 @@ describe('layOutTooltips()', () => {
   });
 
   it('moves a tooltip with a larger weight if there is not enough room for the tooltips above it', () => {
-    // Note: our window is 800 pixels tall, with a margin of 4 pixels. Our first tooltip (e.g., that of a plot that is
-    //       mostly scrolled out of view) would like to be at the top of our window, while our second tooltip (e.g.,
-    //       that of the plot below it, which is hovered) would like to be just below it, but there is not enough room
-    //       for our first tooltip above our second one, so our second tooltip moves down, so that our first tooltip can
+    // Note: our window is 800 pixels tall, with a margin of 4 pixels. Our first tooltip (e.g. that of a plot that is
+    //       mostly scrolled out of view) would like to be at the top of our window, while our second tooltip (e.g. that
+    //       of the plot below it, which is hovered) would like to be just below it, but there is not enough room for
+    //       our first tooltip above our second one, so our second tooltip moves down, so that our first tooltip can
     //       still be above it.
 
     const limits = { minTop: 4, maxTop: 646, preferredMinTop: 4, preferredMaxTop: 646 };
@@ -320,7 +320,7 @@ describe('hoverTooltipBox()', () => {
     expect(hoverTooltipBox(tooltip({ y: 20 })).top).toBe(HOVER_TOOLTIP_MARGIN);
     expect(hoverTooltipBox(tooltip({ y: 790 })).top).toBe(800 - 100 - HOVER_TOOLTIP_MARGIN);
 
-    // Our window is what we are given, e.g., the part of our viewport that is not covered by its scrollbars.
+    // Our window is what we are given, e.g. the part of our viewport that is not covered by its scrollbars.
 
     expect(hoverTooltipBox(tooltip({ y: 790, windowHeight: 785 }))).toMatchObject({
       top: 785 - 100 - HOVER_TOOLTIP_MARGIN,

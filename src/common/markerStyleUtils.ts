@@ -18,7 +18,7 @@ import {
 //          its outline being painted over its fill, which would otherwise show if its colour is transparent.
 // Note #3: the markers of a trace overlap each other, so drawing more than one marker in a given (CSS) pixel hardly
 //          changes what a trace looks like (except that transparent markers get darker the more of them overlap), while
-//          it costs as much as drawing any other marker. So, a trace that has many points (e.g., noisy data) gets at
+//          it costs as much as drawing any other marker. So, a trace that has many points (e.g. noisy data) gets at
 //          most one marker per pixel (see MarkerGrid), i.e. its first marker in that pixel, which is less than a pixel
 //          away from the others.
 
@@ -77,7 +77,7 @@ const isValidNumber = (value: unknown, minimum: number): value is number => {
 export const resolvedMarkerStyle = (style: MarkerStyle | undefined, color: string): ResolvedMarkerStyle => {
   // Return the given marker style, with a default type (i.e. circle), size, fill and outline colour (i.e. the given
   // colour, which is that of the line of the trace), and outline thickness for what it doesn't specify or what it
-  // specifies but is not valid (e.g., an unknown type or colour, or a non-positive size).
+  // specifies but is not valid (e.g. an unknown type or colour, or a non-positive size).
   // Note: the default outline thickness is 0 for a marker with a fill that has the same colour as its outline (as it
   //       does by default), since such an outline would only make the marker look bigger than its size.
 
@@ -101,8 +101,8 @@ export const resolvedMarkerStyle = (style: MarkerStyle | undefined, color: strin
 };
 
 export const markerColor = (style: ResolvedMarkerStyle): string => {
-  // Return the colour that best represents a marker of the given style (e.g., for the hover point of a trace that has
-  // no line), i.e. its fill, unless it has no fill or its fill is transparent, in which case its outline colour.
+  // Return the colour that best represents a marker of the given style (e.g. for the hover point of a trace that has no
+  // line), i.e. its fill, unless it has no fill or its fill is transparent, in which case its outline colour.
 
   return isOpenMarker(style.type) || colorOpacity(style.fill)[1] === 0 ? style.lineColor : style.fill;
 };
@@ -111,9 +111,9 @@ export const traceColor = (
   lineStyle: ResolvedLineStyle | undefined,
   markers: ResolvedMarkerStyle | undefined
 ): string => {
-  // Return the colour of a trace with the given line style and markers (e.g., for its hover points and live point),
-  // i.e. that of its line, if it can be seen (i.e. if it is not of type none and its colour is not fully transparent),
-  // or otherwise that of its markers (see markerColor()), if it has some, or that of its line (which can't be seen).
+  // Return the colour of a trace with the given line style and markers (e.g. for its hover points and live point), i.e.
+  // that of its line, if it can be seen (i.e. if it is not of type none and its colour is not fully transparent), or
+  // otherwise that of its markers (see markerColor()), if it has some, or that of its line (which can't be seen).
 
   if (markers && (!lineStyle || lineStyle.type === 'none' || colorOpacity(lineStyle.color)[1] === 0)) {
     return markerColor(markers);
@@ -123,9 +123,9 @@ export const traceColor = (
 };
 
 export const markerPadding = (style: ResolvedMarkerStyle): number => {
-  // Return the autorange padding (in CSS pixels) for markers of the given style, i.e., like Plotly, more than half
-  // their size, but at least 3 pixels and, unlike Plotly, at least how far they reach from their point (e.g., because
-  // of a thick outline, see markerDrawing()), so that they are fully shown.
+  // Return the autorange padding (in CSS pixels) for markers of the given style, i.e. like Plotly, more than half their
+  // size, but at least 3 pixels and, unlike Plotly, at least how far they reach from their point (e.g. because of a
+  // thick outline, see markerDrawing()), so that they are fully shown.
 
   return Math.max(style.size / 1.6, 3, markerDrawing(style)?.reach ?? 0);
 };
@@ -148,7 +148,7 @@ export const markerDrawing = (
   size: number = style.size
 ): MarkerDrawing | undefined => {
   // Return how to draw markers of the given style, but of the given size (in CSS pixels), with a thickness that is in
-  // proportion, if they are to be drawn, in the coordinates of a path that are the given scale times CSS pixels (e.g.,
+  // proportion, if they are to be drawn, in the coordinates of a path that are the given scale times CSS pixels (e.g.
   // canvas pixels for uPlot).
 
   const type = style.type;
@@ -178,14 +178,14 @@ export const markerDrawing = (
     stroke,
     lineWidth: stroke ? lineWidth : 0,
 
-    // Note: a sharp corner of an outline (e.g., the tip of a triangle) sticks out by more than half its thickness (up
-    //       to about 1.1 times its thickness for our triangles), hence we are generous.
+    // Note: a sharp corner of an outline (e.g. the tip of a triangle) sticks out by more than half its thickness (up to
+    //       about 1.1 times its thickness for our triangles), hence we are generous.
 
     reach: half + 1.5 * lineWidth
   };
 };
 
-// The shape of a marker, which we add to a path (e.g., a canvas context), possibly grown (see Note #2 above).
+// The shape of a marker, which we add to a path (e.g. a canvas context), possibly grown (see Note #2 above).
 // Note: the shapes that can be filled are drawn clockwise (on the screen, i.e. with Y going down), so that the outward
 //       normal of an edge is on its left, which we need to grow them.
 
@@ -394,7 +394,7 @@ export const legendMarker = (style: ResolvedMarkerStyle | undefined): LegendMark
 
 // A grid of (CSS) pixels, which keeps track of the pixels in which a marker has been drawn (see Note #3 above).
 // Note: we use a bit per pixel, in a buffer that we reuse (and only ever grow), since we need a new grid every time a
-//       trace gets drawn (e.g., many times a second while panning).
+//       trace gets drawn (e.g. many times a second while panning).
 
 let gridBuffer = new Uint32Array(0);
 

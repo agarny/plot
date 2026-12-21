@@ -140,7 +140,7 @@ describe('markerPadding()', () => {
     expect(markerPadding(style({ type: 'none', size: 16 }))).toBe(10);
   });
 
-  it('pads by at least how far a marker reaches from its point, e.g., because of a thick outline', () => {
+  it('pads by at least how far a marker reaches from its point, e.g. because of a thick outline', () => {
     expect(markerPadding(style({ fill: 'transparent', lineThickness: 10 }))).toBe(18);
     expect(markerPadding(style({ type: 'plus', size: 4, lineThickness: 4 }))).toBe(8);
     expect(markerPadding(style({ lineThickness: 4 }))).toBe(9);

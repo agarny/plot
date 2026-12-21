@@ -382,7 +382,7 @@ describe('update()', () => {
   });
 
   it('starts again from scratch if its points are not a continuation of the ones it was last updated with', () => {
-    // A path level of detail may get updated with some values, then with other values (e.g., if the traces of a plot
+    // A path level of detail may get updated with some values, then with other values (e.g. if the traces of a plot
     // have changed in the meantime), and then with a continuation of the first values, in which case it must not keep
     // what it did for the other values (see Note #8 of pathLevelOfDetailUtils.ts).
 
@@ -653,7 +653,7 @@ describe('invalidate()', () => {
     checkLevels(lod, xValues, yValues, 100);
   });
 
-  it('gets the same levels as in one go when updating from any point (e.g., not just from its last point)', () => {
+  it('gets the same levels as in one go when updating from any point (e.g. not just from its last point)', () => {
     // Some points with gaps, which we invalidate from every point (including just after a gap, and in a gap), so that
     // our levels need to be reopened rather than restored from their snapshot (see Note #5 of
     // pathLevelOfDetailUtils.ts).

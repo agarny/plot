@@ -1,5 +1,5 @@
 // The visibility of our traces, as changed through our legend (see setTraceVisibilities() in PlotWidget.vue).
-// Note #1: a trace with no visibility (e.g., a trace that was just added) is visible.
+// Note #1: a trace with no visibility (e.g. a trace that was just added) is visible.
 // Note #2: only the traces that are displayed (i.e. that have a line or markers, see isTraceDisplayed() in
 //          PlotWidget.vue) have an item in our legend, so a trace that is not displayed is ignored when isolating a
 //          trace (and keeps its visibility). A trace with no displayed flag is displayed.

@@ -453,7 +453,7 @@ describe('TraceSmoothness', () => {
   });
 
   it('keeps its smoothness if a path was given no points to simplify', () => {
-    // Note: a path that doesn't simplify our trace (i.e. with a tolerance of zero) or that is given no points (e.g., if
+    // Note: a path that doesn't simplify our trace (i.e. with a tolerance of zero) or that is given no points (e.g. if
     //       our trace cannot be seen) can't tell whether our trace is smooth.
 
     const smoothness = new TraceSmoothness();

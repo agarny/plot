@@ -13,7 +13,7 @@ export const isDirectPointer = (pointerType: string): boolean => {
 
 export const axisEndSize = (axisLength: number, minSize: number): number => {
   // Return the size of one end of an axis of the given length, i.e. 10% of that length (like Plotly), but at least the
-  // given minimum size (e.g., so that it can be touched), as long as the middle of that axis still takes at least half
+  // given minimum size (e.g. so that it can be touched), as long as the middle of that axis still takes at least half
   // of it.
 
   return Math.min(Math.max(0.1 * axisLength, minSize), 0.25 * axisLength);
@@ -100,7 +100,7 @@ export class LongPress {
   }
 
   cancel(): void {
-    // Our pointer can't become a long press anymore (e.g., it has been released).
+    // Our pointer can't become a long press anymore (e.g. it has been released).
 
     clearTimeout(this.timeoutId);
 

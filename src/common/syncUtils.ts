@@ -134,9 +134,9 @@ export class AxisSyncer {
   setGroup(groupKey: PlotGroup | undefined, state: SyncAxisState): SyncAxisState | undefined {
     // Leave our current group, if any, and join the given one, if any. If it already has some plots, then return its
     // state, which our plot must adopt. Otherwise, our group gets the given state (i.e. that of our plot).
-    // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g.,
-    //       if our axis is linear while the axis of our group is logarithmic), so that our plot gives it again once it
-    //       has adopted the state of our group (see naturalRange()).
+    // Note: we forget our natural range when joining a group, since it may be in the wrong scale for our group (e.g. if
+    //       our axis is linear while the axis of our group is logarithmic), so that our plot gives it again once it has
+    //       adopted the state of our group (see naturalRange()).
 
     if (groupKey === this.groupKey) {
       return undefined;
@@ -187,7 +187,7 @@ export class AxisSyncer {
   }
 
   groupHover(): SyncHover | undefined {
-    // Return where another plot of our group is hovered, if any, e.g., so that our plot can show its hover guide and
+    // Return where another plot of our group is hovered, if any, e.g. so that our plot can show its hover guide and
     // tooltip there too when it joins a group while another plot of that group is hovered.
 
     const group = this.group();
@@ -203,7 +203,7 @@ export class AxisSyncer {
     // Our plot is hovered at the given place (or is not hovered anymore, if undefined), so tell the other plots in our
     // group, if any, so that they can show their hover guide and tooltip there too (or hide them).
     // Note: only the plot that is hovered can stop the hover of our group, so that a plot that stops being hovered
-    //       after another one has started being hovered (e.g., when the mouse pointer goes from one plot to another)
+    //       after another one has started being hovered (e.g. when the mouse pointer goes from one plot to another)
     //       doesn't stop the hover of that other plot.
 
     const group = this.group();
@@ -222,7 +222,7 @@ export class AxisSyncer {
 
   groupHoverTooltip(shown: boolean): boolean {
     // Return whether the plots of our group show their hover tooltip when another plot of our group is hovered, which
-    // our plot must adopt (e.g., when it joins a group whose setting the user has changed using the context menu of one
+    // our plot must adopt (e.g. when it joins a group whose setting the user has changed using the context menu of one
     // of its plots). If our group doesn't have that setting yet (i.e. our plot is its first plot to ask), then it gets
     // the given one (i.e. that of our plot). If we are not in a group, then return the given setting.
     // Note: this is not part of SyncAxisState since it only makes sense for an X axis (see the hover functionality
@@ -240,7 +240,7 @@ export class AxisSyncer {
   }
 
   setHoverTooltip(shown: boolean): void {
-    // Our plot is to show (or not) its hover tooltip when another plot of our group is hovered (e.g., because the user
+    // Our plot is to show (or not) its hover tooltip when another plot of our group is hovered (e.g. because the user
     // chose so using its context menu), so keep track of it, so that a plot that joins our group later on adopts it
     // (see groupHoverTooltip()), and tell the other plots in our group, if any, so that they do the same.
 
@@ -258,7 +258,7 @@ export class AxisSyncer {
   }
 
   groupLegendPosition(position: PlotLegendPosition): PlotLegendPosition {
-    // Return where the plots of our group have their legend, which our plot must adopt (e.g., when it joins a group
+    // Return where the plots of our group have their legend, which our plot must adopt (e.g. when it joins a group
     // whose plots have had their legend moved using the context menu of one of them). If our group doesn't have that
     // setting yet (i.e. our plot is its first plot to ask), then it gets the given one (i.e. that of our plot). If we
     // are not in a group or if our plot doesn't share its legend position, then return the given position.
@@ -278,7 +278,7 @@ export class AxisSyncer {
   }
 
   setLegendPosition(position: PlotLegendPosition): void {
-    // Our plot moved its legend to the given position (e.g., because the user chose so using its context menu), so keep
+    // Our plot moved its legend to the given position (e.g. because the user chose so using its context menu), so keep
     // track of it, so that a plot that joins our group later on adopts it (see groupLegendPosition()), and tell the
     // other plots in our group that share their legend position, if any, so that they do the same. Nothing gets shared
     // if our plot doesn't share its legend position.
@@ -299,7 +299,7 @@ export class AxisSyncer {
   }
 
   setLegendPositionShared(shared: boolean): void {
-    // Have our plot share (or not) its legend position with the other plots in our group (e.g., so that plots that are
+    // Have our plot share (or not) its legend position with the other plots in our group (e.g. so that plots that are
     // stacked can have their legends on different sides while their X axes are synchronised). If it stops sharing it,
     // then our group forgets its legend position if no other plot shares it (see Note #2 of groups).
     // Note: our plot is to adopt the legend position of our group (see groupLegendPosition()) once it shares it again.
@@ -359,10 +359,10 @@ export class AxisSyncer {
   }
 
   naturalRange(naturalRange: Range | undefined): Range | undefined {
-    // Keep track of the given natural range of our plot (undefined if it has nothing to autorange to, e.g., if it has
-    // no data) and return the natural range of our group, if any, i.e. the union of the natural ranges of the plots in
-    // our group, or the given natural range otherwise. If the natural range of our group has changed, then tell the
-    // other plots in our group, so that they can autorange their axis to it.
+    // Keep track of the given natural range of our plot (undefined if it has nothing to autorange to, e.g. if it has no
+    // data) and return the natural range of our group, if any, i.e. the union of the natural ranges of the plots in our
+    // group, or the given natural range otherwise. If the natural range of our group has changed, then tell the other
+    // plots in our group, so that they can autorange their axis to it.
 
     this.natural = copiedRange(naturalRange);
 
@@ -389,7 +389,7 @@ export class AxisSyncer {
     // Update the natural range of the given group and, if it has changed, tell its members about it, except for the
     // given ones.
     // Note: we first update the natural range of our group and only then tell its members about it, in case one of them
-    //       was to straight away change our group (e.g., by giving its own natural range).
+    //       was to straight away change our group (e.g. by giving its own natural range).
 
     let naturalRange: Range | undefined;
 

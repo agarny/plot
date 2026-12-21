@@ -1,16 +1,16 @@
-// Some utilities to stop the hover tooltips of our plots from overlapping one another, as much as possible, e.g., when
+// Some utilities to stop the hover tooltips of our plots from overlapping one another, as much as possible, e.g. when
 // several plots are hovered at once since their X axes are synchronised (see the xAxisSync prop of PlotWidget.vue) and
 // their hover tooltips end up next to each other. Like Plotly (which does the same with its hover labels), we move
 // tooltips up or down, rather than left or right, so that a tooltip stays next to what it is about.
 // Note #1: a tooltip that is shown must be fully visible, as much as possible, so not overlapping other tooltips
-//          matters less than being fully visible (e.g., within our window). In between, a tooltip may prefer to be
-//          somewhere (e.g., within the visible part of its plot), which it may leave if it can't otherwise avoid other
+//          matters less than being fully visible (e.g. within our window). In between, a tooltip may prefer to be
+//          somewhere (e.g. within the visible part of its plot), which it may leave if it can't otherwise avoid other
 //          tooltips.
 // Note #2: tooltips that overlap one another get stacked in the order of what they are about (see TooltipBox.anchor),
-//          e.g., the tooltip of a plot that is above another plot is always above the tooltip of that other plot. If
-//          what they are about is at the same height (to within half a pixel, e.g., two plots next to one another that
+//          e.g. the tooltip of a plot that is above another plot is always above the tooltip of that other plot. If
+//          what they are about is at the same height (to within half a pixel, e.g. two plots next to one another that
 //          are hovered at the same relative height), then they get stacked from left to right, so that their order
-//          doesn't depend on, e.g., which of those plots is hovered.
+//          doesn't depend on, e.g. which of those plots is hovered.
 // Note #3: tooltips get placed at whole pixels, so that their contents are crisp.
 
 import type { ClientBounds } from './common';
@@ -28,12 +28,12 @@ export interface TooltipBox {
   /** The height of the tooltip. */
   height: number;
   /**
-   * Where what the tooltip is about is, vertically (e.g., the mouse pointer or, in a plot that is not hovered, the
+   * Where what the tooltip is about is, vertically (e.g. the mouse pointer or, in a plot that is not hovered, the
    * corresponding point of its plotting area), which determines the order in which tooltips get stacked.
    */
   anchor: number;
   /**
-   * The smallest top edge that the tooltip may have for it to be fully visible (e.g., so that it stays within its
+   * The smallest top edge that the tooltip may have for it to be fully visible (e.g. so that it stays within its
    * window). If it is larger than `maxTop` (i.e. the tooltip is too tall to be fully visible), then it wins, so that at
    * least the top of the tooltip is visible.
    */
@@ -41,14 +41,14 @@ export interface TooltipBox {
   /** The largest top edge that the tooltip may have for it to be fully visible (see `minTop`). */
   maxTop: number;
   /**
-   * The smallest top edge that the tooltip would like to have (e.g., so that it stays within the visible part of its
+   * The smallest top edge that the tooltip would like to have (e.g. so that it stays within the visible part of its
    * plot), between `minTop` and `maxTop`.
    */
   preferredMinTop: number;
   /** The largest top edge that the tooltip would like to have (see `preferredMinTop`). */
   preferredMaxTop: number;
   /**
-   * How much the tooltip wants to stay where it would like to be, compared to the tooltips that it overlaps (e.g., the
+   * How much the tooltip wants to stay where it would like to be, compared to the tooltips that it overlaps (e.g. the
    * tooltip of the plot that is hovered, which follows the mouse pointer, would have a much larger weight than the
    * others, so that they move rather than it, unless there isn't enough room for them).
    */
@@ -106,11 +106,11 @@ const layOutColumn = (boxes: TooltipBox[], indices: number[], gap: number, res: 
   // going through them from top to bottom (i.e. in the order of their anchor, see Note #2 above) and adding each of
   // them as a cluster of its own, which we merge with the cluster above it for as long as they overlap (or are closer
   // than the given gap).
-  // Note: anchors that should be the same may have been computed differently (e.g., from the mouse pointer in a plot
-  //       and from where it is in another plot) and therefore differ by a rounding error, so we consider anchors that
-  //       are within ANCHOR_TOLERANCE of the first anchor of a group of anchors to be the same. (We don't just round
-  //       our anchors since the mouse pointer may be halfway between two pixels, e.g., on a high-DPI screen, in which
-  //       case a rounding error could still result in two different rounded anchors.)
+  // Note: anchors that should be the same may have been computed differently (e.g. from the mouse pointer in a plot and
+  //       from where it is in another plot) and therefore differ by a rounding error, so we consider anchors that are
+  //       within ANCHOR_TOLERANCE of the first anchor of a group of anchors to be the same. (We don't just round our
+  //       anchors since the mouse pointer may be halfway between two pixels, e.g. on a high-DPI screen, in which case a
+  //       rounding error could still result in two different rounded anchors.)
 
   const sortedIndices = [...indices].sort((index: number, otherIndex: number) => {
     return (boxes[index] as TooltipBox).anchor - (boxes[otherIndex] as TooltipBox).anchor || index - otherIndex;
@@ -239,9 +239,9 @@ export const layOutTooltips = (boxes: TooltipBox[], gap: number): number[] => {
 
 // Our tooltips that are shown, i.e. where each of them would like to be and how to move it to where it should be. They
 // all get laid out again whenever one of them gets placed or removed, coalescing multiple requests into a single
-// microtask, so that, e.g., the tooltips of all the plots that get hovered at once get laid out together.
-// Note #1: a tooltip is identified by a key (e.g., an object that is specific to the plot that shows it).
-// Note #2: tooltips only get moved once they have all been placed, so a tooltip that gets placed may be measured (e.g.,
+// microtask, so that, e.g. the tooltips of all the plots that get hovered at once get laid out together.
+// Note #1: a tooltip is identified by a key (e.g. an object that is specific to the plot that shows it).
+// Note #2: tooltips only get moved once they have all been placed, so a tooltip that gets placed may be measured (e.g.
 //          using getBoundingClientRect()) without the browser having to lay out the page again because another tooltip
 //          has just been moved. So, a tooltip should only get positioned when it gets moved.
 
@@ -324,7 +324,7 @@ export interface ClientPoint {
 
 /**
  * Return whether a plot shows its hover tooltip, i.e. whether it is hovered itself or some of the given highlighted
- * points (e.g., those of the plot, when it shows where another plot is hovered) are within the given bounds (e.g., the
+ * points (e.g. those of the plot, when it shows where another plot is hovered) are within the given bounds (e.g. the
  * visible part of its plotting area, if any).
  */
 
@@ -345,9 +345,9 @@ export const isHoverTooltipShown = (
 /** A hover tooltip to place, in client coordinates (i.e. CSS pixels). */
 
 export interface HoverTooltip {
-  /** Where the hover tooltip is about, horizontally (e.g., the mouse pointer or the guide line of a plot). */
+  /** Where the hover tooltip is about, horizontally (e.g. the mouse pointer or the guide line of a plot). */
   x: number;
-  /** Where the hover tooltip is about, vertically (e.g., the mouse pointer or its relative height in a plot). */
+  /** Where the hover tooltip is about, vertically (e.g. the mouse pointer or its relative height in a plot). */
   y: number;
   /** The width of the hover tooltip. */
   width: number;

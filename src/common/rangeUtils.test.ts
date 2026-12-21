@@ -16,7 +16,7 @@ import {
 const MAX_NB_OF_ZOOMS = 5000;
 
 const zoomUntilDone = (range: Range, center: number, factor: number): 'invalid' | 'unchanged' => {
-  // Scale the given range by the given factor around the given center until it becomes invalid or stops changing (e.g.,
+  // Scale the given range by the given factor around the given center until it becomes invalid or stops changing (e.g.
   // once its ends are next to our center), checking that it remains valid (and keeps the given center) until then, and
   // return how it ended.
 
@@ -180,7 +180,7 @@ describe('paddedRange()', () => {
     expect(paddedRange([{ value: 0, padding: 10 }], [{ value: 10, padding: 10 }], 100)).toEqual([-1.25, 11.25]);
   });
 
-  it('pads only the end that has some padding (e.g., when the other end is given)', () => {
+  it('pads only the end that has some padding (e.g. when the other end is given)', () => {
     // Note: 10 units over 100 - 20 = 80 pixels, i.e. 0.125 unit per pixel, so 20 pixels is 2.5 units.
 
     expect(paddedRange([{ value: 0, padding: 0 }], [{ value: 10, padding: 20 }], 100)).toEqual([0, 12.5]);

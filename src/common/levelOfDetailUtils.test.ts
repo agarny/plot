@@ -393,9 +393,9 @@ describe('update()', () => {
   });
 
   it('processes all of its points again if they are not a continuation of the ones it was last updated with', () => {
-    // A level of detail may be shared, so it may get updated with some values (e.g., by one of its users), then with
-    // other values (e.g., by another of its users), and then with a continuation of the first values (e.g., by the
-    // first user again), in which case it must not keep what it did for the other values (see Note #8 of
+    // A level of detail may be shared, so it may get updated with some values (e.g. by one of its users), then with
+    // other values (e.g. by another of its users), and then with a continuation of the first values (e.g. by the first
+    // user again), in which case it must not keep what it did for the other values (see Note #8 of
     // levelOfDetailUtils.ts).
 
     const random = randomGenerator(963);
@@ -438,7 +438,7 @@ describe('update()', () => {
   });
 
   it('processes a continuation from its last point, and nothing for the very same values', () => {
-    // Our last point may have changed in a continuation (e.g., a live simulation retrieves it again), but the very same
+    // Our last point may have changed in a continuation (e.g. a live simulation retrieves it again), but the very same
     // values (i.e. the same arrays) are assumed not to have changed (see Note #8 of levelOfDetailUtils.ts).
 
     const xBuffer = Float64Array.from({ length: 100 }, (_value, i) => i);

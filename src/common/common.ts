@@ -54,14 +54,14 @@ export const downloadFile = (filename: string, content: string | Blob, type: str
   }, DOWNLOAD_OBJECT_URL_LIFETIME);
 };
 
-// A method to sanitise some HTML that may come from an untrusted source (e.g., the name of a trace or the title of an
-// axis), so that it can be rendered as HTML (e.g., using v-html).
-// Note #1: only a few formatting elements are kept (e.g., "<i>I<sub>K,r</sub></i>"), without any of their attributes.
-//          Any other element is replaced with its contents, unless its contents are not meant to be shown as text
-//          (e.g., a script, or an element that the HTML standard hides, like a datalist), in which case it is removed
+// A method to sanitise some HTML that may come from an untrusted source (e.g. the name of a trace or the title of an
+// axis), so that it can be rendered as HTML (e.g. using v-html).
+// Note #1: only a few formatting elements are kept (e.g. "<i>I<sub>K,r</sub></i>"), without any of their attributes.
+//          Any other element is replaced with its contents, unless its contents are not meant to be shown as text (e.g.
+//          a script, or an element that the HTML standard hides, like a datalist), in which case it is removed
 //          altogether.
-// Note #2: our HTML is parsed in a separate document, so that nothing in it gets loaded or run (e.g., an image).
-// Note #3: the same HTML tends to be sanitised over and over again (e.g., the name of a trace each time the legend of a
+// Note #2: our HTML is parsed in a separate document, so that nothing in it gets loaded or run (e.g. an image).
+// Note #3: the same HTML tends to be sanitised over and over again (e.g. the name of a trace each time the legend of a
 //          plot is rendered), so we cache our results.
 
 const SANITISE_HTML_ALLOWED_ELEMENTS = new Set<string>(['b', 'br', 'code', 'em', 'i', 'strong', 'sub', 'sup']);
@@ -136,7 +136,7 @@ export const sanitiseHtml = (html: string | undefined): string => {
 };
 
 // A method to sleep for a number of milliseconds.
-// Note: sleeping for NO_DELAY milliseconds lets the browser handle whatever it has to (e.g., events) before we resume.
+// Note: sleeping for NO_DELAY milliseconds lets the browser handle whatever it has to (e.g. events) before we resume.
 
 export const NO_DELAY: number = 0;
 
@@ -151,9 +151,9 @@ export const sleep = (ms: number): Promise<void> => {
 //          after it (i.e. just before the following paint).
 // Note #2: there is no need to wait for vue.nextTick() first since Vue updates the DOM in a microtask, i.e. before the
 //          next animation frame.
-// Note #3: no animation frames are run while our document is hidden (e.g., when our window is minimised), in which case
+// Note #3: no animation frames are run while our document is hidden (e.g. when our window is minimised), in which case
 //          there is nothing to paint for people to see, so we don't wait (or stop waiting) for our UI to be painted.
-//          Otherwise, we would wait until our document is visible again (e.g., a simulation run would only finish once
+//          Otherwise, we would wait until our document is visible again (e.g. a simulation run would only finish once
 //          our window is restored).
 
 const waitForNextAnimationFrameUnlessHidden = (): Promise<void> => {
@@ -191,9 +191,9 @@ export const waitForNextPaint = async (): Promise<void> => {
 
 // Some methods to request (and cancel) a call to a callback before the next repaint, like requestAnimationFrame() (and
 // cancelAnimationFrame()), except that all of our callbacks get called from the same animation frame callback.
-// Note #1: this means that the microtasks that our callbacks queue (e.g., to redraw a plot, which uPlot does in a
+// Note #1: this means that the microtasks that our callbacks queue (e.g. to redraw a plot, which uPlot does in a
 //          microtask) only get run once all of our callbacks have been called, rather than after each of them, so that
-//          the work that gets done in those microtasks gets batched (e.g., all of our plots get redrawn one after the
+//          the work that gets done in those microtasks gets batched (e.g. all of our plots get redrawn one after the
 //          other).
 // Note #2: like with requestAnimationFrame(), a callback that gets requested while our callbacks are being called gets
 //          called before the following repaint, a callback that gets cancelled while our callbacks are being called
@@ -244,11 +244,11 @@ export const cancelFrame = (id: number): void => {
 
 // A method to observe the size of an element, i.e. to call a callback whenever the size of the element changes, and to
 // return a method to stop observing it.
-// Note: we use a ResizeObserver that is shared by all the elements that we observe (e.g., those of all of our plots),
+// Note: we use a ResizeObserver that is shared by all the elements that we observe (e.g. those of all of our plots),
 //       rather than one per element. Indeed, a browser calls the callback of each ResizeObserver in turn, running
-//       microtasks in between. So, with one ResizeObserver per plot, the changes that a plot makes in a microtask
-//       (e.g., Vue updating its legend) would get applied before the next plot gets to read its size, which would force
-//       the browser to lay out our page again, for every plot. With a shared ResizeObserver, all of our callbacks get
+//       microtasks in between. So, with one ResizeObserver per plot, the changes that a plot makes in a microtask (e.g.
+//       Vue updating its legend) would get applied before the next plot gets to read its size, which would force the
+//       browser to lay out our page again, for every plot. With a shared ResizeObserver, all of our callbacks get
 //       called before any of those changes get applied.
 
 let sizeObserver: ResizeObserver | null = null;
@@ -276,7 +276,7 @@ export const observeSize = (element: Element, callback: () => void): (() => void
   };
 };
 
-// A method to resolve a colour if it is a CSS variable (e.g., "var(--theme-grid-color)"), so that it can be used on a
+// A method to resolve a colour if it is a CSS variable (e.g. "var(--theme-grid-color)"), so that it can be used on a
 // canvas. The CSS variable is resolved for the given element, i.e. where it is defined or inherited.
 // Note: this must only be called from a browser since it uses the DOM.
 
@@ -287,7 +287,7 @@ export const cssColor = (color: string, element: Element): string => {
 };
 
 // A method to determine the size of our window, i.e. of the part of our viewport that is not covered by its scrollbars,
-// if any, which is where something that is fixed (e.g., a hover tooltip) can be seen.
+// if any, which is where something that is fixed (e.g. a hover tooltip) can be seen.
 // Note #1: this is the client area of the scrolling element of our document, i.e. of its root element or, in quirks
 //          mode (i.e. for a page without a doctype), of its body. (In quirks mode, the client area of the root element
 //          of our document is that of the whole page, which may be much taller than our viewport.)
@@ -305,7 +305,7 @@ export const windowSize = (document: Document): WindowSize => {
 };
 
 // A method to determine the visible part of an area (in client coordinates) of an element, i.e. the part of the area
-// that is within our window (see windowSize()) and not clipped by any of the ancestors of the element (e.g., a
+// that is within our window (see windowSize()) and not clipped by any of the ancestors of the element (e.g. a
 // scrollable container that the element got partly or fully scrolled out of), or undefined if none of the area is
 // visible.
 // Note #1: we go through the ancestors of the element as they are laid out, i.e. through the slot into which it is
@@ -317,7 +317,7 @@ export const windowSize = (document: Document): WindowSize => {
 //          without its scrollbars, if any. An ancestor that has no box of its own (i.e. which display is contents) or
 //          that is inline doesn't clip anything, though, since its overflow doesn't apply.
 // Note #4: an ancestor doesn't clip something that is absolutely positioned (i.e. which position is absolute or fixed)
-//          relative to something outside of that ancestor (e.g., a floating panel in a container that clips its
+//          relative to something outside of that ancestor (e.g. a floating panel in a container that clips its
 //          contents, but that is not positioned), so we skip the ancestors of something that is absolutely positioned
 //          until we reach the one that it is positioned relative to, i.e. its containing block (see
 //          containsPositioned()).
@@ -339,7 +339,7 @@ const CONTAINING_WILL_CHANGE = /transform|translate|rotate|scale|perspective|fil
 const asShadowRoot = (node: Node | null): ShadowRoot | null => {
   // Return the given node if it is a shadow root, or null otherwise.
   // Note: we don't use instanceof since it would check against the ShadowRoot class of our window, while the node may
-  //       be in a document of another window (e.g., an iframe or a window opened with window.open()), which has its own
+  //       be in a document of another window (e.g. an iframe or a window opened with window.open()), which has its own
   //       ShadowRoot class.
 
   return node?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node ? (node as ShadowRoot) : null;
@@ -427,7 +427,7 @@ export const visibleBounds = (element: Element, bounds: ClientBounds): ClientBou
 
 // Return whether the given event target is the given element, one of its ancestors as they are laid out (see
 // layoutParent() and Note #1 of visibleBounds()), or its document, i.e. whether a scroll event that has the given
-// target may be that of a scroller that has moved the element (e.g., the page or one of the containers of the element,
+// target may be that of a scroller that has moved the element (e.g. the page or one of the containers of the element,
 // as opposed to an unrelated side panel).
 // Note: this must only be called from a browser since it uses the DOM.
 
@@ -450,7 +450,7 @@ export const isLayoutAncestor = (target: EventTarget | null, element: Element): 
 // event of a scroller that has moved the element (see isLayoutAncestor()) may not get out of.
 // Note #1: a scroll event is not composed, so if it gets fired in a shadow tree, then it doesn't get out of its shadow
 //          root, i.e. it can only be listened to on that shadow root (or on something in it), and not on our window.
-// Note #2: an element may be assigned to a slot (e.g., of a web component that scrolls its contents), in which case its
+// Note #2: an element may be assigned to a slot (e.g. of a web component that scrolls its contents), in which case its
 //          layout ancestors from that slot are in the shadow root of the slot rather than in that of the element.
 // Note #3: this must only be called from a browser since it uses the DOM.
 
@@ -468,6 +468,6 @@ export const layoutShadowRoots = (element: Element): ShadowRoot[] => {
   return res;
 };
 
-// An empty array of values (e.g., for a plot without any trace).
+// An empty array of values (e.g. for a plot without any trace).
 
 export const EMPTY_FLOAT64_ARRAY = Object.freeze(new Float64Array(0));

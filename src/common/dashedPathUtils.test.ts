@@ -357,8 +357,8 @@ describe('DashedPath', () => {
   });
 
   it('only adds the dashes (or the parts of them) that are in its area', () => {
-    // Note: the dashes are where they would be if they were all added, e.g., the first dash that can be seen is the
-    //       one that starts 1,005 pixels along the first segment, i.e. 5 pixels into the area.
+    // Note: the dashes are where they would be if they were all added, e.g. the first dash that can be seen is the one
+    //       that starts 1,005 pixels along the first segment, i.e. 5 pixels into the area.
 
     const area: Area = [0, 0, 40, 10];
 
@@ -463,7 +463,7 @@ describe('DashedPath', () => {
     // Note #1: adding the length of a dash to how far along a segment we are gets us nowhere once we are far enough
     //          along it (i.e. from about 1e17 pixels with our dash pattern), so dashes would be added forever if that
     //          was how we got to the end of what can be seen of a segment.
-    // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.,
+    // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.
     //          2,048 pixels of our first segment, rather than 1,100, when it starts 1e19 pixels from our area), so we
     //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't
     //          get more dashes than can be seen in our area, i.e. along its diagonal.
