@@ -2585,7 +2585,7 @@ const requestContextMenu = (event: MouseEvent, target: EventTarget | null = even
 
   const rect = plotRect.value;
 
-  contextMenuCenterFractions = {};
+  contextMenuCentreFractions = {};
 
   if (rect) {
     const position = plotPosition(event, rect);
@@ -2593,11 +2593,11 @@ const requestContextMenu = (event: MouseEvent, target: EventTarget | null = even
     const yFraction = (rect.height - position.y) / rect.height;
 
     if (xFraction >= 0 && xFraction <= 1) {
-      contextMenuCenterFractions.x = xFraction;
+      contextMenuCentreFractions.x = xFraction;
     }
 
     if (yFraction >= 0 && yFraction <= 1) {
-      contextMenuCenterFractions.y = yFraction;
+      contextMenuCentreFractions.y = yFraction;
     }
   }
 
@@ -2625,7 +2625,7 @@ const showContextMenuUsingKeyboard = (legendItemElement?: HTMLElement, legendInd
   const legendItemRect = legendItemElement?.getBoundingClientRect();
 
   hover.value = null;
-  contextMenuCenterFractions = {};
+  contextMenuCentreFractions = {};
   contextMenuShownUsingKeyboard = true;
   contextMenuLegendKey.value = legendKey(legendIndex);
   contextMenuFocusTarget = legendItemElement ?? null;
@@ -4109,7 +4109,7 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
 
 const scaledRanges = (
   factors: Partial<Record<AxisKey, number>>,
-  centerFractions: Partial<Record<AxisKey, number>>
+  centreFractions: Partial<Record<AxisKey, number>>
 ): Partial<Record<AxisKey, Range>> => {
   // Return the range of the given axes scaled by their given factor around the given fractions of their range (or their
   // middle for an axis without a fraction), see zoomBy().
@@ -4121,9 +4121,9 @@ const scaledRanges = (
     const target = targetRange(axisKey);
 
     if (range && target) {
-      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
+      const centre = range[0] + (range[1] - range[0]) * (centreFractions[axisKey] ?? 0.5);
 
-      res[axisKey] = scaledRange(target, center, factor);
+      res[axisKey] = scaledRange(target, centre, factor);
     }
   }
 
@@ -4133,7 +4133,7 @@ const scaledRanges = (
 const zoomBy = (
   factor: number,
   axisKeys: AxisKey[],
-  centerFractions: Partial<Record<AxisKey, number>>,
+  centreFractions: Partial<Record<AxisKey, number>>,
   duration: number
 ): void => {
   // Scale the range of the given axes by the given factor around the given fractions of their range (or their middle
@@ -4145,24 +4145,24 @@ const zoomBy = (
   zoomTo(
     scaledRanges(
       Object.fromEntries(axisKeys.map((axisKey: AxisKey) => [axisKey, factor])) as Partial<Record<AxisKey, number>>,
-      centerFractions
+      centreFractions
     ),
     duration
   );
 };
 
-let contextMenuCenterFractions: Partial<Record<AxisKey, number>> = {};
+let contextMenuCentreFractions: Partial<Record<AxisKey, number>> = {};
 
 const zoomIn = (): void => {
   // Zoom in around where our context menu was requested (see onContextMenu()).
 
-  zoomBy(ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
+  zoomBy(ZOOM_FACTOR, ['x', 'y'], contextMenuCentreFractions, ZOOM_ANIMATION_DURATION);
 };
 
 const zoomOut = (): void => {
   // Zoom out around where our context menu was requested (see onContextMenu()).
 
-  zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
+  zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCentreFractions, ZOOM_ANIMATION_DURATION);
 };
 
 const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANIMATION_DURATION): void => {
@@ -4768,7 +4768,7 @@ interface Drag {
 interface WheelZoom {
   factors: Partial<Record<AxisKey, number>>; // The zoom factor of each axis that we are to zoom.
   axisKeys: AxisKey[]; // The axes of our last wheel event, so that we know whether to coalesce the next one with it.
-  centerFractions: Record<AxisKey, number>;
+  centreFractions: Record<AxisKey, number>;
 }
 
 const zoomBox = vue.shallowRef<ZoomBox | null>(null);
@@ -5838,11 +5838,11 @@ const applyWheelZoom = (): void => {
     return;
   }
 
-  const { factors, centerFractions } = pendingWheelZoom;
+  const { factors, centreFractions } = pendingWheelZoom;
 
   pendingWheelZoom = undefined;
 
-  zoomTo(scaledRanges(factors, centerFractions), WHEEL_ZOOM_ANIMATION_DURATION);
+  zoomTo(scaledRanges(factors, centreFractions), WHEEL_ZOOM_ANIMATION_DURATION);
 };
 
 const onWheel = (event: WheelEvent, type: DragType): void => {
@@ -5887,7 +5887,7 @@ const onWheel = (event: WheelEvent, type: DragType): void => {
       axisKeys.map((axisKey: AxisKey) => [axisKey, (previousFactors[axisKey] ?? 1) * factor])
     ) as Partial<Record<AxisKey, number>>,
     axisKeys,
-    centerFractions: {
+    centreFractions: {
       x: position.x / rect.width,
       y: (rect.height - position.y) / rect.height
     }

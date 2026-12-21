@@ -10,10 +10,10 @@ export const isValidRange = (range: Range): boolean => {
   return range[0] < range[1] && Number.isFinite(range[1] - range[0]);
 };
 
-export const scaledRange = (range: Range, center: number, factor: number): Range => {
-  // Return the given range, scaled by the given factor around the given center.
+export const scaledRange = (range: Range, centre: number, factor: number): Range => {
+  // Return the given range, scaled by the given factor around the given centre.
 
-  return [center + factor * (range[0] - center), center + factor * (range[1] - center)];
+  return [centre + factor * (range[0] - centre), centre + factor * (range[1] - centre)];
 };
 
 export const pinchedRange = (range: Range, startFraction: number, fraction: number, factor: number): Range => {

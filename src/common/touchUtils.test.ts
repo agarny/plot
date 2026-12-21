@@ -52,7 +52,7 @@ describe('pinchShift()', () => {
     expect(pinchShift(600, 100, 100, 1)).toBe(0);
   });
 
-  it('returns how far our center has moved if we have only panned', () => {
+  it('returns how far our centre has moved if we have only panned', () => {
     expect(pinchShift(600, 300, 305, 1)).toBe(5);
     expect(pinchShift(600, 300, 295, 1)).toBe(5);
   });
