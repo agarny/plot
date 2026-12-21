@@ -383,16 +383,17 @@ const formatNumber = (value: number): string => {
 const formatBytes = (bytes: number): string => {
   // Return the given number of bytes in B, KB, MB, or GB (with one decimal), whichever is the most appropriate.
 
-  const units = ['B', 'KB', 'MB', 'GB'];
+  const UNITS = ['B', 'KB', 'MB', 'GB'];
+
   let value = bytes;
   let unit = 0;
 
-  while (value >= 1000 && unit < units.length - 1) {
+  while (value >= 1000 && unit < UNITS.length - 1) {
     value /= 1000;
     ++unit;
   }
 
-  return unit ? `${value.toFixed(1)} ${units[unit]}` : `${value} B`;
+  return unit ? `${value.toFixed(1)} ${UNITS[unit]}` : `${value} B`;
 };
 
 const percentage = (ratio: number): string => {
@@ -1587,9 +1588,10 @@ const runBenchmark = async (): Promise<void> => {
     return;
   }
 
-  const halfResize = 0.5 * BENCHMARK_RESIZE_FRAMES;
+  const HALF_RESIZE = 0.5 * BENCHMARK_RESIZE_FRAMES;
+
   const resizeResult = await runInteraction((frame) => {
-    const progress = 1 - Math.abs(((frame % BENCHMARK_RESIZE_FRAMES) - halfResize) / halfResize);
+    const progress = 1 - Math.abs(((frame % BENCHMARK_RESIZE_FRAMES) - HALF_RESIZE) / HALF_RESIZE);
 
     benchmarkResizeScale.value = 1 - (1 - BENCHMARK_MIN_RESIZE_SCALE) * progress;
   });

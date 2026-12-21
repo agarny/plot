@@ -164,6 +164,7 @@ const TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
   fractionalSecondDigits: 3
 });
+
 const xLabelsCache = new WeakMap<Float64Array, PlotAxisLabels>();
 const yLabelsCache = new Map<number, PlotAxisLabels>();
 
