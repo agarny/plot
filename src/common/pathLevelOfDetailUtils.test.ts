@@ -347,13 +347,14 @@ describe('update()', () => {
       checkLevels(lod, xValues, yValues, xValues.length);
     }
 
-    const range = 2 ** -60 * (1 + 2 ** -52);
+    const RANGE = 2 ** -60 * (1 + 2 ** -52);
+
     const [xValues, yValues] = points([
       [0, 0],
-      [range, 1]
+      [RANGE, 1]
     ]);
 
-    expect(2 ** Math.ceil(Math.log2(range))).toBeLessThan(range);
+    expect(2 ** Math.ceil(Math.log2(RANGE))).toBeLessThan(RANGE);
     expect(levelOfDetail(xValues, yValues).xSize).toBe(2 ** -59);
   });
 
@@ -414,14 +415,15 @@ describe('update()', () => {
     // The very same values are assumed not to have changed, so nothing gets taken into account again, i.e. not even a
     // change to them.
 
-    const finestLevel = NB_OF_LEVELS - 1;
-    const indices = levelIndices(lod, xValues, yValues, finestLevel);
+    const FINEST_LEVEL = NB_OF_LEVELS - 1;
+
+    const indices = levelIndices(lod, xValues, yValues, FINEST_LEVEL);
 
     yValues[1500] = (yValues[1500] as number) + 1000;
 
     update(lod, xValues, yValues, 3000);
 
-    expect(levelIndices(lod, xValues, yValues, finestLevel)).toEqual(indices);
+    expect(levelIndices(lod, xValues, yValues, FINEST_LEVEL)).toEqual(indices);
   });
 
   it('gets the same levels whether it processes its points incrementally or in one go', () => {
@@ -469,11 +471,12 @@ describe('update()', () => {
     // Some noisy points along a line, so that only our coarsest levels (which tolerances are bigger than our noise)
     // reduce our number of points.
 
+    const NB_OF_POINTS = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
+
     const random = randomGenerator(321);
-    const nbOfPoints = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i / nbOfPoints);
-    const yValues = Float64Array.from({ length: nbOfPoints }, () => 0.001 * random());
-    const lod = levelOfDetail(xValues, yValues, nbOfPoints - 1);
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i / NB_OF_POINTS);
+    const yValues = Float64Array.from({ length: NB_OF_POINTS }, () => 0.001 * random());
+    const lod = levelOfDetail(xValues, yValues, NB_OF_POINTS - 1);
 
     // We don't drop any level until we have enough points.
 
@@ -482,7 +485,7 @@ describe('update()', () => {
     // Now that we have enough points, we drop our finest levels, but only once they get updated (see Note #5 and Note
     // #7 of pathLevelOfDetailUtils.ts).
 
-    update(lod, xValues, yValues, nbOfPoints);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
     expect(lod.levels.length).toBe(11);
 
@@ -490,22 +493,23 @@ describe('update()', () => {
 
     expect(lod.levels.length).toBeGreaterThan(0);
     expect(lod.levels.length).toBeLessThan(11);
-    expect((lod.levels.at(-1)?.count ?? 0) <= MAX_LEVEL_RATIO * nbOfPoints).toBe(true);
+    expect((lod.levels.at(-1)?.count ?? 0) <= MAX_LEVEL_RATIO * NB_OF_POINTS).toBe(true);
 
-    checkLevels(lod, xValues, yValues, nbOfPoints);
+    checkLevels(lod, xValues, yValues, NB_OF_POINTS);
   });
 
   it('stops updating a level as soon as it has too many points, and drops it', () => {
     // Some noisy points along a line (see above), which we process in one go and incrementally, so that a level that we
     // drop gets processed from scratch and from its snapshot (see Note #5 and Note #7 of pathLevelOfDetailUtils.ts).
 
+    const NB_OF_POINTS = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
+
     const random = randomGenerator(987);
-    const nbOfPoints = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i / nbOfPoints);
-    const yValues = Float64Array.from({ length: nbOfPoints }, () => 0.001 * random());
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i / NB_OF_POINTS);
+    const yValues = Float64Array.from({ length: NB_OF_POINTS }, () => 0.001 * random());
     const lod = create();
 
-    update(lod, xValues, yValues, nbOfPoints);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
     const levels = [...lod.levels];
 
@@ -520,32 +524,33 @@ describe('update()', () => {
     // Our first dropped level stopped being updated as soon as it had too many points, and our finer levels were not
     // updated at all.
 
-    expect(droppedLevel?.count).toBe(MAX_LEVEL_RATIO * nbOfPoints + 1);
+    expect(droppedLevel?.count).toBe(MAX_LEVEL_RATIO * NB_OF_POINTS + 1);
     expect(droppedLevel?.processedCount).toBe(0);
     expect(levels.slice(nbOfLevels + 1).every((level) => level.processedCount === 0)).toBe(true);
 
     // We drop the same levels if we process our points incrementally.
 
-    const incrementalLod = levelOfDetail(xValues, yValues, nbOfPoints - 1);
+    const incrementalLod = levelOfDetail(xValues, yValues, NB_OF_POINTS - 1);
 
-    update(incrementalLod, xValues, yValues, nbOfPoints);
+    update(incrementalLod, xValues, yValues, NB_OF_POINTS);
     updateLevels(incrementalLod, xValues, yValues);
 
     expect(incrementalLod.levels.length).toBe(nbOfLevels);
 
-    checkLevels(lod, xValues, yValues, nbOfPoints);
+    checkLevels(lod, xValues, yValues, NB_OF_POINTS);
   });
 
   it('drops a level that has too many points because of gaps', () => {
     // Some points that are every other one a gap, so that each of them is one of the points of our levels, but none of
     // them is the end of a segment.
 
-    const nbOfPoints = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => (i % 2 ? Number.NaN : i));
-    const yValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i);
+    const NB_OF_POINTS = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
+
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => (i % 2 ? Number.NaN : i));
+    const yValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i);
     const lod = create();
 
-    update(lod, xValues, yValues, nbOfPoints);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
     expect(lod.levels.length).toBe(NB_OF_LEVELS);
     expect(updatedLevel(lod, xValues, yValues, 0)).toBeUndefined();
@@ -772,13 +777,14 @@ describe('buildLevel()', () => {
     // number of points) and a fine level (which hardly reduces it, so it gets dropped, see Note #7 of
     // pathLevelOfDetailUtils.ts).
 
+    const NB_OF_POINTS = MIN_NB_OF_POINTS_TO_DROP_LEVELS + 1000;
+
     const random = randomGenerator(246);
-    const nbOfPoints = MIN_NB_OF_POINTS_TO_DROP_LEVELS + 1000;
 
     for (const [xValues, yValues] of [
-      curve(nbOfPoints),
-      randomWalk(random, nbOfPoints, false),
-      randomWalk(random, nbOfPoints, true)
+      curve(NB_OF_POINTS),
+      randomWalk(random, NB_OF_POINTS, false),
+      randomWalk(random, NB_OF_POINTS, true)
     ]) {
       const freshLod = levelOfDetail(xValues, yValues);
 
@@ -786,19 +792,19 @@ describe('buildLevel()', () => {
         const tolerances: [number, number] = [scale * freshLod.xSize, scale * freshLod.ySize];
         const indices = selectedIndices(freshLod, xValues, yValues, tolerances);
 
-        for (const maxNbOfPoints of [1, 7, 1000, nbOfPoints]) {
+        for (const maxNbOfPoints of [1, 7, 1000, NB_OF_POINTS]) {
           const lod = create();
           const nbOfCalls = buildBitByBit(lod, xValues, yValues, tolerances, maxNbOfPoints);
 
           // We went through our points (once to take them into account, and once to update our level, unless it got
           // dropped) up to the given number of them at a time.
 
-          expect(nbOfCalls).toBeGreaterThanOrEqual(Math.ceil(nbOfPoints / maxNbOfPoints));
-          expect(nbOfCalls).toBeLessThanOrEqual(Math.ceil((2 * nbOfPoints) / maxNbOfPoints) + 1);
+          expect(nbOfCalls).toBeGreaterThanOrEqual(Math.ceil(NB_OF_POINTS / maxNbOfPoints));
+          expect(nbOfCalls).toBeLessThanOrEqual(Math.ceil((2 * NB_OF_POINTS) / maxNbOfPoints) + 1);
 
           // There is nothing left to do, and we get the same level (or none) as if it had been built in one go.
 
-          expect(buildLevel(lod, xValues, yValues, nbOfPoints, tolerances[0], tolerances[1], 0)).toBe(true);
+          expect(buildLevel(lod, xValues, yValues, NB_OF_POINTS, tolerances[0], tolerances[1], 0)).toBe(true);
           expect([lod.xOrigin, lod.yOrigin, lod.xSize, lod.ySize]).toEqual([
             freshLod.xOrigin,
             freshLod.yOrigin,
@@ -842,31 +848,32 @@ describe('buildLevel()', () => {
     // A random walk which range grows, so that our sizes get rebuilt while we take its new points into account bit by
     // bit (see Note #6 of pathLevelOfDetailUtils.ts), and another random walk.
 
+    const TOLERANCES: [number, number] = [1e-3, 1e-3];
+
     const random = randomGenerator(579);
     const [xValues, yValues] = randomWalk(random, 20000, true);
     const [otherXValues, otherYValues] = randomWalk(random, 20000, true);
-    const tolerances: [number, number] = [1e-3, 1e-3];
     const lod = create();
 
-    buildBitByBit(lod, xValues, yValues, tolerances, 100, 1000);
+    buildBitByBit(lod, xValues, yValues, TOLERANCES, 100, 1000);
 
     const xSize = lod.xSize;
 
-    buildBitByBit(lod, xValues, yValues, tolerances, 100);
+    buildBitByBit(lod, xValues, yValues, TOLERANCES, 100);
 
     expect(lod.xSize).toBeGreaterThan(xSize);
-    expect(selectedIndices(lod, xValues, yValues, tolerances)).toEqual(
-      selectedIndices(levelOfDetail(xValues, yValues), xValues, yValues, tolerances)
+    expect(selectedIndices(lod, xValues, yValues, TOLERANCES)).toEqual(
+      selectedIndices(levelOfDetail(xValues, yValues), xValues, yValues, TOLERANCES)
     );
 
     // Some other values, which we start building, before going back to our first values.
 
-    expect(buildLevel(lod, otherXValues, otherYValues, 20000, tolerances[0], tolerances[1], 100)).toBe(false);
+    expect(buildLevel(lod, otherXValues, otherYValues, 20000, TOLERANCES[0], TOLERANCES[1], 100)).toBe(false);
 
-    buildBitByBit(lod, xValues, yValues, tolerances, 100);
+    buildBitByBit(lod, xValues, yValues, TOLERANCES, 100);
 
-    expect(selectedIndices(lod, xValues, yValues, tolerances)).toEqual(
-      selectedIndices(levelOfDetail(xValues, yValues), xValues, yValues, tolerances)
+    expect(selectedIndices(lod, xValues, yValues, TOLERANCES)).toEqual(
+      selectedIndices(levelOfDetail(xValues, yValues), xValues, yValues, TOLERANCES)
     );
   });
 
@@ -953,20 +960,21 @@ describe('coveringRange()', () => {
   });
 
   it('covers any range of points of a trace with gaps, as few points of a level as possible', () => {
+    const NB_OF_POINTS = 20000;
+
     const random = randomGenerator(42);
-    const nbOfPoints = 20000;
-    const [xValues, yValues] = randomWalk(random, nbOfPoints, true);
+    const [xValues, yValues] = randomWalk(random, NB_OF_POINTS, true);
     const lod = levelOfDetail(xValues, yValues);
 
     for (const level of lod.levels) {
       for (let i = 0; i < 1000; ++i) {
-        const start = Math.floor(nbOfPoints * random());
-        const end = start + 1 + Math.floor((nbOfPoints - start) * random() ** 3);
+        const start = Math.floor(NB_OF_POINTS * random());
+        const end = start + 1 + Math.floor((NB_OF_POINTS - start) * random() ** 3);
 
         checkCoveringRange(level, start, end);
       }
 
-      checkCoveringRange(level, 0, nbOfPoints);
+      checkCoveringRange(level, 0, NB_OF_POINTS);
     }
   });
 });
