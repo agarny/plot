@@ -2,6 +2,9 @@
 # Make the DOM (as implemented by happy-dom) available to our tests.
 preload = ["./test.setup.ts"]
 
+# Ignore the tests that may be in the screenshots folder, which is not part of our codebase (see AGENTS.md).
+pathIgnorePatterns = ["screenshots/**"]
+
 # Our code coverage, which must be 100% (for both lines and functions), but only for our code (i.e. not our tests,
 # including the utilities that they share).
 coverageSkipTestFiles = true
