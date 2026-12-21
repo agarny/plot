@@ -415,12 +415,13 @@ export const hoverTooltipBox = (tooltip: HoverTooltip): TooltipBox => {
       : 0.5 * (bounds.top + bounds.bottom - height);
   }
 
-  const minTop = HOVER_TOOLTIP_MARGIN;
+  const MIN_TOP = HOVER_TOOLTIP_MARGIN;
+
   const maxTop = windowHeight - height - HOVER_TOOLTIP_MARGIN;
 
-  top = Math.max(Math.min(top, maxTop), minTop);
+  top = Math.max(Math.min(top, maxTop), MIN_TOP);
 
-  let preferredMinTop = minTop;
+  let preferredMinTop = MIN_TOP;
   let preferredMaxTop = maxTop;
 
   if (fitsInBounds) {
@@ -439,7 +440,7 @@ export const hoverTooltipBox = (tooltip: HoverTooltip): TooltipBox => {
     top,
     height,
     anchor,
-    minTop,
+    minTop: MIN_TOP,
     maxTop,
     preferredMinTop,
     preferredMaxTop,

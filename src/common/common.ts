@@ -64,6 +64,8 @@ export const downloadFile = (filename: string, content: string | Blob, type: str
 // Note #3: the same HTML tends to be sanitised over and over again (e.g. the name of a trace each time the legend of a
 //          plot is rendered), so we cache our results.
 
+const SANITISE_HTML_CACHE_SIZE = 256;
+
 const SANITISE_HTML_ALLOWED_ELEMENTS = new Set<string>(['b', 'br', 'code', 'em', 'i', 'strong', 'sub', 'sup']);
 const SANITISE_HTML_REMOVED_ELEMENTS = new Set<string>([
   'datalist',
@@ -81,7 +83,6 @@ const SANITISE_HTML_REMOVED_ELEMENTS = new Set<string>([
   'textarea',
   'title'
 ]);
-const SANITISE_HTML_CACHE_SIZE = 256;
 
 const sanitiseHtmlCache = new Map<string, string>();
 
