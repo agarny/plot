@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { type AlignAxis, type Margins, MarginsAligner, sameMargins } from './alignUtils';
+import { type AlignAxis, type Margins, MarginsAligner, sameMargins, usedMargins } from './alignUtils';
 import type { PlotGroup } from './common';
 
 // Note: our groups are shared by all our tests (since they are module-level), so each test uses its own groups and all
@@ -63,6 +63,207 @@ describe('sameMargins()', () => {
     expect(sameMargins(undefined, undefined)).toBe(true);
     expect(sameMargins({ start: 1, end: 2 }, undefined)).toBe(false);
     expect(sameMargins(undefined, { start: 1, end: 2 })).toBe(false);
+  });
+});
+
+// usedMargins().
+
+describe('usedMargins()', () => {
+  it('uses its natural margins if it has no shared margins', () => {
+    expect(usedMargins({ start: 1, end: 2 }, undefined)).toEqual({ start: 1, end: 2, outerStart: 0, innerEnd: 0 });
+    expect(usedMargins({ start: 5, end: 6, outerStart: 3, innerEnd: 4 }, undefined)).toEqual({
+      start: 5,
+      end: 6,
+      outerStart: 3,
+      innerEnd: 4
+    });
+  });
+
+  it('uses its shared margins if they are bigger than its natural margins', () => {
+    expect(usedMargins({ start: 1, end: 2 }, { start: 3, end: 4 })).toEqual({
+      start: 3,
+      end: 4,
+      outerStart: 0,
+      innerEnd: 0
+    });
+    expect(
+      usedMargins({ start: 5, end: 6, outerStart: 3, innerEnd: 4 }, { start: 9, end: 10, outerStart: 7, innerEnd: 8 })
+    ).toEqual({ start: 9, end: 10, outerStart: 7, innerEnd: 8 });
+  });
+
+  it('never uses less than its natural margins', () => {
+    // Note: this is the case of a plot which natural margins have grown, but which hasn't shared them yet.
+
+    expect(usedMargins({ start: 3, end: 4 }, { start: 1, end: 2 })).toEqual({
+      start: 3,
+      end: 4,
+      outerStart: 0,
+      innerEnd: 0
+    });
+    expect(usedMargins({ start: 3, end: 2 }, { start: 1, end: 4 })).toEqual({
+      start: 3,
+      end: 4,
+      outerStart: 0,
+      innerEnd: 0
+    });
+    expect(
+      usedMargins({ start: 9, end: 10, outerStart: 7, innerEnd: 8 }, { start: 5, end: 6, outerStart: 3, innerEnd: 4 })
+    ).toEqual({ start: 9, end: 10, outerStart: 7, innerEnd: 8 });
+  });
+
+  it('uses the outer part of its start margin on its own', () => {
+    // Our plot needs 50 pixels for its Y axis (and its title) and 10 pixels for its plot title, while another plot of
+    // its group needs 40 pixels for its Y axis and 30 pixels for its legend. So, it uses 30 pixels for its plot title
+    // and still needs 50 pixels for its Y axis, i.e. more than its shared start margin.
+
+    expect(usedMargins({ start: 60, end: 0, outerStart: 10 }, { start: 70, end: 0, outerStart: 30 })).toEqual({
+      start: 80,
+      end: 0,
+      outerStart: 30,
+      innerEnd: 0
+    });
+
+    // The other plot of its group now needs 60 pixels for its Y axis, so it uses its shared start margin.
+
+    expect(usedMargins({ start: 60, end: 0, outerStart: 10 }, { start: 90, end: 0, outerStart: 30 })).toEqual({
+      start: 90,
+      end: 0,
+      outerStart: 30,
+      innerEnd: 0
+    });
+
+    // Our plot needs more room for its plot title than its group shares, so it uses what it needs.
+
+    expect(usedMargins({ start: 60, end: 0, outerStart: 40 }, { start: 50, end: 0, outerStart: 30 })).toEqual({
+      start: 60,
+      end: 0,
+      outerStart: 40,
+      innerEnd: 0
+    });
+  });
+
+  it('uses the inner part of its end margin on its own', () => {
+    // Our plot needs 20 pixels for its X axis and 15 pixels for its plot title, while another plot of its group needs
+    // 30 pixels for its X axis and nothing else. So, it uses 30 pixels for its X axis and still needs 15 pixels for its
+    // plot title, i.e. more than its shared end margin.
+
+    expect(usedMargins({ start: 0, end: 35, innerEnd: 20 }, { start: 0, end: 35, innerEnd: 30 })).toEqual({
+      start: 0,
+      end: 45,
+      outerStart: 0,
+      innerEnd: 30
+    });
+
+    // The other plot of its group now also has a legend at the bottom, so it uses its shared end margin.
+
+    expect(usedMargins({ start: 0, end: 35, innerEnd: 20 }, { start: 0, end: 80, innerEnd: 30 })).toEqual({
+      start: 0,
+      end: 80,
+      outerStart: 0,
+      innerEnd: 30
+    });
+
+    // Our plot needs more room for its X axis than its group shares, so it uses what it needs.
+
+    expect(usedMargins({ start: 0, end: 35, innerEnd: 20 }, { start: 0, end: 25, innerEnd: 10 })).toEqual({
+      start: 0,
+      end: 35,
+      outerStart: 0,
+      innerEnd: 20
+    });
+  });
+
+  it('uses the same margins once a plot that is alone in its group shares the margins it was laid out with', () => {
+    // Our plot gets laid out with its new natural margins, which are bigger than its shared margins, i.e. the natural
+    // margins that it last shared.
+
+    const { aligner, nbOfCalls } = testAligner(Symbol('group'), { start: 50, end: 20, outerStart: 10, innerEnd: 5 });
+    const naturalMargins: Margins = { start: 70, end: 90, outerStart: 30, innerEnd: 5 };
+    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    const nbOfCallsSoFar = nbOfCalls();
+
+    expect(laidOutMargins).toEqual({ start: 70, end: 90, outerStart: 30, innerEnd: 5 });
+
+    // It then shares its new natural margins, so its shared margins change, but not the margins that it uses, i.e. it
+    // doesn't need to be laid out again.
+
+    aligner.setNaturalMargins(naturalMargins);
+
+    expect(nbOfCalls()).toBe(nbOfCallsSoFar + 1);
+    expect(aligner.sharedMargins()).toEqual({ start: 70, end: 90, outerStart: 30, innerEnd: 5 });
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+  });
+
+  it('uses the same margins once a plot that needs the biggest margins of its group shares them', () => {
+    const group = Symbol('group');
+    const { aligner } = testAligner(group, { start: 50, end: 20 });
+    const { aligner: otherAligner } = testAligner(group, { start: 40, end: 10 });
+    const naturalMargins: Margins = { start: 60, end: 30 };
+    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    const otherNaturalMargins: Margins = { start: 40, end: 10 };
+    const otherLaidOutMargins = usedMargins(otherNaturalMargins, otherAligner.sharedMargins());
+
+    aligner.setNaturalMargins(naturalMargins);
+
+    // Our plot doesn't need to be laid out again, but the other plot of its group does.
+
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+    expect(sameMargins(usedMargins(otherNaturalMargins, otherAligner.sharedMargins()), otherLaidOutMargins)).toBe(
+      false
+    );
+  });
+
+  it('uses other margins once another plot of its group shares bigger or smaller margins', () => {
+    const group = Symbol('group');
+    const naturalMargins: Margins = { start: 50, end: 20 };
+    const { aligner } = testAligner(group, naturalMargins);
+    const { aligner: otherAligner } = testAligner(group, { start: 40, end: 10 });
+    let laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+
+    // The other plot of its group needs a bigger start margin, so our plot needs to be laid out again.
+
+    otherAligner.setNaturalMargins({ start: 60, end: 10 });
+
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+
+    laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+
+    expect(laidOutMargins).toEqual({ start: 60, end: 20, outerStart: 0, innerEnd: 0 });
+
+    // The other plot of its group needs a smaller start margin again, so our plot needs to be laid out again.
+
+    otherAligner.setNaturalMargins({ start: 40, end: 10 });
+
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+
+    laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+
+    // The other plot of its group needs other margins that are still smaller than ours, so our shared margins don't
+    // change and our plot doesn't need to be laid out again.
+
+    otherAligner.setNaturalMargins({ start: 45, end: 15 });
+
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+  });
+
+  it('uses its natural margins again once it has left its group', () => {
+    const group = Symbol('group');
+    const naturalMargins: Margins = { start: 50, end: 20 };
+    const { aligner } = testAligner(group, naturalMargins);
+
+    testAligner(group, { start: 60, end: 30 });
+
+    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+
+    aligner.setGroup(undefined);
+
+    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+    expect(usedMargins(naturalMargins, aligner.sharedMargins())).toEqual({
+      start: 50,
+      end: 20,
+      outerStart: 0,
+      innerEnd: 0
+    });
   });
 });
 

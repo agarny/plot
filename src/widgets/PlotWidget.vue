@@ -213,7 +213,7 @@ import * as vue from 'vue';
 
 import 'uplot/dist/uPlot.min.css';
 
-import { MarginsAligner } from '../common/alignUtils';
+import { type Margins, MarginsAligner, sameMargins, usedMargins } from '../common/alignUtils';
 import * as axisLabelsUtils from '../common/axisLabelsUtils';
 import { createChunkedPath, createStrokedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
 import { DashedPath } from '../common/dashedPathUtils';
@@ -1086,6 +1086,9 @@ let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
 let stopTrackingLegendSize: (() => void) | undefined;
 let marginsUpdatePending = false;
+let marginsRelayoutPending = false;
+let groupLegendsOnBothSidesChanged = false;
+let laidOutMargins: Record<AxisKey, Margins> | undefined; // The margins that our plot was last laid out with, if ever.
 
 // Our margins aligners, which share our margins along each axis with the other plots in the alignment group of that
 // axis, if any, and let us know when our shared margins change, so that we can update our layout (see
@@ -1100,20 +1103,49 @@ let marginsUpdatePending = false;
 // bottom margin), so that our plot titles at the bottom also line up (see Margins in alignUtils.ts). Our margins
 // aligners also tell us whether the plots in the alignment group of each axis have legends on both sides of their
 // plotting areas along that axis (see Note #4 of the position and size of our legend).
-// Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
-//       changes (e.g., to our data).
+// Note #1: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
+//          changes (e.g., to our data).
+// Note #2: our plot gets fully drawn again whenever it gets laid out again, which takes time if it has many points to
+//          go through, so we only relayout it if we have to. Our shared margins along both of our axes usually change
+//          together (e.g., whenever we get some data that needs other margins), so we relayout our plot once for both
+//          of them. Also, our shared margins change whenever our natural margins do if we are alone in our groups or if
+//          we are the plot that needs the biggest margins, in which case we have already been laid out with them (see
+//          updateMarginsAsync()). So, we only relayout our plot if the margins that it uses are no longer the ones that
+//          it was last laid out with (see usedMargins() in alignUtils.ts and our padding in createPlot()), or if
+//          whether our groups have legends on both sides has changed. Otherwise, a plot would be drawn three times
+//          rather than once whenever it gets some data that needs other margins.
 
 const groupLegendsOnBothSides = vue.reactive<Record<AxisKey, boolean>>({ x: false, y: false });
 
 const onSharedMarginsChanged = (): void => {
-  groupLegendsOnBothSides.x = marginsAligners.x.legendsOnBothSides();
-  groupLegendsOnBothSides.y = marginsAligners.y.legendsOnBothSides();
+  const xLegendsOnBothSides = marginsAligners.x.legendsOnBothSides();
+  const yLegendsOnBothSides = marginsAligners.y.legendsOnBothSides();
 
-  if (!isUnmounted) {
-    void vue.nextTick().then(() => {
-      relayoutPlot();
-    });
+  groupLegendsOnBothSidesChanged ||=
+    xLegendsOnBothSides !== groupLegendsOnBothSides.x || yLegendsOnBothSides !== groupLegendsOnBothSides.y;
+
+  groupLegendsOnBothSides.x = xLegendsOnBothSides;
+  groupLegendsOnBothSides.y = yLegendsOnBothSides;
+
+  if (isUnmounted || marginsRelayoutPending) {
+    return;
   }
+
+  marginsRelayoutPending = true;
+
+  void vue.nextTick().then(() => {
+    const needsRelayout =
+      groupLegendsOnBothSidesChanged ||
+      !sameMargins(currentMargins('x'), laidOutMargins?.x) ||
+      !sameMargins(currentMargins('y'), laidOutMargins?.y);
+
+    marginsRelayoutPending = false;
+    groupLegendsOnBothSidesChanged = false;
+
+    if (needsRelayout) {
+      relayoutPlot();
+    }
+  });
 };
 
 const marginsAligners: Record<AxisKey, MarginsAligner> = {
@@ -7182,6 +7214,34 @@ const bottomPadding = (): number => {
 //          cost is that a plot which last X tick label needs more room than our shared right margin has a narrower
 //          plotting area than the other plots in our group.
 
+const naturalMargins = (axisKey: AxisKey): Margins => {
+  // Return our natural margins along the given axis, i.e. the margins that we need (see marginsAligners).
+  // Note: our natural right margin only accounts for our legend and plot title (see naturalRightMargin()).
+
+  return axisKey === 'x'
+    ? {
+        start: naturalYAxisSize + yAxisTitleSize() + naturalLeftPadding(),
+        end: naturalRightMargin(),
+        outerStart: naturalLeftPadding(),
+        innerEnd: plotTitleSize('right')
+      }
+    : {
+        start: naturalTopMargin(),
+        end: naturalBottomMargin(),
+        innerEnd: xAxisSize()
+      };
+};
+
+const currentMargins = (axisKey: AxisKey): Margins => {
+  // Return the margins that we currently use along the given axis, i.e. our shared margins, if any, but never less than
+  // our natural margins (see yAxisSize(), leftPadding(), rightTitleSpace(), rightMargin(), xAxisSpace(), topPadding(),
+  // and bottomPadding(), which is what they come down to, the room that we make for our last X tick label aside), so
+  // that we can tell whether our plot needs to be laid out again when our shared margins change (see
+  // onSharedMarginsChanged()).
+
+  return usedMargins(naturalMargins(axisKey), marginsAligners[axisKey].sharedMargins());
+};
+
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
   // Note: we use a microtask rather than an animation frame, so that the plots in our group (including ourselves) get
@@ -7204,19 +7264,9 @@ const updateMarginsAsync = (): void => {
     }
 
     // Give our natural margins to our margins aligners, which only do something if they have changed.
-    // Note: our natural right margin only accounts for our legend and plot title (see naturalRightMargin()).
 
-    marginsAligners.x.setNaturalMargins({
-      start: naturalYAxisSize + yAxisTitleSize() + naturalLeftPadding(),
-      end: naturalRightMargin(),
-      outerStart: naturalLeftPadding(),
-      innerEnd: plotTitleSize('right')
-    });
-    marginsAligners.y.setNaturalMargins({
-      start: naturalTopMargin(),
-      end: naturalBottomMargin(),
-      innerEnd: xAxisSize()
-    });
+    marginsAligners.x.setNaturalMargins(naturalMargins('x'));
+    marginsAligners.y.setNaturalMargins(naturalMargins('y'));
   });
 };
 
@@ -9627,6 +9677,8 @@ const createPlot = (width: number, height: number): void => {
 
   plot?.destroy();
 
+  laidOutMargins = undefined;
+
   // Use OpenCOR's font, i.e. the one that we inherit, for what gets drawn on uPlot's canvas (and measured using
   // textWidth()), so that it is consistent with our axis titles and legend (and the rest of OpenCOR).
 
@@ -9695,7 +9747,24 @@ const createPlot = (width: number, height: number): void => {
       mode: 2,
       width,
       height,
-      padding: [topPadding, rightMargin, bottomPadding, leftPadding],
+      padding: [
+        () => {
+          // Keep track of the margins that our plot is being laid out with (see onSharedMarginsChanged()).
+          // Note: uPlot asks for our padding whenever it lays out our plot, which it does once it has sized our axes
+          //       (see convergeSize() in uPlot), i.e. once we know our natural Y axis size (see yAxisSize()), and not
+          //       whenever it draws our plot (e.g., when a trace gets highlighted, see highlightTrace()), which is why
+          //       we don't do this in our draw hook. Otherwise, our plot could be drawn (without being laid out) after
+          //       our shared margins have changed and before we get to relayout it, in which case we would wrongly
+          //       think that it has been laid out with them.
+
+          laidOutMargins = { x: currentMargins('x'), y: currentMargins('y') };
+
+          return topPadding();
+        },
+        rightMargin,
+        bottomPadding,
+        leftPadding
+      ],
       legend: {
         show: false
       },
@@ -10111,6 +10180,7 @@ vue.onBeforeUnmount(() => {
   plot?.destroy();
 
   plot = undefined;
+  laidOutMargins = undefined;
 });
 
 vue.onUnmounted(() => {

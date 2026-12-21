@@ -64,6 +64,31 @@ export const sameMargins = (firstMargins: Margins | undefined, secondMargins: Ma
   );
 };
 
+export const usedMargins = (naturalMargins: Margins, sharedMargins: Margins | undefined): Margins => {
+  // Return the margins that a plot with the given natural margins uses along an axis when it has the given shared
+  // margins, if any, i.e. what its layout depends on. A plot uses its shared margins, but never less than what it
+  // needs, and the outer part of its start margin and the inner part of its end margin are shared separately from the
+  // rest of them (see Margins), so the rest of what it needs comes on top of the part that it uses.
+  // Note: the shared margins of a plot change whenever the natural margins of a plot in its group do, including its
+  //       own, which it gives to its aligner once it has been laid out (and drawn) with them. So, a plot that needs to
+  //       be laid out again whenever its shared margins change only needs to if the margins that it uses are no longer
+  //       the ones that it was last laid out with (see sameMargins()), which is not the case of a plot that is alone in
+  //       its group or that needs the biggest margins of its group (e.g., a plot that has just been given some data,
+  //       which would otherwise be drawn twice).
+
+  const naturalOuterStart = naturalMargins.outerStart ?? 0;
+  const naturalInnerEnd = naturalMargins.innerEnd ?? 0;
+  const outerStart = Math.max(naturalOuterStart, sharedMargins?.outerStart ?? 0);
+  const innerEnd = Math.max(naturalInnerEnd, sharedMargins?.innerEnd ?? 0);
+
+  return {
+    start: Math.max(naturalMargins.start - naturalOuterStart + outerStart, sharedMargins?.start ?? 0),
+    end: Math.max(naturalMargins.end - naturalInnerEnd + innerEnd, sharedMargins?.end ?? 0),
+    outerStart,
+    innerEnd
+  };
+};
+
 // Our groups for each axis, i.e. the aligners (i.e. plots) that are in each of them.
 // Note #1: the groups of our X axes are separate from those of our Y axes, so that the same group can be used for both.
 // Note #2: a group gets removed once it is empty, so that we don't keep track of groups that are not used anymore.
