@@ -87,10 +87,11 @@ describe('valuesStatistics()', () => {
   });
 
   it('carries on from the statistics of some previous values, if some values are a continuation of them', () => {
-    const buffer = new Float64Array([1, 2, 3, 4, 5, 6]);
-    const previous = valuesStatistics(view(buffer, 3));
+    const BUFFER = new Float64Array([1, 2, 3, 4, 5, 6]);
 
-    expect(valuesStatistics(view(buffer, 6), previous)).toMatchObject({ min: 1, max: 6 });
+    const previous = valuesStatistics(view(BUFFER, 3));
+
+    expect(valuesStatistics(view(BUFFER, 6), previous)).toMatchObject({ min: 1, max: 6 });
   });
 
   it('takes into account the last of some previous values having changed', () => {
@@ -119,14 +120,15 @@ describe('valuesStatistics()', () => {
   });
 
   it('processes all the values again if they are not a continuation of the previous ones', () => {
-    const buffer = new Float64Array([1, 2, 3, 4, 5, 6]);
-    const previous = valuesStatistics(view(buffer, 3));
-    const otherBuffer = Float64Array.from(buffer);
+    const BUFFER = new Float64Array([1, 2, 3, 4, 5, 6]);
+
+    const previous = valuesStatistics(view(BUFFER, 3));
+    const otherBuffer = Float64Array.from(BUFFER);
 
     otherBuffer[0] = 100;
 
     expect(valuesStatistics(view(otherBuffer, 6), previous)).toMatchObject({ min: 2, max: 100 });
-    expect(valuesStatistics(view(buffer, 1), previous)).toMatchObject({ min: 1, max: 1 });
+    expect(valuesStatistics(view(BUFFER, 1), previous)).toMatchObject({ min: 1, max: 1 });
   });
 
   it('gives the same results incrementally as from scratch', () => {
@@ -256,10 +258,11 @@ describe('logValues()', () => {
   });
 
   it('uses a new buffer if some values are not a continuation of the previous ones', () => {
-    const buffer = new Float64Array([1, 10, 100, 1000]);
-    const previous = logValues(view(buffer, 3));
-    const shorter = logValues(view(buffer, 2), previous);
-    const other = logValues(Float64Array.from(buffer), previous);
+    const BUFFER = new Float64Array([1, 10, 100, 1000]);
+
+    const previous = logValues(view(BUFFER, 3));
+    const shorter = logValues(view(BUFFER, 2), previous);
+    const other = logValues(Float64Array.from(BUFFER), previous);
 
     expect(shorter.buffer).not.toBe(previous.buffer);
     expect(Array.from(shorter.values)).toEqual([0, 1]);

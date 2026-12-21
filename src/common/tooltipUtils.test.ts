@@ -341,17 +341,16 @@ describe('hoverTooltipBox()', () => {
 
   it('keeps a hover tooltip and what it is about within its bounds', () => {
     const BOUNDS = { left: 0, top: 200, right: 500, bottom: 400 };
-
-    const limits = {
+    const LIMITS = {
       minTop: WINDOW_LIMITS.minTop,
       maxTop: WINDOW_LIMITS.maxTop,
       preferredMinTop: 200,
       preferredMaxTop: 300
     };
 
-    expect(hoverTooltipBox(tooltip({ y: 210, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 210, ...limits });
-    expect(hoverTooltipBox(tooltip({ y: 150, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 200, ...limits });
-    expect(hoverTooltipBox(tooltip({ y: 500, bounds: BOUNDS }))).toMatchObject({ top: 300, anchor: 400, ...limits });
+    expect(hoverTooltipBox(tooltip({ y: 210, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 210, ...LIMITS });
+    expect(hoverTooltipBox(tooltip({ y: 150, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 200, ...LIMITS });
+    expect(hoverTooltipBox(tooltip({ y: 500, bounds: BOUNDS }))).toMatchObject({ top: 300, anchor: 400, ...LIMITS });
   });
 
   it('vertically centres a hover tooltip on its bounds if they are not tall enough for it', () => {

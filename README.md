@@ -485,6 +485,7 @@ bun clean            # Remove what we generate (e.g. dist, node_modules, and scr
 
 ```bash
 bun benchmark            # Benchmark the plot (see below).
+bun conventions:check    # Check that the code follows some of our conventions (see AGENTS.md).
 bun dependencies:update  # Check for and update outdated dependencies.
 bun version:new          # Bump the version number.
 ```

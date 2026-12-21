@@ -46,6 +46,7 @@
     "benchmark": "bun scripts/benchmark.ts",
     "build:demo": "vite build",
     "clean": "bun scripts/clean.ts",
+    "conventions:check": "bun scripts/conventions.check.ts",
     "dependencies:update": "bun scripts/dependencies.update.ts",
     "dev": "vite",
     "format": "bunx --bun biome format --fix --max-diagnostics=none",
