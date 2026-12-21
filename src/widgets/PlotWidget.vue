@@ -213,9 +213,10 @@ import * as vue from 'vue';
 
 import 'uplot/dist/uPlot.min.css';
 
-import { MarginsAligner } from '../common/alignUtils';
+import { type Margins, MarginsAligner, sameMargins, usedMargins } from '../common/alignUtils';
 import * as axisLabelsUtils from '../common/axisLabelsUtils';
-import { createChunkedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
+import { createChunkedPath, createStrokedPath, MAX_PATH_POINTS } from '../common/chunkedPathUtils';
+import { DashedPath } from '../common/dashedPathUtils';
 import * as common from '../common/common';
 import type { PlotGroup, PlotLegendPosition } from '../common/common';
 import * as levelOfDetailUtils from '../common/levelOfDetailUtils';
@@ -1085,6 +1086,9 @@ let isUnmounted = false;
 let stopTrackingContainerSize: (() => void) | undefined;
 let stopTrackingLegendSize: (() => void) | undefined;
 let marginsUpdatePending = false;
+let marginsRelayoutPending = false;
+let groupLegendsOnBothSidesChanged = false;
+let laidOutMargins: Record<AxisKey, Margins> | undefined; // The margins that our plot was last laid out with, if ever.
 
 // Our margins aligners, which share our margins along each axis with the other plots in the alignment group of that
 // axis, if any, and let us know when our shared margins change, so that we can update our layout (see
@@ -1099,20 +1103,49 @@ let marginsUpdatePending = false;
 // bottom margin), so that our plot titles at the bottom also line up (see Margins in alignUtils.ts). Our margins
 // aligners also tell us whether the plots in the alignment group of each axis have legends on both sides of their
 // plotting areas along that axis (see Note #4 of the position and size of our legend).
-// Note: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
-//       changes (e.g., to our data).
+// Note #1: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
+//          changes (e.g., to our data).
+// Note #2: our plot gets fully drawn again whenever it gets laid out again, which takes time if it has many points to
+//          go through, so we only relayout it if we have to. Our shared margins along both of our axes usually change
+//          together (e.g., whenever we get some data that needs other margins), so we relayout our plot once for both
+//          of them. Also, our shared margins change whenever our natural margins do if we are alone in our groups or if
+//          we are the plot that needs the biggest margins, in which case we have already been laid out with them (see
+//          updateMarginsAsync()). So, we only relayout our plot if the margins that it uses are no longer the ones that
+//          it was last laid out with (see usedMargins() in alignUtils.ts and our padding in createPlot()), or if
+//          whether our groups have legends on both sides has changed. Otherwise, a plot would be drawn three times
+//          rather than once whenever it gets some data that needs other margins.
 
 const groupLegendsOnBothSides = vue.reactive<Record<AxisKey, boolean>>({ x: false, y: false });
 
 const onSharedMarginsChanged = (): void => {
-  groupLegendsOnBothSides.x = marginsAligners.x.legendsOnBothSides();
-  groupLegendsOnBothSides.y = marginsAligners.y.legendsOnBothSides();
+  const xLegendsOnBothSides = marginsAligners.x.legendsOnBothSides();
+  const yLegendsOnBothSides = marginsAligners.y.legendsOnBothSides();
 
-  if (!isUnmounted) {
-    void vue.nextTick().then(() => {
-      relayoutPlot();
-    });
+  groupLegendsOnBothSidesChanged ||=
+    xLegendsOnBothSides !== groupLegendsOnBothSides.x || yLegendsOnBothSides !== groupLegendsOnBothSides.y;
+
+  groupLegendsOnBothSides.x = xLegendsOnBothSides;
+  groupLegendsOnBothSides.y = yLegendsOnBothSides;
+
+  if (isUnmounted || marginsRelayoutPending) {
+    return;
   }
+
+  marginsRelayoutPending = true;
+
+  void vue.nextTick().then(() => {
+    const needsRelayout =
+      groupLegendsOnBothSidesChanged ||
+      !sameMargins(currentMargins('x'), laidOutMargins?.x) ||
+      !sameMargins(currentMargins('y'), laidOutMargins?.y);
+
+    marginsRelayoutPending = false;
+    groupLegendsOnBothSidesChanged = false;
+
+    if (needsRelayout) {
+      relayoutPlot();
+    }
+  });
 };
 
 const marginsAligners: Record<AxisKey, MarginsAligner> = {
@@ -7181,6 +7214,34 @@ const bottomPadding = (): number => {
 //          cost is that a plot which last X tick label needs more room than our shared right margin has a narrower
 //          plotting area than the other plots in our group.
 
+const naturalMargins = (axisKey: AxisKey): Margins => {
+  // Return our natural margins along the given axis, i.e. the margins that we need (see marginsAligners).
+  // Note: our natural right margin only accounts for our legend and plot title (see naturalRightMargin()).
+
+  return axisKey === 'x'
+    ? {
+        start: naturalYAxisSize + yAxisTitleSize() + naturalLeftPadding(),
+        end: naturalRightMargin(),
+        outerStart: naturalLeftPadding(),
+        innerEnd: plotTitleSize('right')
+      }
+    : {
+        start: naturalTopMargin(),
+        end: naturalBottomMargin(),
+        innerEnd: xAxisSize()
+      };
+};
+
+const currentMargins = (axisKey: AxisKey): Margins => {
+  // Return the margins that we currently use along the given axis, i.e. our shared margins, if any, but never less than
+  // our natural margins (see yAxisSize(), leftPadding(), rightTitleSpace(), rightMargin(), xAxisSpace(), topPadding(),
+  // and bottomPadding(), which is what they come down to, the room that we make for our last X tick label aside), so
+  // that we can tell whether our plot needs to be laid out again when our shared margins change (see
+  // onSharedMarginsChanged()).
+
+  return usedMargins(naturalMargins(axisKey), marginsAligners[axisKey].sharedMargins());
+};
+
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
   // Note: we use a microtask rather than an animation frame, so that the plots in our group (including ourselves) get
@@ -7203,19 +7264,9 @@ const updateMarginsAsync = (): void => {
     }
 
     // Give our natural margins to our margins aligners, which only do something if they have changed.
-    // Note: our natural right margin only accounts for our legend and plot title (see naturalRightMargin()).
 
-    marginsAligners.x.setNaturalMargins({
-      start: naturalYAxisSize + yAxisTitleSize() + naturalLeftPadding(),
-      end: naturalRightMargin(),
-      outerStart: naturalLeftPadding(),
-      innerEnd: plotTitleSize('right')
-    });
-    marginsAligners.y.setNaturalMargins({
-      start: naturalTopMargin(),
-      end: naturalBottomMargin(),
-      innerEnd: xAxisSize()
-    });
+    marginsAligners.x.setNaturalMargins(naturalMargins('x'));
+    marginsAligners.y.setNaturalMargins(naturalMargins('y'));
   });
 };
 
@@ -7371,6 +7422,14 @@ const linearPath = (
   //          uPlot and in our exports). This means that we only draw the part of our trace that can be seen. It also
   //          means that the dash pattern of a dashed line starts again where our trace comes back into our plotting
   //          area (as it does after a gap, see Note #3 above).
+  // Note #5: this gets called for every trace whenever our plot gets drawn, and it goes through (almost) every point
+  //          that we draw. So, our state is only kept in local variables and we don't use any inner function (e.g., to
+  //          draw a column), which would otherwise have our state kept where that inner function can get to it rather
+  //          than in registers (e.g., building the path of a noisy trace is then about 1.3 times slower with the
+  //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most
+  //          of its points are in the same columns).
+  //          This is also why a column gets drawn in one place only, i.e. we go through one more "point" than we have,
+  //          a non-finite one, so that our last column gets drawn like any other column.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax } = area;
   const xFactor = width / (xMax - xMin);
@@ -7392,7 +7451,7 @@ const linearPath = (
   let pendingYPos = 0;
   let previousOutCode = 0;
   let column = Number.NaN;
-  let firstIndex = -1;
+  let firstIndex = -1; // Index of the first point of our current column, or -1 if we don't have a column to draw.
   let firstXPos = 0;
   let firstYPos = 0;
   let minIndex = -1;
@@ -7405,81 +7464,17 @@ const linearPath = (
   let lastXPos = 0;
   let lastYPos = 0;
 
-  const drawColumn = (): void => {
-    // Draw the minimum and maximum points of our current column (in their original order) unless they are its first
-    // point (which we have already drawn) or its last point (which we draw last), and skipping any point that is at the
-    // same position as the point drawn before it (since it would result in a zero-length segment).
+  // Process each point in our trace, followed by a non-finite one (see Note #5 above).
 
-    // If we don't have a first point, then we don't have a column to draw.
-
-    if (firstIndex === -1) {
-      return;
-    }
-
-    // Draw the minimum and maximum points of our current column in their original order.
-    // Note: we don't use any helper function here since this gets called for (almost) every point of a noisy trace
-    //       which X values are not sorted, and creating those functions every time would make linearPath() up to about
-    //       twice as slow.
-
-    const minIsFirst = minIndex < maxIndex;
-    let drawnXPos = firstXPos;
-    let drawnYPos = firstYPos;
-
-    for (let k = 0; k < 2; ++k) {
-      const index = (k === 0) === minIsFirst ? minIndex : maxIndex;
-
-      if (index !== firstIndex && index !== lastIndex) {
-        const xPos = index === minIndex ? minXPos : maxXPos;
-        const yPos = index === minIndex ? minYPos : maxYPos;
-
-        if (xPos !== drawnXPos || yPos !== drawnYPos) {
-          path.lineTo(xPos, yPos);
-
-          drawnXPos = xPos;
-          drawnYPos = yPos;
-        }
-      }
-    }
-
-    // Draw the last point of our current column.
-
-    if (lastIndex !== firstIndex && (lastXPos !== drawnXPos || lastYPos !== drawnYPos)) {
-      path.lineTo(lastXPos, lastYPos);
-    }
-
-    // Reset our state so that we start a new column with the next point.
-
-    firstIndex = -1;
-  };
-
-  // Process each point in our trace.
-
-  for (let i = index0; i <= end; ++i) {
-    // Make sure that our point has finite X and Y values.
-
-    const x = xValues[i] as number;
-    const y = yValues[i] as number;
-
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      // Either our X or Y value is not finite, so draw our previous column, if any.
-
-      drawColumn();
-
-      // Reset our state so that we start a new path with the next point.
-
-      penDown = false;
-      hasPendingPoint = false;
-      column = Number.NaN;
-
-      continue;
-    }
-
+  for (let i = index0; i <= end + 1; ++i) {
     // Convert our point to the coordinates of our path (i.e. canvas pixels for uPlot and scaled pixels for our
     // exports).
+    // Note: our point may not be finite, in which case so are its coordinates, but then we don't use them.
 
+    const x = i <= end ? (xValues[i] as number) : Number.NaN;
+    const y = i <= end ? (yValues[i] as number) : Number.NaN;
     const xPos = left + (x - xMin) * xFactor;
     const yPos = bottom - (y - yMin) * yFactor;
-    const xPixel = Math.round(xPos);
 
     // Determine the edges of our plotting area (left, right, top, bottom) that our point is beyond, as a bit mask.
     // Note: we don't use a helper function here since this gets done for every point of our trace, and Chrome doesn't
@@ -7488,18 +7483,107 @@ const linearPath = (
     const pointOutCode =
       (xPos < outLeft ? 1 : xPos > outRight ? 2 : 0) | (yPos < outTop ? 4 : yPos > outBottom ? 8 : 0);
 
-    // Make sure that we have a previous point and that the segment between it and our current point may be visible. If
-    // not, then we break our path and keep track of our current point, which may be the start of a visible segment.
+    // Determine whether our point has finite X and Y values.
+    // Note: we use x - x === 0 to check whether x is finite (see levelOfDetailUtils.ts).
 
-    if (!(penDown || hasPendingPoint) || (previousOutCode & pointOutCode) !== 0) {
-      if (penDown) {
-        drawColumn();
+    const finite = x - x === 0 && y - y === 0;
 
-        penDown = false;
-        column = Number.NaN;
+    // Check whether our pen is up and our point is beyond the same edge of our plotting area as our previous point, in
+    // which case all we need to do is to keep track of our point since it may be the start of a visible segment.
+    // Note: this is what we do further below, but most of the points of a trace are like this when we are zoomed in on
+    //       a trace that has unsorted X values, so we want to be done with them as quickly as possible.
+
+    if (finite && !penDown && (previousOutCode & pointOutCode) !== 0) {
+      hasPendingPoint = true;
+      pendingXPos = xPos;
+      pendingYPos = yPos;
+      previousOutCode = pointOutCode;
+
+      continue;
+    }
+
+    // Determine whether we have a previous point and the segment between it and our point may be visible.
+
+    const xPixel = Math.round(xPos);
+    const connected = finite && (penDown || hasPendingPoint) && (previousOutCode & pointOutCode) === 0;
+
+    if (connected && xPixel === column) {
+      // Our point is in the same pixel column as the previous point (and our pen is therefore down since we don't have
+      // a column otherwise), so update our minimum and maximum points if needed, and have our point be the last point
+      // of our column.
+
+      if (yPos < minYPos) {
+        minIndex = i;
+        minXPos = xPos;
+        minYPos = yPos;
+      } else if (yPos > maxYPos) {
+        maxIndex = i;
+        maxXPos = xPos;
+        maxYPos = yPos;
       }
 
-      hasPendingPoint = true;
+      lastIndex = i;
+      lastXPos = xPos;
+      lastYPos = yPos;
+      previousOutCode = pointOutCode;
+
+      continue;
+    }
+
+    // Our point is not part of our current column, so draw our current column, if any.
+
+    if (firstIndex !== -1) {
+      // Draw the minimum and maximum points of our column (in their original order) unless they are its first point
+      // (which has already been drawn) or its last point (which we draw last), and skipping any point that is at the
+      // same position as the point drawn before it (since it would result in a zero-length segment).
+
+      const minIsFirst = minIndex < maxIndex;
+      const firstExtremumIndex = minIsFirst ? minIndex : maxIndex;
+      const secondExtremumIndex = minIsFirst ? maxIndex : minIndex;
+      let drawnXPos = firstXPos;
+      let drawnYPos = firstYPos;
+
+      if (firstExtremumIndex !== firstIndex && firstExtremumIndex !== lastIndex) {
+        const extremumXPos = minIsFirst ? minXPos : maxXPos;
+        const extremumYPos = minIsFirst ? minYPos : maxYPos;
+
+        if (extremumXPos !== drawnXPos || extremumYPos !== drawnYPos) {
+          path.lineTo(extremumXPos, extremumYPos);
+
+          drawnXPos = extremumXPos;
+          drawnYPos = extremumYPos;
+        }
+      }
+
+      if (secondExtremumIndex !== firstIndex && secondExtremumIndex !== lastIndex) {
+        const extremumXPos = minIsFirst ? maxXPos : minXPos;
+        const extremumYPos = minIsFirst ? maxYPos : minYPos;
+
+        if (extremumXPos !== drawnXPos || extremumYPos !== drawnYPos) {
+          path.lineTo(extremumXPos, extremumYPos);
+
+          drawnXPos = extremumXPos;
+          drawnYPos = extremumYPos;
+        }
+      }
+
+      // Draw the last point of our column.
+
+      if (lastIndex !== firstIndex && (lastXPos !== drawnXPos || lastYPos !== drawnYPos)) {
+        path.lineTo(lastXPos, lastYPos);
+      }
+
+      firstIndex = -1;
+    }
+
+    if (!connected) {
+      // Either our point is not finite or the segment between our previous point, if any, and our point cannot be
+      // seen. So, break our path and, if our point is finite, keep track of it since it may be the start of a visible
+      // segment.
+
+      penDown = false;
+      column = Number.NaN;
+      hasPendingPoint = finite;
       pendingXPos = xPos;
       pendingYPos = yPos;
       previousOutCode = pointOutCode;
@@ -7516,51 +7600,16 @@ const linearPath = (
       hasPendingPoint = false;
     }
 
+    // Draw our point and start a new column with it.
+
+    path.lineTo(xPos, yPos);
+
+    column = xPixel;
+    firstIndex = minIndex = maxIndex = lastIndex = i;
+    firstXPos = minXPos = maxXPos = lastXPos = xPos;
+    firstYPos = minYPos = maxYPos = lastYPos = yPos;
     previousOutCode = pointOutCode;
-
-    // If our point is in a different pixel column than the previous point, then draw the previous column and start a
-    // new one.
-
-    if (xPixel !== column) {
-      // Draw our previous column, if any.
-
-      drawColumn();
-
-      // Draw our current point.
-      // Note: our pen is always down at this stage (see above).
-
-      path.lineTo(xPos, yPos);
-
-      // Start a new column.
-
-      column = xPixel;
-      firstIndex = minIndex = maxIndex = lastIndex = i;
-      firstXPos = minXPos = maxXPos = lastXPos = xPos;
-      firstYPos = minYPos = maxYPos = lastYPos = yPos;
-
-      continue;
-    }
-
-    // We are in the same column, so update our minimum and maximum points if needed.
-
-    if (yPos < minYPos) {
-      minIndex = i;
-      minXPos = xPos;
-      minYPos = yPos;
-    } else if (yPos > maxYPos) {
-      maxIndex = i;
-      maxXPos = xPos;
-      maxYPos = yPos;
-    }
-
-    // Update our last point to be our current point.
-
-    lastIndex = i;
-    lastXPos = xPos;
-    lastYPos = yPos;
   }
-
-  drawColumn();
 };
 
 // Level of detail.
@@ -7628,7 +7677,13 @@ interface LinearPathPoints {
   index0: number; // Index of the first point (included) to give to linearPath().
   index1: number; // Index of the last point (included) to give to linearPath().
   simplify: boolean; // Whether to simplify the path that linearPath() builds for our points (see Note #6 above).
+  usesPathLevel: boolean; // Whether our points are those of a path level built in the background (see Note #9 above).
 }
+
+// The choices that we made to get the points of a trace, which depend on what we knew of our trace at the time (e.g.,
+// whether it was smooth), so that we can get the very same points again (see TraceStroke).
+
+type LinearPathChoices = Pick<LinearPathPoints, 'simplify' | 'usesPathLevel'>;
 
 const traceLods: levelOfDetailUtils.LevelOfDetail[] = [];
 const pathLods: pathLevelOfDetailUtils.PathLevelOfDetail[] = [];
@@ -7820,7 +7875,8 @@ const selectionPoints = (
   indices: Int32Array,
   start: number,
   end: number,
-  simplify: boolean
+  simplify: boolean,
+  usesPathLevel: boolean = false
 ): LinearPathPoints => {
   // Return the points of the given trace which indices are from the given start (included) to the given end (excluded)
   // of the given indices, so that they can be given to linearPath().
@@ -7844,7 +7900,8 @@ const selectionPoints = (
     yValues: selectionYValues,
     index0: 0,
     index1: nbOfPoints - 1,
-    simplify
+    simplify,
+    usesPathLevel
   };
 };
 
@@ -7854,7 +7911,8 @@ const linearPathPoints = (
   yValues: Float64Array,
   index0: number,
   index1: number,
-  area: PathArea
+  area: PathArea,
+  choices?: LinearPathChoices // The choices that we made the last time, if we are to get the very same points again.
 ): LinearPathPoints => {
   // Return the points of the given trace that linearPath() needs to go through (see Note #1 above), i.e. all of them if
   // we are not to use our level of detail (see Note #3 of our props), in which case we don't simplify our path either
@@ -7865,7 +7923,8 @@ const linearPathPoints = (
     yValues,
     index0,
     index1,
-    simplify: props.levelOfDetail && traceSmoothness(seriesIndex - 1).simplifiesNextPath()
+    simplify: props.levelOfDetail && (choices?.simplify ?? traceSmoothness(seriesIndex - 1).simplifiesNextPath()),
+    usesPathLevel: false
   };
   const count = Math.min(xValues.length, yValues.length);
   const previousPoints = tracePoints[seriesIndex - 1];
@@ -7880,18 +7939,26 @@ const linearPathPoints = (
 
   tracePoints[seriesIndex - 1] = { xValues, yValues, count };
 
-  if (!props.levelOfDetail || count <= minNbOfPoints || !(xFactor > 0) || !Number.isFinite(xFactor)) {
+  if (!props.levelOfDetail || !(xFactor > 0) || !Number.isFinite(xFactor)) {
     return res;
   }
 
   // Update our level of detail, from the first point that may have changed.
+  // Note: we do this however few points our trace has, since our level of detail is what tells us whether our X values
+  //       are sorted, in which case we only go through our visible points (see below), i.e. panning and zooming a trace
+  //       that we are zoomed into doesn't cost O(number of points) (e.g., 30 noisy traces of 10,000 points of which 1%
+  //       are visible get panned about 4.5 times faster in Chrome and 2.5 times faster in Firefox).
 
   const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
 
   // Only go through the points that keep our trace within our tolerance of what it would otherwise look like, if our X
-  // values are not sorted (see Note #5 above).
+  // values are not sorted (see Note #5 above) and if we have many points.
 
   if (lod.sortedLength < count) {
+    if (count <= minNbOfPoints) {
+      return res;
+    }
+
     const level = selectedPathLevel(seriesIndex - 1, xValues, yValues, count, area);
 
     return level ? selectionPoints(xValues, yValues, level.indices, 0, level.count, false) : res;
@@ -7930,16 +7997,15 @@ const linearPathPoints = (
   // tolerance (and it is built, see Note #9 above), and if that means going through fewer points than our (column)
   // level of detail could select, i.e. four per column (see Note #7 above).
 
-  const level =
-    traceSmoothnesses[seriesIndex - 1]?.isSmooth() && isUnchanged
-      ? builtPathLevel(seriesIndex - 1, xValues, yValues, count, area)
-      : undefined;
+  const level = (choices ? choices.usesPathLevel : traceSmoothnesses[seriesIndex - 1]?.isSmooth() && isUnchanged)
+    ? builtPathLevel(seriesIndex - 1, xValues, yValues, count, area)
+    : undefined;
 
   if (level) {
     const [levelStart, levelEnd] = pathLevelOfDetailUtils.coveringRange(level, start, end);
 
     if (levelEnd - levelStart <= 4 * nbOfSelectionColumns) {
-      return selectionPoints(xValues, yValues, level.indices, levelStart, levelEnd, false);
+      return selectionPoints(xValues, yValues, level.indices, levelStart, levelEnd, false, true);
     }
   }
 
@@ -7965,7 +8031,7 @@ const linearPathPoints = (
 };
 
 // The number of points that we went through for each of our traces the last time that we built its path and its markers
-// (see linearPaths(), markerPaths(), and pointCounts()).
+// (see strokeTrace(), markerPaths(), and pointCounts()).
 
 const drawnPoints: number[] = [];
 const drawnMarkerPoints: number[] = [];
@@ -7995,6 +8061,16 @@ const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 
 
 const isFirefox = typeof navigator !== 'undefined' && navigator.userAgent.includes('Firefox/');
 
+// Whether we dash our traces ourselves (see dashedPathUtils.ts) rather than have our browser do it, which we do unless
+// our browser is Safari (or any browser that uses WebKit, e.g., any browser on iOS), since it dashes a dense trace
+// faster than it strokes our dashes, unlike Chrome and Firefox (see Note #1 of dashedPathUtils.ts).
+
+const isWebKit =
+  typeof navigator !== 'undefined' &&
+  navigator.userAgent.includes('AppleWebKit/') &&
+  !/Chrom(e|ium)\//.test(navigator.userAgent);
+const DASHES_TRACES = !isWebKit;
+
 let nbOfDrawnPaths = 0; // Number of paths filled or stroked since our plot was last drawn (see Note #2 above).
 
 const fillTransparentPixels = (u: uPlot): void => {
@@ -8022,128 +8098,269 @@ const fillTransparentPixels = (u: uPlot): void => {
   nbOfDrawnPaths = 0;
 };
 
-class StrokedPaths extends Map<string, Path2D> {
-  // Some paths that uPlot strokes one after the other, using the same style and, if they are dashed, the given dash
-  // pattern (in canvas pixels) and their own dash offset (see Note #3 of chunkedPathUtils.ts).
-  // Note #1: uPlot strokes each path of a map using its key as its style (see doStroke() in uPlot), i.e. a map would
-  //          otherwise only allow one path per style.
-  // Note #2: uPlot can only dash all the paths of a trace with the same dash offset, so we set the dash pattern and
-  //          dash offset of each of our paths ourselves, right before uPlot strokes it. uPlot caches the dash pattern
-  //          of its context, so we restore it once we are done.
+interface TracePaths {
+  // The paths of a trace, to be stroked one after the other, using the given dash pattern (in canvas pixels), if any
+  // (i.e. if we don't dash our trace ourselves, see DASHES_TRACES), and their own dash offset (see Note #3 of
+  // chunkedPathUtils.ts).
 
-  private readonly context: CanvasRenderingContext2D;
-  private readonly style: string;
-  private readonly paths: Path2D[];
-  private readonly dash: number[];
-  private readonly dashOffsets: number[];
-
-  constructor(
-    context: CanvasRenderingContext2D,
-    style: string,
-    paths: Path2D[],
-    dash: number[] = [],
-    dashOffsets: number[] = []
-  ) {
-    super();
-
-    this.context = context;
-    this.style = style;
-    this.paths = paths;
-    this.dash = dash;
-    this.dashOffsets = dashOffsets;
-  }
-
-  override forEach(callback: (path: Path2D, style: string, map: Map<string, Path2D>) => void): void {
-    const context = this.context;
-    const isDashed = this.dash.length > 0;
-    const dash = isDashed ? context.getLineDash() : [];
-    const dashOffset = context.lineDashOffset;
-
-    if (isDashed) {
-      context.setLineDash(this.dash);
-    }
-
-    this.paths.forEach((path: Path2D, index: number) => {
-      if (isDashed) {
-        context.lineDashOffset = this.dashOffsets[index] ?? 0;
-      }
-
-      callback(path, this.style, this);
-    });
-
-    if (isDashed) {
-      context.setLineDash(dash);
-      context.lineDashOffset = dashOffset;
-    }
-  }
+  paths: Path2D[];
+  dash: number[];
+  dashOffsets: number[];
 }
 
-const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, index0: number, index1: number) => {
-  // Use our linear path builder for our trace (see linearPath()), and our level of detail (see linearPathPoints()),
-  // keeping track of the number of points that we go through, and simplify our path, if needed (see Note #6 of our
-  // level of detail). Also, split our path into several paths, if needed (see chunkedPathUtils.ts and, for Firefox,
-  // above), and dash it, if needed (see StrokedPaths).
-  // Note #1: linearPath() draws each of the points that it goes through at most once, so our path may only have more
+const strokeTracePaths = (context: CanvasRenderingContext2D, tracePaths: TracePaths): void => {
+  // Stroke the given paths of a trace on uPlot's context (see strokeTrace()), dashing them, if needed.
+  // Note: uPlot caches the dash pattern of its context, so we restore it once we are done.
+
+  const { paths, dash, dashOffsets } = tracePaths;
+  const isDashed = dash.length > 0;
+  const previousDash = isDashed ? context.getLineDash() : [];
+  const previousDashOffset = context.lineDashOffset;
+
+  if (isDashed) {
+    context.setLineDash(dash);
+  }
+
+  for (let i = 0; i < paths.length; ++i) {
+    if (isDashed) {
+      context.lineDashOffset = dashOffsets[i] ?? 0;
+    }
+
+    context.stroke(paths[i] as Path2D);
+  }
+
+  if (isDashed) {
+    context.setLineDash(previousDash);
+
+    context.lineDashOffset = previousDashOffset;
+  }
+};
+
+const strokeTrace = (
+  u: uPlot,
+  seriesIndex: number,
+  index0: number,
+  index1: number,
+  choices?: LinearPathChoices, // The choices that we made to stroke our trace, if we have (see TraceStroke).
+  tracePaths?: TracePaths // Where to keep the paths that we stroke, if they are to be kept (see TraceStroke).
+): LinearPathChoices => {
+  // Stroke our trace on uPlot's context (which has the style of our trace and which is clipped to our plotting area,
+  // see TraceStroke), using our linear path builder (see linearPath()) and our level of detail (see linearPathPoints()),
+  // keeping track of the number of points that we go through, and simplifying our path, if needed (see Note #6 of our
+  // level of detail). Also, stroke our path in several goes, if needed (see chunkedPathUtils.ts and, for Firefox,
+  // above), and dash it, if needed (see PlotLineStyle).
+  // Note #1: we build our path as the current path of uPlot's context rather than as a Path2D object, which would need
+  //          to be garbage collected for its memory to be released (see Note #4 of chunkedPathUtils.ts), unless our
+  //          paths are to be kept, i.e. unless our trace is being stroked again (see TraceStroke).
+  // Note #2: linearPath() draws each of the points that it goes through at most once, so our path may only have more
   //          than a given number of points if we go through more than that.
-  // Note #2: we don't build any path for a trace that has no line (see PlotLineStyle), in which case we don't go
-  //          through any of its points.
+  // Note #3: uPlot knows nothing about the dash pattern of our trace (it could only dash all the paths of a trace with
+  //          the same dash offset, see Note #3 of chunkedPathUtils.ts). So, we either dash our trace ourselves, i.e. our
+  //          path only has the dashes of our trace and we stroke it as a solid line (see DASHES_TRACES), or we set the
+  //          dash pattern (in canvas pixels) and the dash offset of its context ourselves, in which case we restore
+  //          them once we are done since uPlot caches the dash pattern of its context.
+  // Note #4: we return the choices that we made to get the points of our trace (see linearPathPoints()), so that our
+  //          trace can be stroked the very same way again.
 
   const [xValues, yValues] = seriesData(u, seriesIndex) ?? [];
   const area = pathArea(u);
   const lineStyle = seriesLineStyle(seriesIndex);
-  let strokes: Path2D[] = [];
-  let dash: number[] = [];
-  let dashOffsets: number[] = [];
   let nbOfDrawnPoints = 0;
+  let res: LinearPathChoices = choices ?? { simplify: false, usesPathLevel: false };
 
   if (xValues && yValues && area && lineStyle.type !== 'none') {
-    const points = linearPathPoints(seriesIndex, xValues, yValues, index0, index1, area);
+    const context = u.ctx;
+    const points = linearPathPoints(seriesIndex, xValues, yValues, index0, index1, area, choices);
     const lastIndex = Math.min(points.index1, points.xValues.length - 1, points.yValues.length - 1);
     const maxPathPoints = isFirefox ? FIREFOX_MAX_PATH_POINTS : MAX_PATH_POINTS;
 
     nbOfDrawnPoints = Math.max(0, lastIndex - points.index0 + 1);
-    dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, area.pxRatio);
+    res = choices ?? { simplify: points.simplify, usesPathLevel: points.usesPathLevel };
 
-    const stroke =
-      nbOfDrawnPoints > maxPathPoints
-        ? createChunkedPath(() => new Path2D(), maxPathPoints, dash.length > 0)
-        : new Path2D();
+    const dash = lineStyleUtils.dashPattern(lineStyle.type, lineStyle.thickness, area.pxRatio);
+    const isDashed = dash.length > 0;
+    const dashesTrace = isDashed && DASHES_TRACES; // Whether we dash our trace ourselves (see DASHES_TRACES).
+    const isContextDashed = isDashed && !dashesTrace; // Whether our browser dashes our trace.
+    const isDirectlyDashed = isContextDashed && !tracePaths;
+    const previousDash = isDirectlyDashed ? context.getLineDash() : [];
+    const previousDashOffset = context.lineDashOffset;
+
+    if (isDirectlyDashed) {
+      context.setLineDash(dash);
+
+      context.lineDashOffset = 0;
+    }
+
+    // Build our path, either as paths that we keep, or stroking it as we go if it may have too many points to be
+    // stroked in one go. If we dash our trace ourselves, then we only add to our path the dashes that can be seen, i.e.
+    // those that are in our plotting area, give or take the width of our line (see Note #3 of dashedPathUtils.ts). Our
+    // path then gets the points of our dashes, i.e. many more points than we go through, so our dashed path is the one
+    // to tell us when it needs another path (see Note #4 of dashedPathUtils.ts), which it does at the very same places
+    // whether we keep our paths or not, i.e. either way, our trace looks the very same (see Note #5 of
+    // dashedPathUtils.ts).
+
+    const keptPath =
+      tracePaths && !dashesTrace ? createChunkedPath(() => new Path2D(), maxPathPoints, isContextDashed) : undefined;
+    const keptDashPaths: Path2D[] = [];
+    const strokedPath =
+      !tracePaths && !dashesTrace && nbOfDrawnPoints > maxPathPoints
+        ? createStrokedPath(context, maxPathPoints, isContextDashed)
+        : undefined;
+    let nbOfDashStrokes = 0;
+
+    const nextDashPath = tracePaths
+      ? (): Path2D => {
+          const dashPath = new Path2D();
+
+          keptDashPaths.push(dashPath);
+
+          return dashPath;
+        }
+      : (): CanvasRenderingContext2D => {
+          context.stroke();
+          context.beginPath();
+
+          ++nbOfDashStrokes;
+
+          return context;
+        };
+
+    if (!tracePaths && !strokedPath) {
+      context.beginPath();
+    }
+
+    const lineWidth = lineStyle.thickness * area.pxRatio;
+    const dashMargin = lineWidth + 1;
+
     const simplifiedPath = new SimplifiedPath(
-      stroke,
+      dashesTrace
+        ? new DashedPath(
+            tracePaths ? nextDashPath() : context,
+            dash,
+            area.left - dashMargin,
+            area.top - dashMargin,
+            area.left + area.width + dashMargin,
+            area.top + area.height + dashMargin,
+            maxPathPoints,
+            nextDashPath
+          )
+        : (keptPath ?? strokedPath ?? context),
       points.simplify ? SIMPLIFIED_PATH_TOLERANCE : 0,
       SMOOTH_TRACE_RATIO * nbOfDrawnPoints
     );
 
-    linearPath(
-      simplifiedPath,
-      points.xValues,
-      points.yValues,
-      points.index0,
-      points.index1,
-      area,
-      lineStyle.thickness * area.pxRatio
-    );
+    linearPath(simplifiedPath, points.xValues, points.yValues, points.index0, points.index1, area, lineWidth);
 
     simplifiedPath.end();
 
-    // Keep track of whether our trace is smooth (see Note #7 and Note #8 of our level of detail).
+    // Stroke our paths, if we keep them, or our path (or what is left of it), in which case we leave uPlot's context
+    // without it (so that it doesn't hold on to its memory until uPlot draws something else).
 
-    traceSmoothness(seriesIndex - 1).update(simplifiedPath, SMOOTH_TRACE_RATIO);
+    if (tracePaths) {
+      tracePaths.paths = keptPath?.paths ?? keptDashPaths;
+      tracePaths.dash = isContextDashed ? dash : [];
+      tracePaths.dashOffsets = keptPath?.dashOffsets ?? [];
 
-    strokes = stroke instanceof Path2D ? [stroke] : stroke.paths;
-    dashOffsets = stroke instanceof Path2D ? [0] : stroke.dashOffsets;
-    nbOfDrawnPaths += strokes.length;
+      strokeTracePaths(context, tracePaths);
+
+      nbOfDrawnPaths += tracePaths.paths.length;
+    } else if (strokedPath) {
+      nbOfDrawnPaths += strokedPath.end();
+    } else {
+      context.stroke();
+      context.beginPath();
+
+      nbOfDrawnPaths += nbOfDashStrokes + 1;
+    }
+
+    if (isDirectlyDashed) {
+      context.setLineDash(previousDash);
+
+      context.lineDashOffset = previousDashOffset;
+    }
+
+    // Keep track of whether our trace is smooth (see Note #7 and Note #8 of our level of detail), unless we have
+    // stroked the very same path before, in which case we already have.
+
+    if (!choices) {
+      traceSmoothness(seriesIndex - 1).update(simplifiedPath, SMOOTH_TRACE_RATIO);
+    }
   }
 
   drawnPoints[seriesIndex - 1] = nbOfDrawnPoints;
 
-  // Stroke our path or paths.
+  return res;
+};
+
+let emptyPath: Path2D | undefined;
+
+class TraceStroke extends Map<string, Path2D> {
+  // The stroke of a trace, which uPlot "strokes", but which we stroke ourselves (see strokeTrace()).
+  // Note #1: uPlot strokes each path of a map using its key as its style (see doStroke() in uPlot), which it does once
+  //          it has set the line width (and so on) of its context and has clipped it to our plotting area (give or take
+  //          half our line width). So, a map lets us stroke our trace however we want, which we do after having uPlot
+  //          "stroke" an empty path with the colour of our trace, so that the stroke style of its context (which it
+  //          caches) is that of our trace.
+  // Note #2: uPlot builds the paths of our traces before it draws any of them and only builds them again when it has
+  //          to, i.e. not when our plot only needs to be redrawn (e.g., when a trace gets highlighted, see
+  //          highlightTrace()), in which case it strokes us again. The first time that we get stroked (e.g., whenever
+  //          our plot gets panned or zoomed), we build and stroke our path on uPlot's context, i.e. without creating
+  //          any Path2D object (see Note #4 of chunkedPathUtils.ts). The second time, we build it as Path2D objects,
+  //          which we keep, so that we only have to stroke them from then on (e.g., 0.1 ms rather than 7 ms for 30
+  //          noisy traces of 10,000 points in Chrome), i.e. hovering our legend items is as cheap as it can be.
+  // Note #3: the points that we go through and whether we simplify our path depend on what we know of our trace, which
+  //          changes from one path to the next (see TraceSmoothness in simplifiedPathUtils.ts and Note #9 of our level
+  //          of detail), and a path that is built from other points is not quite the same (e.g., a dashed trace doesn't
+  //          have its dashes at the very same place). So, we build our path the second time using the choices that we
+  //          made the first time, i.e. our trace looks the same for as long as uPlot doesn't build its path again.
+
+  private readonly u: uPlot;
+  private readonly seriesIndex: number;
+  private readonly index0: number;
+  private readonly index1: number;
+  private choices: LinearPathChoices | undefined; // Undefined until we get stroked.
+  private paths: TracePaths | undefined; // Undefined until we get stroked again.
+
+  constructor(u: uPlot, seriesIndex: number, index0: number, index1: number) {
+    super();
+
+    this.u = u;
+    this.seriesIndex = seriesIndex;
+    this.index0 = index0;
+    this.index1 = index1;
+  }
+
+  override forEach(callback: (path: Path2D, style: string, map: Map<string, Path2D>) => void): void {
+    emptyPath ??= new Path2D();
+
+    callback(emptyPath, seriesColor(this.seriesIndex), this);
+
+    if (this.paths) {
+      strokeTracePaths(this.u.ctx, this.paths);
+
+      return;
+    }
+
+    if (this.choices) {
+      this.paths = { paths: [], dash: [], dashOffsets: [] };
+    }
+
+    this.choices = strokeTrace(this.u, this.seriesIndex, this.index0, this.index1, this.choices, this.paths);
+  }
+}
+
+const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, index0: number, index1: number) => {
+  // Have our trace stroked by us rather than by uPlot (see TraceStroke), unless it has no line (see PlotLineStyle), in
+  // which case there is nothing to stroke, i.e. we don't go through any of its points.
+
+  const hasLine = seriesLineStyle(seriesIndex).type !== 'none';
+
+  if (!hasLine) {
+    drawnPoints[seriesIndex - 1] = 0;
+  }
 
   return {
-    stroke:
-      strokes.length > 1 || dash.length > 0
-        ? new StrokedPaths(u.ctx, seriesColor(seriesIndex), strokes, dash, dashOffsets)
-        : (strokes[0] ?? null),
+    stroke: hasLine ? new TraceStroke(u, seriesIndex, index0, index1) : null,
     fill: null,
     clip: null,
     flags: 0
@@ -8181,15 +8398,10 @@ const markerPoints = (
   let index0 = 0;
   let index1 = count - 1;
 
-  // Only go through our visible points, if our X values are sorted.
+  // Only go through our visible points, if our X values are sorted, however few points our trace has (see
+  // linearPathPoints()).
 
-  if (
-    seriesIndex !== undefined &&
-    props.levelOfDetail &&
-    count > levelOfDetailUtils.MIN_POINTS_PER_COLUMN * (Math.ceil(width) + 1) &&
-    xFactor > 0 &&
-    Number.isFinite(xFactor)
-  ) {
+  if (seriesIndex !== undefined && props.levelOfDetail && xFactor > 0 && Number.isFinite(xFactor)) {
     const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
 
     if (lod.sortedLength >= count) {
@@ -9465,6 +9677,8 @@ const createPlot = (width: number, height: number): void => {
 
   plot?.destroy();
 
+  laidOutMargins = undefined;
+
   // Use OpenCOR's font, i.e. the one that we inherit, for what gets drawn on uPlot's canvas (and measured using
   // textWidth()), so that it is consistent with our axis titles and legend (and the rest of OpenCOR).
 
@@ -9533,7 +9747,24 @@ const createPlot = (width: number, height: number): void => {
       mode: 2,
       width,
       height,
-      padding: [topPadding, rightMargin, bottomPadding, leftPadding],
+      padding: [
+        () => {
+          // Keep track of the margins that our plot is being laid out with (see onSharedMarginsChanged()).
+          // Note: uPlot asks for our padding whenever it lays out our plot, which it does once it has sized our axes
+          //       (see convergeSize() in uPlot), i.e. once we know our natural Y axis size (see yAxisSize()), and not
+          //       whenever it draws our plot (e.g., when a trace gets highlighted, see highlightTrace()), which is why
+          //       we don't do this in our draw hook. Otherwise, our plot could be drawn (without being laid out) after
+          //       our shared margins have changed and before we get to relayout it, in which case we would wrongly
+          //       think that it has been laid out with them.
+
+          laidOutMargins = { x: currentMargins('x'), y: currentMargins('y') };
+
+          return topPadding();
+        },
+        rightMargin,
+        bottomPadding,
+        leftPadding
+      ],
       legend: {
         show: false
       },
@@ -9949,6 +10180,7 @@ vue.onBeforeUnmount(() => {
   plot?.destroy();
 
   plot = undefined;
+  laidOutMargins = undefined;
 });
 
 vue.onUnmounted(() => {

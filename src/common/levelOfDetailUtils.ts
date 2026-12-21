@@ -52,7 +52,9 @@
 
 import { isContinuationOf } from './traceValues';
 
-const BLOCK_SIZE = 16;
+const BLOCK_SHIFT = 4;
+const BLOCK_SIZE = 1 << BLOCK_SHIFT;
+const BLOCK_MASK = BLOCK_SIZE - 1;
 
 export const MIN_POINTS_PER_COLUMN = 8; // Minimum number of (visible) points per column for us to be worth using.
 
@@ -340,173 +342,135 @@ export const update = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float
 };
 
 // The result of a query (see query()), i.e. the index of the finite point with the minimum (and maximum) Y value of a
-// range of points (or -1 if there is none), their Y value, and whether that range has a gap.
-// Note: our query functions only use local variables (and update this result once per call), so that they are fast (see
-//       update()).
+// range of points (or -1 if there is none), and whether that range has a gap.
 
-const QUERY_MIN_INDEX = 0;
-const QUERY_MAX_INDEX = 1;
-const QUERY_MIN_VALUE = 2;
-const QUERY_MAX_VALUE = 3;
-const QUERY_HAS_GAP = 4;
-
-const queryResult = new Float64Array(5);
+let queryMinIndex = -1;
+let queryMaxIndex = -1;
+let queryHasGap = false;
 
 let selectionStart = 0; // First point of the selection that we are making (see selectPoints() and Note #5 above).
 
-const resetQueryResult = (): void => {
-  queryResult[QUERY_MIN_INDEX] = -1;
-  queryResult[QUERY_MAX_INDEX] = -1;
-  queryResult[QUERY_MIN_VALUE] = Number.POSITIVE_INFINITY;
-  queryResult[QUERY_MAX_VALUE] = Number.NEGATIVE_INFINITY;
-  queryResult[QUERY_HAS_GAP] = 0;
-};
+// The points/blocks that query() goes through, for each level that it reaches (starting with our points), i.e. the
+// start and the end of those that cover the beginning of its range and of those that cover the end of its range, which
+// is enough for up to 31 levels of blocks (i.e. many more than we can have).
+// Note: they are indices, so we keep them as integers, so that query() iterates over them as such, which is faster
+//       (e.g., querying three noisy traces of 1,000,000 points is about 8% slower with a Float64Array in V8).
 
-const queryPoints = (xValues: Float64Array, yValues: Float64Array, start: number, end: number): void => {
-  // Take the given points into account in our query result.
+const QUERY_MAX_NB_OF_LEVELS = 32;
 
-  if (start >= end) {
-    return;
-  }
-
-  let minIndex = queryResult[QUERY_MIN_INDEX] as number;
-  let maxIndex = queryResult[QUERY_MAX_INDEX] as number;
-  let minValue = queryResult[QUERY_MIN_VALUE] as number;
-  let maxValue = queryResult[QUERY_MAX_VALUE] as number;
-  let hasGap = queryResult[QUERY_HAS_GAP] as number;
-
-  for (let i = start; i < end; ++i) {
-    const x = xValues[i] as number;
-    const y = yValues[i] as number;
-
-    if (x - x === 0 && y - y === 0) {
-      if (y < minValue) {
-        minValue = y;
-        minIndex = i;
-      }
-
-      if (y > maxValue) {
-        maxValue = y;
-        maxIndex = i;
-      }
-    } else {
-      hasGap = 1;
-    }
-  }
-
-  queryResult[QUERY_MIN_INDEX] = minIndex;
-  queryResult[QUERY_MAX_INDEX] = maxIndex;
-  queryResult[QUERY_MIN_VALUE] = minValue;
-  queryResult[QUERY_MAX_VALUE] = maxValue;
-  queryResult[QUERY_HAS_GAP] = hasGap;
-};
-
-const queryBlocks = (level: Level, yValues: Float64Array, start: number, end: number): void => {
-  // Take the given blocks of the given level into account in our query result.
-
-  if (start >= end) {
-    return;
-  }
-
-  let minIndex = queryResult[QUERY_MIN_INDEX] as number;
-  let maxIndex = queryResult[QUERY_MAX_INDEX] as number;
-  let minValue = queryResult[QUERY_MIN_VALUE] as number;
-  let maxValue = queryResult[QUERY_MAX_VALUE] as number;
-  let hasGap = queryResult[QUERY_HAS_GAP] as number;
-  const { min, max, gap } = level;
-
-  for (let block = start; block < end; ++block) {
-    const blockMin = min[block] as number;
-
-    if (blockMin >= 0) {
-      const blockMax = max[block] as number;
-      const blockMinValue = yValues[blockMin] as number;
-      const blockMaxValue = yValues[blockMax] as number;
-
-      if (blockMinValue < minValue) {
-        minValue = blockMinValue;
-        minIndex = blockMin;
-      }
-
-      if (blockMaxValue > maxValue) {
-        maxValue = blockMaxValue;
-        maxIndex = blockMax;
-      }
-    }
-
-    hasGap |= gap[block] as number;
-  }
-
-  queryResult[QUERY_MIN_INDEX] = minIndex;
-  queryResult[QUERY_MAX_INDEX] = maxIndex;
-  queryResult[QUERY_MIN_VALUE] = minValue;
-  queryResult[QUERY_MAX_VALUE] = maxValue;
-  queryResult[QUERY_HAS_GAP] = hasGap;
-};
-
-// The points/blocks that query() processes last, for each level that it goes through (i.e. a start and an end per
-// level, starting with our points), which is enough for up to 31 levels of blocks (i.e. many more than we can have).
-// Note: they are indices, so we keep them as integers, so that our query functions iterate over them as such, which is
-//       faster (e.g., querying three noisy traces of 1,000,000 points is about 8% slower with a Float64Array in V8).
-
-const queryEnds = new Int32Array(64);
+const querySegments = new Int32Array(4 * QUERY_MAX_NB_OF_LEVELS);
 
 const query = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float64Array, start: number, end: number): void => {
   // Query the given range of points, i.e. from the given start (included) to the given end (excluded), going through
   // the raw points and then the blocks (of the different levels) that cover our range, in order (see Note #9 above),
   // i.e. those that cover the beginning of our range, from our raw points to our biggest blocks, and then those that
   // cover the end of our range, from our biggest blocks to our raw points.
-  // Note: we don't use a helper function to process the points/blocks of a level since Chrome wouldn't inline it, which
-  //       would make querying slower (e.g., about 3% slower for three noisy traces of 1,000,000 points).
+  // Note: this gets called for every column of every trace that we select the points of (see selectPoints()), and it
+  //       is where most of that time is spent. So, we first determine the points/blocks that we need to go through
+  //       (which only requires some integer arithmetic) and then go through them in one place, only using local
+  //       variables, rather than use a helper function for the points/blocks of a level, which would have to be given
+  //       (and to give back) our results so far, and which a JavaScript engine may not inline (e.g., selecting the
+  //       points of noisy traces of 1,000,000 points is then about 1.2 times slower, be it with the JavaScript engine
+  //       of Chrome or that of Safari).
 
-  resetQueryResult();
+  // Determine, for each level, the points/blocks up to the first block (of the next level) that is fully within our
+  // range and those from the last block (of the next level) that is fully within our range, until we have reached our
+  // top level or have nothing left, in which case what is left is all that we need to go through for that level.
 
-  const topLevelIndex = lod.levels.length - 1;
-  let levelIndex = -1;
+  const levels = lod.levels;
+  const nbOfLevels = levels.length;
+  let lastStep = 0;
   let low = start;
   let high = end;
 
-  // Process our points/blocks up to the first block (of the next level) that is fully within our range, keep track of
-  // those from the last block (of the next level) that is fully within our range, and move on to the next level.
+  for (; lastStep < nbOfLevels && low < high; ++lastStep) {
+    const alignedLow = Math.min(high, (low + BLOCK_MASK) & ~BLOCK_MASK);
+    const alignedHigh = Math.max(alignedLow, high & ~BLOCK_MASK);
 
-  for (; levelIndex < topLevelIndex && low < high; ++levelIndex) {
-    const alignedLow = Math.min(high, Math.ceil(low / BLOCK_SIZE) * BLOCK_SIZE);
-    const alignedHigh = Math.max(alignedLow, Math.floor(high / BLOCK_SIZE) * BLOCK_SIZE);
+    querySegments[4 * lastStep] = low;
+    querySegments[4 * lastStep + 1] = alignedLow;
+    querySegments[4 * lastStep + 2] = alignedHigh;
+    querySegments[4 * lastStep + 3] = high;
 
-    if (levelIndex >= 0) {
-      queryBlocks(lod.levels[levelIndex] as Level, yValues, low, alignedLow);
-    } else {
-      queryPoints(xValues, yValues, low, alignedLow);
+    low = alignedLow >> BLOCK_SHIFT;
+    high = alignedHigh >> BLOCK_SHIFT;
+  }
+
+  querySegments[4 * lastStep] = low;
+  querySegments[4 * lastStep + 1] = high;
+
+  // Go through our points/blocks, i.e. those that cover the beginning of our range (from our raw points to the last
+  // level that we have reached) and then those that cover the end of our range (back to our raw points).
+
+  let minIndex = -1;
+  let maxIndex = -1;
+  let minValue = Number.POSITIVE_INFINITY;
+  let maxValue = Number.NEGATIVE_INFINITY;
+  let hasGap = 0;
+
+  for (let step = 0; step <= 2 * lastStep; ++step) {
+    const segment = step <= lastStep ? 4 * step : 4 * (2 * lastStep - step) + 2;
+    const segmentEnd = querySegments[segment + 1] as number;
+    let i = querySegments[segment] as number;
+
+    if (i >= segmentEnd) {
+      continue;
     }
 
-    queryEnds[2 * levelIndex + 2] = alignedHigh;
-    queryEnds[2 * levelIndex + 3] = high;
+    if (segment < 4) {
+      // Raw points.
+      // Note: we use x - x === 0 to check whether x is finite since it is faster than Number.isFinite().
 
-    low = alignedLow / BLOCK_SIZE;
-    high = alignedHigh / BLOCK_SIZE;
+      for (; i < segmentEnd; ++i) {
+        const x = xValues[i] as number;
+        const y = yValues[i] as number;
+
+        if (x - x === 0 && y - y === 0) {
+          if (y < minValue) {
+            minValue = y;
+            minIndex = i;
+          }
+
+          if (y > maxValue) {
+            maxValue = y;
+            maxIndex = i;
+          }
+        } else {
+          hasGap = 1;
+        }
+      }
+    } else {
+      // Blocks of the level of our segment.
+
+      const { min, max, gap } = levels[(segment >> 2) - 1] as Level;
+
+      for (; i < segmentEnd; ++i) {
+        const blockMin = min[i] as number;
+
+        if (blockMin >= 0) {
+          const blockMax = max[i] as number;
+          const blockMinValue = yValues[blockMin] as number;
+          const blockMaxValue = yValues[blockMax] as number;
+
+          if (blockMinValue < minValue) {
+            minValue = blockMinValue;
+            minIndex = blockMin;
+          }
+
+          if (blockMaxValue > maxValue) {
+            maxValue = blockMaxValue;
+            maxIndex = blockMax;
+          }
+        }
+
+        hasGap |= gap[i] as number;
+      }
+    }
   }
 
-  // Process our remaining points/blocks (of the level that we have reached), and then those that we kept track of, if
-  // any (i.e. if we have moved on to another level).
-
-  if (levelIndex < 0) {
-    queryPoints(xValues, yValues, low, high);
-
-    return;
-  }
-
-  queryBlocks(lod.levels[levelIndex] as Level, yValues, low, high);
-
-  while (--levelIndex >= 0) {
-    queryBlocks(
-      lod.levels[levelIndex] as Level,
-      yValues,
-      queryEnds[2 * levelIndex + 2] as number,
-      queryEnds[2 * levelIndex + 3] as number
-    );
-  }
-
-  queryPoints(xValues, yValues, queryEnds[0] as number, queryEnds[1] as number);
+  queryMinIndex = minIndex;
+  queryMaxIndex = maxIndex;
+  queryHasGap = hasGap !== 0;
 };
 
 const lowerBound = (
@@ -546,14 +510,53 @@ const gallopingLowerBound = (
   yValues: Float64Array,
   start: number,
   end: number,
-  value: number
+  value: number,
+  guess: number
 ): number => {
-  // Same as lowerBound(), but for a value that is expected to be close to the given start (e.g., the next column
-  // boundary in selectPoints()), in which case it is faster.
+  // Same as lowerBound(), but starting from a guess of what we are looking for (e.g., where the next column boundary
+  // is expected to be in selectPoints()), i.e. we look at the points that are further and further away from our guess
+  // (backwards if our guess is at or after what we are looking for, and forwards otherwise) until we know between which
+  // of them what we are looking for is. So, the closer our guess, the fewer points we look at (e.g., two or three of
+  // them if our guess is at most one point away, rather than about twice as many as there are bits in the number of
+  // points between our start and what we are looking for, if our guess is our start, i.e. if we have no guess).
+  // Note: most of the points that we look at are far from one another (i.e. each of them is costly to access), which
+  //       is why it matters to look at as few of them as possible (e.g., selecting the points of noisy traces of
+  //       1,000,000 evenly spaced points is about 1.2 times faster with a guess than without one).
 
   let low = start;
-  let high = start;
+  let high = Math.min(Math.max(guess, start), end);
   let step = 1;
+
+  if (high > start) {
+    const finite = skipBlocks(lod, xValues, yValues, high, end, false);
+
+    if (finite === end || (xValues[finite] as number) >= value) {
+      // Our guess is at or after what we are looking for, so look backwards for a point that is before it.
+      // Note: if there is no finite point from the point that we look at to our high point, then the point that we
+      //       look at is like our high point (see lowerBound()).
+
+      for (let probe = high - step; probe > start; probe = high - step) {
+        const probeFinite = skipBlocks(lod, xValues, yValues, probe, high, false);
+
+        if (probeFinite < high && (xValues[probeFinite] as number) < value) {
+          low = probeFinite + 1;
+
+          break;
+        }
+
+        high = probe;
+        step *= 2;
+      }
+
+      return lowerBound(lod, xValues, yValues, low, high, value);
+    }
+
+    // Our guess is before what we are looking for, so look forwards from the point after the finite point that told
+    // us so.
+
+    low = finite + 1;
+    high = low;
+  }
 
   while (high < end) {
     const finite = skipBlocks(lod, xValues, yValues, high, end, false);
@@ -774,14 +777,7 @@ const selectFiniteRunPoints = (
 
   query(lod, xValues, yValues, start + 1, end);
 
-  return selectRunPoints(
-    selection,
-    nbOfPoints + 1,
-    start + 1,
-    end,
-    queryResult[QUERY_MIN_INDEX] as number,
-    queryResult[QUERY_MAX_INDEX] as number
-  );
+  return selectRunPoints(selection, nbOfPoints + 1, start + 1, end, queryMinIndex, queryMaxIndex);
 };
 
 const selectRangePoints = (
@@ -813,7 +809,7 @@ const selectRangePoints = (
 
   query(lod, xValues, yValues, start, end);
 
-  if (!queryResult[QUERY_HAS_GAP]) {
+  if (!queryHasGap) {
     return selectFiniteRunPoints(
       lod,
       xValues,
@@ -822,8 +818,8 @@ const selectRangePoints = (
       end,
       selection,
       nbOfPoints,
-      queryResult[QUERY_MIN_INDEX] as number,
-      queryResult[QUERY_MAX_INDEX] as number
+      queryMinIndex,
+      queryMaxIndex
     );
   }
 
@@ -842,23 +838,15 @@ const selectRangePoints = (
 
       query(lod, xValues, yValues, i, runEnd);
 
-      res = selectFiniteRunPoints(
-        lod,
-        xValues,
-        yValues,
-        i,
-        runEnd,
-        selection,
-        res,
-        queryResult[QUERY_MIN_INDEX] as number,
-        queryResult[QUERY_MAX_INDEX] as number
-      );
+      res = selectFiniteRunPoints(lod, xValues, yValues, i, runEnd, selection, res, queryMinIndex, queryMaxIndex);
       i = runEnd;
     }
   }
 
   return res;
 };
+
+const GUESS_TOLERANCE = 0.125;
 
 export const selectPoints = (
   lod: LevelOfDetail,
@@ -977,6 +965,8 @@ export const selectPoints = (
   selection.firstChanged = nbOfPoints;
 
   let nextFinitePoint = -1;
+  let rangeLength = 0; // Number of points of our previous (non-empty) range.
+  let guessRangeLength = false; // Whether to expect our next range to have about as many points as our previous one.
 
   for (; iteration <= nbOfColumns; ++iteration) {
     if (nextFinitePoint < rangeStart) {
@@ -990,9 +980,25 @@ export const selectPoints = (
     const value = iteration === nbOfColumns ? xMax : xMin + iteration * columnWidth;
 
     if ((xValues[nextFinitePoint] as number) < value) {
-      const rangeEnd = gallopingLowerBound(lod, xValues, yValues, nextFinitePoint + 1, end, value);
+      // Look for the end of our range, expecting our range to have as many points as our previous range, as long as
+      // our previous range had about as many points as the one before it (i.e. within GUESS_TOLERANCE of it), which is
+      // the case of the columns of a trace whose points are (more or less) evenly spaced. Otherwise, a guess is as
+      // likely to make things slower as it is to make them faster (e.g., with bursts of points), so we don't make one.
+
+      const rangeEnd = gallopingLowerBound(
+        lod,
+        xValues,
+        yValues,
+        nextFinitePoint + 1,
+        end,
+        value,
+        guessRangeLength ? rangeStart + rangeLength : 0
+      );
+      const newRangeLength = rangeEnd - rangeStart;
 
       nbOfPoints = selectRangePoints(lod, xValues, yValues, rangeStart, rangeEnd, selection, nbOfPoints);
+      guessRangeLength = Math.abs(newRangeLength - rangeLength) <= GUESS_TOLERANCE * newRangeLength;
+      rangeLength = newRangeLength;
       rangeStart = rangeEnd;
     }
   }

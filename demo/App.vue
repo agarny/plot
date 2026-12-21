@@ -1629,6 +1629,10 @@ const demoBenchmark: DemoBenchmark = {
       throw new Error(`Unknown kind of data: ${scenario.kind}.`);
     }
 
+    if (scenario.lineType !== undefined && !(scenario.lineType in LINE_TYPES)) {
+      throw new Error(`Unknown type of line: ${scenario.lineType}.`);
+    }
+
     if (tooManyPoints(scenario.instances, scenario.traces, scenario.points)) {
       throw new Error(`Too many points (more than ${formatNumber(MAX_TOTAL_NB_OF_POINTS)}).`);
     }
@@ -1636,6 +1640,7 @@ const demoBenchmark: DemoBenchmark = {
     stopBenchmark();
 
     live.value = false;
+    lineType.value = scenario.lineType ?? 'mixed';
     kind.value = scenario.kind;
     nbOfTraces.value = scenario.traces;
     nbOfPoints.value = scenario.points;
