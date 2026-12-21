@@ -2,8 +2,8 @@
   <div class="opencor-plot-theme plot-widget" :class="{ 'opencor-plot-dark-mode': isDarkMode }">
     <div ref="mainDivRef" class="plot-panel"
       :style="{
-        backgroundColor: themeColors.background,
-        color: themeColors.text
+        backgroundColor: THEME_COLORS.background,
+        color: THEME_COLORS.text
       }"
       @contextmenu="onContextMenu"
       @pointerdown.capture="onPanelPointerDown"
@@ -45,7 +45,7 @@
           :y="zoomBox.y"
           :width="zoomBox.width"
           :height="zoomBox.height"
-          :style="{ fill: themeColors.zoomFill, stroke: themeColors.zoomStroke }"
+          :style="{ fill: THEME_COLORS.zoomFill, stroke: THEME_COLORS.zoomStroke }"
           :stroke-width="zoomBox.strokeWidth"
         />
       </svg>
@@ -74,8 +74,8 @@
             left: `${rangeEditor.left}px`,
             top: `${rangeEditor.top}px`,
             transform: rangeEditor.transform,
-            color: themeColors.text,
-            backgroundColor: themeColors.background
+            color: THEME_COLORS.text,
+            backgroundColor: THEME_COLORS.background
           }"
           @keydown="onRangeEditorKeyDown"
           @blur="closeRangeEditor(true)"
@@ -112,23 +112,23 @@
           top: `${longPressIndicator.top}px`,
           width: `${TOUCH_TARGET_SIZE}px`,
           height: `${TOUCH_TARGET_SIZE}px`,
-          borderColor: themeColors.zoomStroke
+          borderColor: THEME_COLORS.zoomStroke
         }"
       />
-      <PlotLivePointsWidget ref="livePointsRef" :backgroundColor="themeColors.background" :textColor="themeColors.text" />
+      <PlotLivePointsWidget ref="livePointsRef" :backgroundColor="THEME_COLORS.background" :textColor="THEME_COLORS.text" />
       <svg v-if="hover && plotRect" class="hover-overlay"
         :style="{ left: `${plotRect.left}px`, top: `${plotRect.top}px` }"
         :width="plotRect.width"
         :height="plotRect.height"
       >
         <line :x1="hover.guideX" :x2="hover.guideX" y1="0" :y2="plotRect.height"
-          :style="{ stroke: themeColors.hoverGuide }"
+          :style="{ stroke: THEME_COLORS.hoverGuide }"
           :stroke-width="hover.guideWidth"
         />
         <template v-for="point in hover.points" :key="point.seriesIndex">
           <g v-if="point.marker">
             <path :d="point.marker.path" fill="none"
-              :style="{ stroke: themeColors.background }"
+              :style="{ stroke: THEME_COLORS.background }"
               :stroke-width="point.marker.lineWidth + 2 * HOVER_HALO_WIDTH"
               stroke-linejoin="round"
               stroke-linecap="round"
@@ -141,7 +141,7 @@
             />
           </g>
           <circle v-else :cx="point.x" :cy="point.y" :r="HOVER_POINT_RADIUS"
-            :style="{ fill: point.color, stroke: themeColors.background }"
+            :style="{ fill: point.color, stroke: THEME_COLORS.background }"
             :stroke-width="HOVER_HALO_WIDTH"
           />
         </template>
@@ -156,7 +156,7 @@
         <div v-if="legendShown" ref="legendRef" class="legend" :class="{ 'legend-horizontal': isLegendHorizontal }"
           :style="{
             ...legendStyle,
-            backgroundColor: themeColors.background,
+            backgroundColor: THEME_COLORS.background,
             fontSize: `${LEGEND_FONT_SIZE}px`
           }"
         >
@@ -179,7 +179,7 @@
             @blur="highlightTrace(null)"
           >
             <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :lineColor="legendItem.lineColor" :marker="legendItem.marker"
-              :hiddenColor="legendItem.visible ? undefined : themeColors.hiddenTrace"
+              :hiddenColor="legendItem.visible ? undefined : THEME_COLORS.hiddenTrace"
             />
             <span v-html="common.sanitiseHtml(legendItem.name)" />
           </button>
@@ -1298,7 +1298,7 @@ interface ThemeColors {
   hoverGuide: string;
 }
 
-const themeColors: ThemeColors = {
+const THEME_COLORS: ThemeColors = {
   background: 'var(--theme-background)',
   text: 'var(--theme-text-color)',
   tickLabel: 'var(--theme-muted-text-color)',
@@ -1329,9 +1329,9 @@ const canvasColors = {
 const resolveCanvasColors = (): void => {
   // Note: this gets called before our plot gets drawn (see the drawClear hook in createPlot()).
 
-  canvasColors.grid = resolvedColor(themeColors.grid);
-  canvasColors.zeroLine = resolvedColor(themeColors.zeroLine);
-  canvasColors.tickLabel = resolvedColor(themeColors.tickLabel);
+  canvasColors.grid = resolvedColor(THEME_COLORS.grid);
+  canvasColors.zeroLine = resolvedColor(THEME_COLORS.zeroLine);
+  canvasColors.tickLabel = resolvedColor(THEME_COLORS.tickLabel);
 };
 
 // Our traces' visibility, which we keep track of across data updates (e.g. while a simulation is running or when runs
@@ -3001,12 +3001,12 @@ const exportColors = (): ExportColors => {
     const color = (themeColor: string): string => common.cssColor(themeColor, element);
 
     return {
-      background: color(themeColors.background),
-      text: color(themeColors.text),
-      tickLabel: color(themeColors.tickLabel),
-      grid: color(themeColors.grid),
-      zeroLine: color(themeColors.zeroLine),
-      hiddenTrace: color(themeColors.hiddenTrace)
+      background: color(THEME_COLORS.background),
+      text: color(THEME_COLORS.text),
+      tickLabel: color(THEME_COLORS.tickLabel),
+      grid: color(THEME_COLORS.grid),
+      zeroLine: color(THEME_COLORS.zeroLine),
+      hiddenTrace: color(THEME_COLORS.hiddenTrace)
     };
   } finally {
     element.remove();
@@ -3362,12 +3362,13 @@ const exportToCsv = async (): Promise<void> => {
     //       string (e.g. about 800 MB for three traces with 10 million points, while the maximum length of a string is
     //       about 512 MB in Chrome), and a blob may be kept outside of the JavaScript heap.
 
-    const csvType = 'text/csv;charset=utf-8;';
+    const CSV_TYPE = 'text/csv;charset=utf-8;';
+
     const csvChunks: Blob[] = [];
     let csvLines: string[] = [];
 
     const addCsvChunk = (): void => {
-      csvChunks.push(new Blob([`${csvLines.join('\r\n')}\r\n`], { type: csvType }));
+      csvChunks.push(new Blob([`${csvLines.join('\r\n')}\r\n`], { type: CSV_TYPE }));
 
       csvLines = [];
     };
@@ -3485,7 +3486,7 @@ const exportToCsv = async (): Promise<void> => {
       addCsvChunk();
     }
 
-    common.downloadFile('data.csv', new Blob(csvChunks, { type: csvType }), csvType);
+    common.downloadFile('data.csv', new Blob(csvChunks, { type: CSV_TYPE }), CSV_TYPE);
   } catch (error: unknown) {
     successfulExport = false;
 
@@ -6122,6 +6123,7 @@ let penTouchEvents = false;
 //          its tip or its eraser is in contact to decide whether it hovers us (see onPanelPointerMove()).
 
 const PEN_CONTACT_BUTTONS = 1 | 32; // Buttons of a pen whose tip (1) or eraser (32) is in contact (see Note #2 above).
+
 let penHovering = false;
 
 // Where, in client coordinates, the mouse pointer (or the pen) last was, as told by its pointer events rather than as
@@ -6982,7 +6984,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
   //       a neighbouring plot. If it is too long, then it gets truncated with an ellipsis (see the axis-title class).
   //       The same goes for our axis titles (see our template).
 
-  const fontSize = `${PLOT_TITLE_FONT_SIZE}px`;
+  const FONT_SIZE = `${PLOT_TITLE_FONT_SIZE}px`;
 
   if (position === 'top' || position === 'bottom') {
     const top =
@@ -6994,7 +6996,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
       left: `${rect.left + 0.5 * rect.width}px`,
       top: `${top}px`,
       maxWidth: `${rect.width}px`,
-      fontSize,
+      fontSize: FONT_SIZE,
       transform: 'translateX(-50%)'
     };
   }
@@ -7004,7 +7006,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
       left: `${rect.left + rect.width + 0.5 * (PLOT_TITLE_SIZE - PLOT_TITLE_FONT_SIZE)}px`,
       top: `${rect.top + 0.5 * rect.height}px`,
       maxHeight: `${rect.height}px`,
-      fontSize,
+      fontSize: FONT_SIZE,
       writingMode: 'vertical-rl',
       transform: 'translateY(-50%)'
     };
@@ -7014,7 +7016,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
     left: `${plotLeftPadding.value - PLOT_TITLE_SIZE + PLOT_TITLE_GAP}px`,
     top: `${rect.top + 0.5 * rect.height}px`,
     maxHeight: `${rect.height}px`,
-    fontSize,
+    fontSize: FONT_SIZE,
     writingMode: 'vertical-rl',
     transform: 'translateY(-50%) rotate(180deg)'
   };
