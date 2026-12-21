@@ -4,13 +4,13 @@
 // runBenchmark() and demoBenchmark in demo/App.vue), and save its results as a report (in HTML, Markdown, and JSON, see
 // the Benchmarking section of README.md).
 // Note #1: we build our demo and serve it (rather than use our development server), so that our plot gets benchmarked
-//          as it gets used (e.g., without Vue's development checks).
+//          as it gets used (e.g. without Vue's development checks).
 // Note #2: we drive Chrome and Firefox using Puppeteer, and Safari using safaridriver (i.e. WebDriver), which comes
 //          with Safari but needs to be enabled first (see README.md).
 // Note #3: unless --capped is given, the frame rate of Chrome and Firefox is not capped by the refresh rate of the
 //          display, so that it tells us how fast our plot can redraw itself. The frame rate of Safari cannot be
 //          uncapped, so its redraw times are what tell us how fast our plot is.
-// Note #4: Chrome is headless by default, but not Firefox, since headless Firefox doesn't draw using the GPU (e.g.,
+// Note #4: Chrome is headless by default, but not Firefox, since headless Firefox doesn't draw using the GPU (e.g.
 //          Canvas 2D is about 4 times slower) and caps its frame rate.
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
@@ -200,7 +200,7 @@ const firefoxPath = (): string => {
 };
 
 const killProcessesUsing = (directory: string): void => {
-  // Kill the processes that use the given directory (e.g., a browser that Puppeteer lost track of), if any.
+  // Kill the processes that use the given directory (e.g. a browser that Puppeteer lost track of), if any.
 
   if (process.platform === 'win32') {
     return;
@@ -247,7 +247,7 @@ const launchPuppeteerBrowser = async (name: 'chrome' | 'firefox', userDataDir: s
 const puppeteerBrowser = async (name: 'chrome' | 'firefox', url: string): Promise<BenchmarkBrowser> => {
   // Launch Chrome or Firefox using Puppeteer and open our demo in it.
   // Note: we launch our browser with a profile directory of our own, so that we can clean up after it, even if it fails
-  //       to launch (e.g., Firefox may restart itself when it gets launched, typically after having been updated, in
+  //       to launch (e.g. Firefox may restart itself when it gets launched, typically after having been updated, in
   //       which case Puppeteer loses track of it and reports a failure, but the restarted Firefox keeps running). If
   //       our browser fails to launch, then we try once more.
 
@@ -449,7 +449,7 @@ const safariBrowser = async (url: string): Promise<BenchmarkBrowser> => {
 };
 
 // Our report, i.e. our results for each of our browsers, which we save as HTML (to be opened in a browser), Markdown
-// (e.g., to be pasted in an issue), and JSON (e.g., to be compared with other results), as we get them.
+// (e.g. to be pasted in an issue), and JSON (e.g. to be compared with other results), as we get them.
 
 interface BrowserResults {
   browser: BrowserName;
@@ -673,7 +673,7 @@ try {
   for (const browserName of browserNames) {
     console.log(`Launching ${browserName}...`);
 
-    // Launch our browser, skipping it if it cannot be launched (e.g., if it is not installed), unless it was explicitly
+    // Launch our browser, skipping it if it cannot be launched (e.g. if it is not installed), unless it was explicitly
     // asked for.
 
     let browser: BenchmarkBrowser;

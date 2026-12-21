@@ -27,7 +27,7 @@ export const BENCHMARK_LINE_TYPES: BenchmarkLineType[] = [
 ];
 
 export interface BenchmarkScenario {
-  kind: DataKind; // Kind of data (e.g., noisy sine waves or unsorted Lissajous curves).
+  kind: DataKind; // Kind of data (e.g. noisy sine waves or unsorted Lissajous curves).
   traces: number; // Number of traces per instance.
   points: number; // Number of points per trace.
   instances: number; // Number of instances of our plot.

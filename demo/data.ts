@@ -152,7 +152,7 @@ const AXIS_TITLES: Record<DataKind, [x: string, y: string]> = {
 // The labels of our labelled data, i.e. the time of day of each X value (one second per 0.01 of X, from 3:42:40.863 PM)
 // and the level of each Y value. Our time labels are computed when they are read (since there is one per point, i.e.
 // possibly millions of them), and both are cached, so that our plot only processes them once (see PlotAxis.labels). Our
-// time labels are cached per X values, which they don't keep in memory once these are no longer used (e.g., once our
+// time labels are cached per X values, which they don't keep in memory once these are no longer used (e.g. once our
 // data has been generated again).
 
 const START_TIME = Date.UTC(2019, 11, 17, 15, 42, 40, 863);
@@ -169,14 +169,14 @@ const yLabelsCache = new Map<number, PlotAxisLabels>();
 
 const xLabels = (x: Float64Array): PlotAxisLabels => {
   // Return the labels of the given X values, i.e. their time of day, which we only compute when they are read.
-  // Note #1: only an index of one of our X values gets a label, while any other property (e.g., length, a symbol such
-  //          as Symbol.iterator, or a property that a library or devtools may check, such as __v_isRef or then) is that
-  //          of our target, so that our labels behave like an array of strings (e.g., they can be spread).
+  // Note #1: only an index of one of our X values gets a label, while any other property (e.g. length, a symbol such as
+  //          Symbol.iterator, or a property that a library or devtools may check, such as __v_isRef or then) is that of
+  //          our target, so that our labels behave like an array of strings (e.g. they can be spread).
   // Note #2: our target is an array-like object that inherits from Array.prototype rather than an actual array, since
   //          an array of millions of empty slots would still take up 8 bytes per slot.
   // Note #3: an index of one of our X values is also reported as being in our labels (i.e. `index in texts`), since the
-  //          array methods that skip empty slots (e.g., forEach(), map(), and indexOf()) would otherwise skip all our
-  //          labels. Our labels are not listed as our own keys, though (e.g., by Object.keys()), since there may be
+  //          array methods that skip empty slots (e.g. forEach(), map(), and indexOf()) would otherwise skip all our
+  //          labels. Our labels are not listed as our own keys, though (e.g. by Object.keys()), since there may be
   //          millions of them.
 
   let res = xLabelsCache.get(x);
