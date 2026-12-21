@@ -480,7 +480,7 @@ bun test             # Run the tests.
 bun test --coverage  # Run the tests with code coverage.
 bun test --watch     # Run the tests in watch mode.
 bun typecheck        # Type check the code.
-bun clean            # Remove all generated files.
+bun clean            # Remove what we generate (e.g. dist, node_modules, and screenshots), as well as any .DS_Store file.
 ```
 
 ```bash
