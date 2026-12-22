@@ -824,7 +824,7 @@ describe('visibleBounds()', () => {
 // isLayoutAncestor().
 
 const withForeignShadowRoots = (test: () => void): void => {
-  // Run the given test as if our shadow roots were in a document of another window (e.g., an iframe), i.e. as if they
+  // Run the given test as if our shadow roots were in a document of another window (e.g. an iframe), i.e. as if they
   // were not instances of the ShadowRoot class of our window, since happy-dom uses the same class for all its windows.
 
   const shadowRootClass = globalThis.ShadowRoot;

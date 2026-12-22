@@ -154,6 +154,7 @@ const randomGap = (random: () => number, xValues: Float64Array, yValues: Float64
   // non-finite X value.
 
   const GAPS = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+
   const gap = GAPS[Math.floor(3 * random())] as number;
   const kind = random();
 
@@ -238,8 +239,9 @@ describe('create()', () => {
 
 describe('memoryUsage()', () => {
   it('returns the number of bytes used by its blocks and its selection', () => {
-    const nbOfPoints = 256;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i);
+    const NB_OF_POINTS = 256;
+
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i);
     const lod = create();
 
     expect(memoryUsage(lod)).toBe(0);
@@ -247,7 +249,7 @@ describe('memoryUsage()', () => {
     // Our blocks of points and blocks of blocks, each of which has a minimum index, a maximum index (both 32-bit
     // integers), and a gap flag (an 8-bit integer).
 
-    update(lod, xValues, xValues, nbOfPoints);
+    update(lod, xValues, xValues, NB_OF_POINTS);
 
     const blocksMemoryUsage = lod.levels.reduce((sum, level) => sum + 9 * level.min.length, 0);
 
@@ -261,9 +263,9 @@ describe('memoryUsage()', () => {
       xValues,
       xValues,
       0,
-      nbOfPoints,
+      NB_OF_POINTS,
       0,
-      nbOfPoints - 1,
+      NB_OF_POINTS - 1,
       10
     ) as LevelOfDetailSelection;
 
@@ -313,23 +315,24 @@ describe('update()', () => {
     // Our points have a gap of 1,000 points (i.e. whole blocks of points without a finite point), after which our
     // points must still be sorted, so it needs to retrieve the last finite point before it.
 
-    const nbOfPoints = 2000;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => (i >= 500 && i < 1500 ? Number.NaN : i));
-    const yValues = new Float64Array(nbOfPoints);
+    const NB_OF_POINTS = 2000;
+
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => (i >= 500 && i < 1500 ? Number.NaN : i));
+    const yValues = new Float64Array(NB_OF_POINTS);
     const lod = levelOfDetail(xValues, yValues, 1200);
 
     expect(lod.sortedLength).toBe(1200);
 
     xValues[1500] = 499;
 
-    update(lod, xValues, yValues, nbOfPoints);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
-    expect(lod.sortedLength).toBe(nbOfPoints);
+    expect(lod.sortedLength).toBe(NB_OF_POINTS);
 
     xValues[1500] = 498;
 
     invalidate(lod, 1200);
-    update(lod, xValues, yValues, nbOfPoints);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
     expect(lod.sortedLength).toBe(1500);
   });
@@ -393,9 +396,9 @@ describe('update()', () => {
   });
 
   it('processes all of its points again if they are not a continuation of the ones it was last updated with', () => {
-    // A level of detail may be shared, so it may get updated with some values (e.g., by one of its users), then with
-    // other values (e.g., by another of its users), and then with a continuation of the first values (e.g., by the
-    // first user again), in which case it must not keep what it did for the other values (see Note #8 of
+    // A level of detail may be shared, so it may get updated with some values (e.g. by one of its users), then with
+    // other values (e.g. by another of its users), and then with a continuation of the first values (e.g. by the first
+    // user again), in which case it must not keep what it did for the other values (see Note #8 of
     // levelOfDetailUtils.ts).
 
     const random = randomGenerator(963);
@@ -438,7 +441,7 @@ describe('update()', () => {
   });
 
   it('processes a continuation from its last point, and nothing for the very same values', () => {
-    // Our last point may have changed in a continuation (e.g., a live simulation retrieves it again), but the very same
+    // Our last point may have changed in a continuation (e.g. a live simulation retrieves it again), but the very same
     // values (i.e. the same arrays) are assumed not to have changed (see Note #8 of levelOfDetailUtils.ts).
 
     const xBuffer = Float64Array.from({ length: 100 }, (_value, i) => i);
@@ -528,22 +531,22 @@ describe('visibleRange()', () => {
 
     return visibleRange(levelOfDetail(xs, ys, count), xs, ys, count, xMin, xMax);
   };
-  const xValues = [0, 1, 2, 3, 4, 5];
+  const X_VALUES = [0, 1, 2, 3, 4, 5];
 
   it('returns the points within the given X range, as well as the points just before and after it', () => {
-    expect(range(xValues, 6, 1.5, 3.5)).toEqual([1, 5]);
-    expect(range(xValues, 6, 1, 3)).toEqual([0, 5]);
-    expect(range(xValues, 6, 0, 5)).toEqual([0, 6]);
-    expect(range(xValues, 6, -10, 10)).toEqual([0, 6]);
+    expect(range(X_VALUES, 6, 1.5, 3.5)).toEqual([1, 5]);
+    expect(range(X_VALUES, 6, 1, 3)).toEqual([0, 5]);
+    expect(range(X_VALUES, 6, 0, 5)).toEqual([0, 6]);
+    expect(range(X_VALUES, 6, -10, 10)).toEqual([0, 6]);
   });
 
   it('handles an X range that is before or after all the points', () => {
-    expect(range(xValues, 6, -5, -1)).toEqual([0, 1]);
-    expect(range(xValues, 6, 10, 20)).toEqual([5, 6]);
+    expect(range(X_VALUES, 6, -5, -1)).toEqual([0, 1]);
+    expect(range(X_VALUES, 6, 10, 20)).toEqual([5, 6]);
   });
 
   it('only considers the given number of points', () => {
-    expect(range(xValues, 3, 0, 10)).toEqual([0, 3]);
+    expect(range(X_VALUES, 3, 0, 10)).toEqual([0, 3]);
   });
 
   it('handles points with the same X value', () => {
@@ -573,6 +576,7 @@ describe('visibleRange()', () => {
 describe('neighbouringPoints()', () => {
   it('returns the finite points on either side of the given X value, skipping gaps', () => {
     const N = Number.NaN;
+
     const xValues = Float64Array.from([N, 1, 2, -9, N, 5, 5, 6, N]);
     const yValues = Float64Array.from([0, 0, 0, N, 0, 0, 0, 0, 0]);
     const lod = levelOfDetail(xValues, yValues);
@@ -593,17 +597,18 @@ describe('neighbouringPoints()', () => {
     const random = randomGenerator(321);
 
     for (const gaps of [false, true]) {
-      const nbOfPoints = 50000;
-      const [xValues, yValues] = randomPoints(random, nbOfPoints, gaps);
+      const NB_OF_POINTS = 50000;
+
+      const [xValues, yValues] = randomPoints(random, NB_OF_POINTS, gaps);
       const lod = levelOfDetail(xValues, yValues);
       const xLast = xValues.reduce((max, x) => (Number.isFinite(x) ? Math.max(max, x) : max), 0);
 
       for (let run = 0; run < 200; ++run) {
         const x = xLast * (1.2 * random() - 0.1);
         let before = -1;
-        let after = nbOfPoints;
+        let after = NB_OF_POINTS;
 
-        for (let i = 0; i < nbOfPoints; ++i) {
+        for (let i = 0; i < NB_OF_POINTS; ++i) {
           if (isFinitePoint(xValues, yValues, i)) {
             if ((xValues[i] as number) < x) {
               before = i;
@@ -615,7 +620,7 @@ describe('neighbouringPoints()', () => {
           }
         }
 
-        expect(neighbouringPoints(lod, xValues, yValues, nbOfPoints, x)).toEqual([before, after]);
+        expect(neighbouringPoints(lod, xValues, yValues, NB_OF_POINTS, x)).toEqual([before, after]);
       }
     }
   });
@@ -653,8 +658,8 @@ describe('selectPoints()', () => {
   it('selects the points needed to draw some points, however many points their columns have', () => {
     // The end of a column is looked for from where it is expected to be, i.e. as many points after its start as its
     // previous column had, as long as that column had about as many points as the one before it. So, check our
-    // selection for some points that are evenly spaced (i.e. our columns have the same number of points, give or take
-    // a point, so our guess is right or a point off, either way), for some points that are more or less evenly spaced
+    // selection for some points that are evenly spaced (i.e. our columns have the same number of points, give or take a
+    // point, so our guess is right or a point off, either way), for some points that are more or less evenly spaced
     // (i.e. our guess is a few points off, either way), and for some bursts of points (i.e. our columns have a very
     // different number of points, so our guess is way off, either way, or we don't have one), with or without gaps
     // (including where our guess is).
@@ -665,13 +670,14 @@ describe('selectPoints()', () => {
       [spacing, false] as const,
       [spacing, true] as const
     ])) {
-      const nbOfPoints = 70000;
-      const xValues = new Float64Array(nbOfPoints);
-      const yValues = new Float64Array(nbOfPoints);
+      const NB_OF_POINTS = 70000;
+
+      const xValues = new Float64Array(NB_OF_POINTS);
+      const yValues = new Float64Array(NB_OF_POINTS);
       let x = 0;
       let burstLength = 0;
 
-      for (let i = 0; i < nbOfPoints; ++i) {
+      for (let i = 0; i < NB_OF_POINTS; ++i) {
         if (spacing === 'even') {
           x += 1;
         } else if (spacing === 'uneven') {
@@ -691,11 +697,11 @@ describe('selectPoints()', () => {
       }
 
       if (gaps) {
-        for (let i = 0; i < nbOfPoints; ++i) {
+        for (let i = 0; i < NB_OF_POINTS; ++i) {
           if (random() < 0.02) {
             const gapLength = 1 + Math.floor(40 * random() * random());
 
-            for (let j = i; j < Math.min(nbOfPoints, i + gapLength); ++j) {
+            for (let j = i; j < Math.min(NB_OF_POINTS, i + gapLength); ++j) {
               randomGap(random, xValues, yValues, j);
             }
           }
@@ -708,7 +714,7 @@ describe('selectPoints()', () => {
         const xMin = x * (1.2 * random() - 0.1);
         const xMax = xMin + x * (0.01 + random());
         const nbOfColumns = 1 + Math.floor(1000 * random());
-        const [start, end] = visibleRange(lod, xValues, yValues, nbOfPoints, xMin, xMax);
+        const [start, end] = visibleRange(lod, xValues, yValues, NB_OF_POINTS, xMin, xMax);
         const selection = selectPoints(lod, xValues, yValues, start, end, xMin, xMax, nbOfColumns);
 
         checkSelection(xValues, yValues, start, end, xMin, xMax, nbOfColumns, selection);
@@ -744,10 +750,11 @@ describe('selectPoints()', () => {
     const random = randomGenerator(654);
 
     for (const gaps of [false, true]) {
-      const nbOfPoints = 70000;
-      const [xValues, yValues] = randomPoints(random, nbOfPoints, gaps);
+      const NB_OF_POINTS = 70000;
 
-      for (let i = 0; i < nbOfPoints; ++i) {
+      const [xValues, yValues] = randomPoints(random, NB_OF_POINTS, gaps);
+
+      for (let i = 0; i < NB_OF_POINTS; ++i) {
         yValues[i] = Math.round((yValues[i] as number) / 250);
       }
 
@@ -758,7 +765,7 @@ describe('selectPoints()', () => {
         const xMin = xLast * (1.2 * random() - 0.1);
         const xMax = xMin + xLast * (0.01 + random());
         const nbOfColumns = 1 + Math.floor(300 * random());
-        const [start, end] = visibleRange(lod, xValues, yValues, nbOfPoints, xMin, xMax);
+        const [start, end] = visibleRange(lod, xValues, yValues, NB_OF_POINTS, xMin, xMax);
         const selection = selectPoints(lod, xValues, yValues, start, end, xMin, xMax, nbOfColumns);
 
         checkSelection(xValues, yValues, start, end, xMin, xMax, nbOfColumns, selection);
@@ -797,13 +804,14 @@ describe('selectPoints()', () => {
   });
 
   it('handles points with the same Y value', () => {
-    const nbOfPoints = 1000;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i);
-    const yValues = new Float64Array(nbOfPoints).fill(3);
+    const NB_OF_POINTS = 1000;
+
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i);
+    const yValues = new Float64Array(NB_OF_POINTS).fill(3);
     const lod = levelOfDetail(xValues, yValues);
 
     for (const [start, end] of [
-      [0, nbOfPoints],
+      [0, NB_OF_POINTS],
       [5, 900],
       [16, 512]
     ] as const) {
@@ -813,9 +821,9 @@ describe('selectPoints()', () => {
         start,
         end,
         0,
-        nbOfPoints,
+        NB_OF_POINTS,
         7,
-        selectPoints(lod, xValues, yValues, start, end, 0, nbOfPoints, 7)
+        selectPoints(lod, xValues, yValues, start, end, 0, NB_OF_POINTS, 7)
       );
     }
   });
@@ -863,31 +871,32 @@ describe('selectPoints()', () => {
   it('grows its selection if needed', () => {
     // Every other point is a gap, so all of our points get selected, i.e. many more than we would select without gaps.
 
-    const nbOfPoints = 1000;
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i);
-    const yValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => (i % 2 ? Number.NaN : Math.sin(i)));
-    const lod = levelOfDetail(xValues, yValues);
-    const selection = selectPoints(lod, xValues, yValues, 0, nbOfPoints, 0, nbOfPoints, 10);
+    const NB_OF_POINTS = 1000;
 
-    expect(selection.nbOfPoints).toBe(nbOfPoints);
-    expect(selection.indices.length).toBeGreaterThanOrEqual(nbOfPoints);
-    checkSelection(xValues, yValues, 0, nbOfPoints, 0, nbOfPoints, 10, selection);
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i);
+    const yValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => (i % 2 ? Number.NaN : Math.sin(i)));
+    const lod = levelOfDetail(xValues, yValues);
+    const selection = selectPoints(lod, xValues, yValues, 0, NB_OF_POINTS, 0, NB_OF_POINTS, 10);
+
+    expect(selection.nbOfPoints).toBe(NB_OF_POINTS);
+    expect(selection.indices.length).toBeGreaterThanOrEqual(NB_OF_POINTS);
+    checkSelection(xValues, yValues, 0, NB_OF_POINTS, 0, NB_OF_POINTS, 10, selection);
 
     // Our grown selection gets reused, keeping its leading points.
 
-    yValues[nbOfPoints - 1] = 7;
+    yValues[NB_OF_POINTS - 1] = 7;
 
-    invalidate(lod, nbOfPoints - 1);
-    update(lod, xValues, yValues, nbOfPoints);
+    invalidate(lod, NB_OF_POINTS - 1);
+    update(lod, xValues, yValues, NB_OF_POINTS);
 
     const indices = selectedIndices(selection);
-    const newSelection = selectPoints(lod, xValues, yValues, 0, nbOfPoints, 0, nbOfPoints, 10);
+    const newSelection = selectPoints(lod, xValues, yValues, 0, NB_OF_POINTS, 0, NB_OF_POINTS, 10);
 
     expect(newSelection.firstChanged).toBeGreaterThan(0);
     expect(selectedIndices(newSelection).slice(0, newSelection.firstChanged)).toEqual(
       indices.slice(0, newSelection.firstChanged)
     );
-    checkSelection(xValues, yValues, 0, nbOfPoints, 0, nbOfPoints, 10, newSelection);
+    checkSelection(xValues, yValues, 0, NB_OF_POINTS, 0, NB_OF_POINTS, 10, newSelection);
   });
 
   it('selects the points of new data the same way, whether incrementally or from scratch, with or without gaps', () => {
@@ -897,10 +906,11 @@ describe('selectPoints()', () => {
     // previous selection that cannot have changed.
 
     for (const gaps of [false, true]) {
-      const random = randomGenerator(456);
       const NB_OF_POINTS = 3000;
       const X_MAX = 0.1 * NB_OF_POINTS;
       const NB_OF_COLUMNS = 50;
+
+      const random = randomGenerator(456);
       const xValues = new Float64Array(NB_OF_POINTS);
       const yValues = new Float64Array(NB_OF_POINTS);
       const lod = create();
@@ -1052,11 +1062,12 @@ describe('selectPoints()', () => {
     // points, four of which get selected, and the first point of our selection gets selected on its own (see Note #5 of
     // levelOfDetailUtils.ts), so our selection doesn't need to grow.
 
-    const nbOfColumns = 10;
-    const nbOfPoints = 10 * (nbOfColumns + 2);
-    const xValues = Float64Array.from({ length: nbOfPoints }, (_value, i) => i);
+    const NB_OF_COLUMNS = 10;
+    const NB_OF_POINTS = 10 * (NB_OF_COLUMNS + 2);
+
+    const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => i);
     const yValues = Float64Array.from(
-      { length: nbOfPoints },
+      { length: NB_OF_POINTS },
       (_value, i) => [0, 1, 5, 2, 3, -5, 4, 1, 2, 3][i % 10] as number
     );
     const selection = selectPoints(
@@ -1064,14 +1075,14 @@ describe('selectPoints()', () => {
       xValues,
       yValues,
       0,
-      nbOfPoints,
+      NB_OF_POINTS,
       10,
-      10 * (nbOfColumns + 1),
-      nbOfColumns
+      10 * (NB_OF_COLUMNS + 1),
+      NB_OF_COLUMNS
     );
 
-    expect(selection.nbOfPoints).toBe(4 * (nbOfColumns + 2) + 1);
+    expect(selection.nbOfPoints).toBe(4 * (NB_OF_COLUMNS + 2) + 1);
     expect(selection.indices.length).toBe(selection.nbOfPoints);
-    checkSelection(xValues, yValues, 0, nbOfPoints, 10, 10 * (nbOfColumns + 1), nbOfColumns, selection);
+    checkSelection(xValues, yValues, 0, NB_OF_POINTS, 10, 10 * (NB_OF_COLUMNS + 1), NB_OF_COLUMNS, selection);
   });
 });

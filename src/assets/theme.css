@@ -1,11 +1,11 @@
 /**
  * Our theme, which can be customised by setting our public CSS variables (i.e. --opencor-plot-*) on one of our
- * ancestors (e.g., --opencor-plot-background). By default, our theme looks like PrimeVue's Aura theme, in both light
- * and dark modes.
+ * ancestors (e.g. --opencor-plot-background). By default, our theme looks like PrimeVue's Aura theme, in both light and
+ * dark modes.
  * Note #1: we use our theme's CSS variables (i.e. --theme-*) rather than our public ones, since the latter would
  *          otherwise always have our default values (since they would be defined on our own elements and therefore
  *          override those inherited from our ancestors).
- * Note #2: our theme is applied to the root element of our plot (see PlotWidget.vue) and to our overlays (e.g., our
+ * Note #2: our theme is applied to the root element of our plot (see PlotWidget.vue) and to our overlays (e.g. our
  *          hover tooltip and our context menu, see ContextMenuWidget.vue), since they may be appended elsewhere (see
  *          appendTo) and would therefore not inherit our theme. This is also why our theme is not scoped to a
  *          particular component. For the same reason, our overlays get our public CSS variables from our plot (see

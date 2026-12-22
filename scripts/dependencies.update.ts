@@ -43,7 +43,7 @@ const isVersionPinned = (version: string): boolean => {
 };
 
 // Parse a dependency into its components: package name, version range, and alias (i.e. the name of the dependency if it
-// is an alias for another package, e.g., ("typescript-6", "npm:typescript@^6.0.3") -> { packageName: "typescript",
+// is an alias for another package, e.g. ("typescript-6", "npm:typescript@^6.0.3") -> { packageName: "typescript",
 // range: "^6.0.3", alias: "typescript-6" }).
 
 const parseDependency = (name: string, version: string): Dependency => {
@@ -76,7 +76,7 @@ const compareVersions = (v1: string, v2: string): number => {
   return 0;
 };
 
-// Extract the minimum concrete version from a range string (e.g., "^1.2.3" -> "1.2.3").
+// Extract the minimum concrete version from a range string (e.g. "^1.2.3" -> "1.2.3").
 
 const extractVersion = (range: string): string | null => {
   const match = range.match(/(\d+\.\d+\.\d+)/);
@@ -84,7 +84,7 @@ const extractVersion = (range: string): string | null => {
   return match?.[1] ?? null;
 };
 
-// Build a new version range keeping the original prefix but pointing at a newer version (e.g., ("^6.0.0", "6.0.3") ->
+// Build a new version range keeping the original prefix but pointing at a newer version (e.g. ("^6.0.0", "6.0.3") ->
 // "^6.0.3").
 
 const buildRange = (oldRange: string, newVersion: string): string => {
@@ -266,7 +266,7 @@ const updateDependencies = async (dir: string): Promise<void> => {
     console.log(`  ✓ ${item.name}: ${item.range} → ${newRange}`);
   }
 
-  // Note: we don't update our peer dependencies (e.g., vue), since they are the oldest versions that we support (e.g.,
+  // Note: we don't update our peer dependencies (e.g. vue), since they are the oldest versions that we support (e.g.
   //       the oldest version of Vue that both runs our component and type checks against our type declarations), which
   //       doesn't change when we update the version that we develop with.
 

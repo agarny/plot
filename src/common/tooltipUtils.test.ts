@@ -108,7 +108,7 @@ describe('layOutTooltips()', () => {
 
   it('stacks tooltips with the same anchor (to within half a pixel) from left to right', () => {
     // Note: our tooltips overlap horizontally, but the one on the left is given last, and its anchor is slightly lower
-    //       (e.g., due to a rounding error), yet it is still stacked first.
+    //       (e.g. due to a rounding error), yet it is still stacked first.
 
     expect(layOutTooltips([box(100, 50, { left: 50, anchor: 100 }), box(100, 50, { anchor: 100.000001 })], 4)).toEqual([
       127, 73
@@ -149,26 +149,26 @@ describe('layOutTooltips()', () => {
   });
 
   it('moves a tooltip with a larger weight if there is not enough room for the tooltips above it', () => {
-    // Note: our window is 800 pixels tall, with a margin of 4 pixels. Our first tooltip (e.g., that of a plot that is
-    //       mostly scrolled out of view) would like to be at the top of our window, while our second tooltip (e.g.,
-    //       that of the plot below it, which is hovered) would like to be just below it, but there is not enough room
-    //       for our first tooltip above our second one, so our second tooltip moves down, so that our first tooltip can
+    // Note: our window is 800 pixels tall, with a margin of 4 pixels. Our first tooltip (e.g. that of a plot that is
+    //       mostly scrolled out of view) would like to be at the top of our window, while our second tooltip (e.g. that
+    //       of the plot below it, which is hovered) would like to be just below it, but there is not enough room for
+    //       our first tooltip above our second one, so our second tooltip moves down, so that our first tooltip can
     //       still be above it.
 
-    const limits = { minTop: 4, maxTop: 646, preferredMinTop: 4, preferredMaxTop: 646 };
+    const LIMITS = { minTop: 4, maxTop: 646, preferredMinTop: 4, preferredMaxTop: 646 };
 
     expect(
       layOutTooltips(
-        [box(4, 130, { ...limits, anchor: 10 }), box(70, 140, { ...limits, anchor: 140, weight: 1000 })],
+        [box(4, 130, { ...LIMITS, anchor: 10 }), box(70, 140, { ...LIMITS, anchor: 140, weight: 1000 })],
         4
       )
     ).toEqual([4, 138]);
   });
 
   it('keeps tooltips fully visible, even if they then overlap other tooltips', () => {
-    const limits = { minTop: 4, maxTop: 296, preferredMinTop: 4, preferredMaxTop: 296 };
+    const LIMITS = { minTop: 4, maxTop: 296, preferredMinTop: 4, preferredMaxTop: 296 };
 
-    expect(layOutTooltips([box(100, 500, limits), box(100, 500, limits)], 0)).toEqual([4, 296]);
+    expect(layOutTooltips([box(100, 500, LIMITS), box(100, 500, LIMITS)], 0)).toEqual([4, 296]);
   });
 
   it('keeps at least the top of tooltips that are too tall to be fully visible visible', () => {
@@ -238,7 +238,7 @@ describe('placeTooltip() and removeTooltip()', () => {
 // isHoverTooltipShown().
 
 describe('isHoverTooltipShown()', () => {
-  const bounds = { left: 100, top: 200, right: 300, bottom: 400 };
+  const BOUNDS = { left: 100, top: 200, right: 300, bottom: 400 };
 
   it('shows the hover tooltip of a plot that is hovered', () => {
     expect(isHoverTooltipShown(true, undefined, [])).toBe(true);
@@ -249,19 +249,19 @@ describe('isHoverTooltipShown()', () => {
   });
 
   it('shows the hover tooltip of a plot that is not hovered if some of its points are visible', () => {
-    expect(isHoverTooltipShown(false, bounds, [])).toBe(false);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 99, y: 300 }])).toBe(false);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 301, y: 300 }])).toBe(false);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 200, y: 199 }])).toBe(false);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 200, y: 401 }])).toBe(false);
+    expect(isHoverTooltipShown(false, BOUNDS, [])).toBe(false);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 99, y: 300 }])).toBe(false);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 301, y: 300 }])).toBe(false);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 200, y: 199 }])).toBe(false);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 200, y: 401 }])).toBe(false);
     expect(
-      isHoverTooltipShown(false, bounds, [
+      isHoverTooltipShown(false, BOUNDS, [
         { x: 200, y: 401 },
         { x: 200, y: 300 }
       ])
     ).toBe(true);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 100, y: 200 }])).toBe(true);
-    expect(isHoverTooltipShown(false, bounds, [{ x: 300, y: 400 }])).toBe(true);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 100, y: 200 }])).toBe(true);
+    expect(isHoverTooltipShown(false, BOUNDS, [{ x: 300, y: 400 }])).toBe(true);
   });
 });
 
@@ -285,7 +285,7 @@ describe('hoverTooltipBox()', () => {
       ...options
     };
   };
-  const windowLimits = {
+  const WINDOW_LIMITS = {
     minTop: HOVER_TOOLTIP_MARGIN,
     maxTop: 800 - 100 - HOVER_TOOLTIP_MARGIN,
     preferredMinTop: HOVER_TOOLTIP_MARGIN,
@@ -299,7 +299,7 @@ describe('hoverTooltipBox()', () => {
       top: 250,
       height: 100,
       anchor: 300,
-      ...windowLimits,
+      ...WINDOW_LIMITS,
       weight: HOVERED_TOOLTIP_WEIGHT
     });
   });
@@ -309,10 +309,10 @@ describe('hoverTooltipBox()', () => {
   });
 
   it('places a hover tooltip to the left of what it is about if there is not enough room to its right', () => {
-    const x = 1000 - HOVER_TOOLTIP_MARGIN - 200 - HOVER_TOOLTIP_OFFSET;
+    const X = 1000 - HOVER_TOOLTIP_MARGIN - 200 - HOVER_TOOLTIP_OFFSET;
 
-    expect(hoverTooltipBox(tooltip({ x })).left).toBe(x + HOVER_TOOLTIP_OFFSET);
-    expect(hoverTooltipBox(tooltip({ x: x + 1 })).left).toBe(x + 1 - HOVER_TOOLTIP_OFFSET - 200);
+    expect(hoverTooltipBox(tooltip({ x: X })).left).toBe(X + HOVER_TOOLTIP_OFFSET);
+    expect(hoverTooltipBox(tooltip({ x: X + 1 })).left).toBe(X + 1 - HOVER_TOOLTIP_OFFSET - 200);
     expect(hoverTooltipBox(tooltip({ x: 150, windowWidth: 300 })).left).toBe(HOVER_TOOLTIP_MARGIN);
   });
 
@@ -320,7 +320,7 @@ describe('hoverTooltipBox()', () => {
     expect(hoverTooltipBox(tooltip({ y: 20 })).top).toBe(HOVER_TOOLTIP_MARGIN);
     expect(hoverTooltipBox(tooltip({ y: 790 })).top).toBe(800 - 100 - HOVER_TOOLTIP_MARGIN);
 
-    // Our window is what we are given, e.g., the part of our viewport that is not covered by its scrollbars.
+    // Our window is what we are given, e.g. the part of our viewport that is not covered by its scrollbars.
 
     expect(hoverTooltipBox(tooltip({ y: 790, windowHeight: 785 }))).toMatchObject({
       top: 785 - 100 - HOVER_TOOLTIP_MARGIN,
@@ -340,24 +340,24 @@ describe('hoverTooltipBox()', () => {
   });
 
   it('keeps a hover tooltip and what it is about within its bounds', () => {
-    const bounds = { left: 0, top: 200, right: 500, bottom: 400 };
-    const limits = {
-      minTop: windowLimits.minTop,
-      maxTop: windowLimits.maxTop,
+    const BOUNDS = { left: 0, top: 200, right: 500, bottom: 400 };
+    const LIMITS = {
+      minTop: WINDOW_LIMITS.minTop,
+      maxTop: WINDOW_LIMITS.maxTop,
       preferredMinTop: 200,
       preferredMaxTop: 300
     };
 
-    expect(hoverTooltipBox(tooltip({ y: 210, bounds }))).toMatchObject({ top: 200, anchor: 210, ...limits });
-    expect(hoverTooltipBox(tooltip({ y: 150, bounds }))).toMatchObject({ top: 200, anchor: 200, ...limits });
-    expect(hoverTooltipBox(tooltip({ y: 500, bounds }))).toMatchObject({ top: 300, anchor: 400, ...limits });
+    expect(hoverTooltipBox(tooltip({ y: 210, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 210, ...LIMITS });
+    expect(hoverTooltipBox(tooltip({ y: 150, bounds: BOUNDS }))).toMatchObject({ top: 200, anchor: 200, ...LIMITS });
+    expect(hoverTooltipBox(tooltip({ y: 500, bounds: BOUNDS }))).toMatchObject({ top: 300, anchor: 400, ...LIMITS });
   });
 
   it('vertically centres a hover tooltip on its bounds if they are not tall enough for it', () => {
     expect(hoverTooltipBox(tooltip({ bounds: { left: 0, top: 200, right: 500, bottom: 250 } }))).toMatchObject({
       top: 175,
       anchor: 250,
-      ...windowLimits
+      ...WINDOW_LIMITS
     });
   });
 
@@ -367,36 +367,36 @@ describe('hoverTooltipBox()', () => {
     expect(hoverTooltipBox(tooltip({ y: 50, bounds: { left: 0, top: 0, right: 500, bottom: 102 } }))).toMatchObject({
       top: HOVER_TOOLTIP_MARGIN,
       anchor: 50,
-      minTop: windowLimits.minTop,
-      maxTop: windowLimits.maxTop,
+      minTop: WINDOW_LIMITS.minTop,
+      maxTop: WINDOW_LIMITS.maxTop,
       preferredMinTop: HOVER_TOOLTIP_MARGIN,
       preferredMaxTop: HOVER_TOOLTIP_MARGIN
     });
   });
 
   it('places a hover tooltip above a finger, horizontally centred on it, if there is enough room for it', () => {
-    const y = HOVER_TOOLTIP_MARGIN + 100 + TOUCH_TARGET_SIZE;
+    const Y = HOVER_TOOLTIP_MARGIN + 100 + TOUCH_TARGET_SIZE;
 
-    expect(hoverTooltipBox(tooltip({ x: 500, y, aboveFinger: true }))).toEqual({
+    expect(hoverTooltipBox(tooltip({ x: 500, y: Y, aboveFinger: true }))).toEqual({
       left: 400,
       width: 200,
       top: HOVER_TOOLTIP_MARGIN,
       height: 100,
-      anchor: y,
+      anchor: Y,
       minTop: HOVER_TOOLTIP_MARGIN,
       maxTop: HOVER_TOOLTIP_MARGIN,
       preferredMinTop: HOVER_TOOLTIP_MARGIN,
       preferredMaxTop: HOVER_TOOLTIP_MARGIN,
       weight: HOVERED_TOOLTIP_WEIGHT
     });
-    expect(hoverTooltipBox(tooltip({ x: 50, y, aboveFinger: true })).left).toBe(HOVER_TOOLTIP_MARGIN);
-    expect(hoverTooltipBox(tooltip({ x: 950, y, aboveFinger: true })).left).toBe(1000 - 200 - HOVER_TOOLTIP_MARGIN);
+    expect(hoverTooltipBox(tooltip({ x: 50, y: Y, aboveFinger: true })).left).toBe(HOVER_TOOLTIP_MARGIN);
+    expect(hoverTooltipBox(tooltip({ x: 950, y: Y, aboveFinger: true })).left).toBe(1000 - 200 - HOVER_TOOLTIP_MARGIN);
 
     // There is not enough room above our finger, so our hover tooltip is placed as if hovered by a mouse pointer.
 
-    expect(hoverTooltipBox(tooltip({ x: 500, y: y - 1, aboveFinger: true }))).toMatchObject({
+    expect(hoverTooltipBox(tooltip({ x: 500, y: Y - 1, aboveFinger: true }))).toMatchObject({
       left: 500 + HOVER_TOOLTIP_OFFSET,
-      top: y - 1 - 50
+      top: Y - 1 - 50
     });
   });
 });

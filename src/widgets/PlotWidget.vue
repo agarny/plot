@@ -2,8 +2,8 @@
   <div class="opencor-plot-theme plot-widget" :class="{ 'opencor-plot-dark-mode': isDarkMode }">
     <div ref="mainDivRef" class="plot-panel"
       :style="{
-        backgroundColor: themeColors.background,
-        color: themeColors.text
+        backgroundColor: THEME_COLORS.background,
+        color: THEME_COLORS.text
       }"
       @contextmenu="onContextMenu"
       @pointerdown.capture="onPanelPointerDown"
@@ -22,7 +22,7 @@
       <!--
       Note: our plot can be focused, so that it can be used with the keyboard (see onPlotKeyDown()), in which case it is
             described to assistive technologies as an application (i.e. a plot, see aria-roledescription), so that they
-            pass our keys (e.g., the arrow keys to pan) to us rather than use them to navigate the page.
+            pass our keys (e.g. the arrow keys to pan) to us rather than use them to navigate the page.
       -->
       <div ref="plotDivRef" class="plot-area"
         :class="{ 'pen-pointer': penPointer }"
@@ -33,7 +33,7 @@
         :aria-describedby="plotDescriptionId"
         @keydown="onPlotKeyDown"
       />
-      <span :id="plotDescriptionId" class="visually-hidden">Press + or − to zoom in or out, 0 to reset the zoom, the arrow keys to pan, and Shift+F10 for more options (e.g., to edit the range of an axis or to export the plotted data to CSV).</span>
+      <span :id="plotDescriptionId" class="visually-hidden">Press + or − to zoom in or out, 0 to reset the zoom, the arrow keys to pan, and Shift+F10 for more options (e.g. to edit the range of an axis or to export the plotted data to CSV).</span>
       <span :id="legendDescriptionId" class="visually-hidden">Press Shift+F10 to show only this trace (or all the traces again).</span>
       <svg v-if="zoomBox && plotRect" class="zoom-box"
         :style="{ left: `${plotRect.left}px`, top: `${plotRect.top}px` }"
@@ -45,7 +45,7 @@
           :y="zoomBox.y"
           :width="zoomBox.width"
           :height="zoomBox.height"
-          :style="{ fill: themeColors.zoomFill, stroke: themeColors.zoomStroke }"
+          :style="{ fill: THEME_COLORS.zoomFill, stroke: THEME_COLORS.zoomStroke }"
           :stroke-width="zoomBox.strokeWidth"
         />
       </svg>
@@ -74,8 +74,8 @@
             left: `${rangeEditor.left}px`,
             top: `${rangeEditor.top}px`,
             transform: rangeEditor.transform,
-            color: themeColors.text,
-            backgroundColor: themeColors.background
+            color: THEME_COLORS.text,
+            backgroundColor: THEME_COLORS.background
           }"
           @keydown="onRangeEditorKeyDown"
           @blur="closeRangeEditor(true)"
@@ -112,23 +112,23 @@
           top: `${longPressIndicator.top}px`,
           width: `${TOUCH_TARGET_SIZE}px`,
           height: `${TOUCH_TARGET_SIZE}px`,
-          borderColor: themeColors.zoomStroke
+          borderColor: THEME_COLORS.zoomStroke
         }"
       />
-      <PlotLivePointsWidget ref="livePointsRef" :backgroundColor="themeColors.background" :textColor="themeColors.text" />
+      <PlotLivePointsWidget ref="livePointsRef" :backgroundColor="THEME_COLORS.background" :textColor="THEME_COLORS.text" />
       <svg v-if="hover && plotRect" class="hover-overlay"
         :style="{ left: `${plotRect.left}px`, top: `${plotRect.top}px` }"
         :width="plotRect.width"
         :height="plotRect.height"
       >
         <line :x1="hover.guideX" :x2="hover.guideX" y1="0" :y2="plotRect.height"
-          :style="{ stroke: themeColors.hoverGuide }"
+          :style="{ stroke: THEME_COLORS.hoverGuide }"
           :stroke-width="hover.guideWidth"
         />
         <template v-for="point in hover.points" :key="point.seriesIndex">
           <g v-if="point.marker">
             <path :d="point.marker.path" fill="none"
-              :style="{ stroke: themeColors.background }"
+              :style="{ stroke: THEME_COLORS.background }"
               :stroke-width="point.marker.lineWidth + 2 * HOVER_HALO_WIDTH"
               stroke-linejoin="round"
               stroke-linecap="round"
@@ -141,7 +141,7 @@
             />
           </g>
           <circle v-else :cx="point.x" :cy="point.y" :r="HOVER_POINT_RADIUS"
-            :style="{ fill: point.color, stroke: themeColors.background }"
+            :style="{ fill: point.color, stroke: THEME_COLORS.background }"
             :stroke-width="HOVER_HALO_WIDTH"
           />
         </template>
@@ -156,7 +156,7 @@
         <div v-if="legendShown" ref="legendRef" class="legend" :class="{ 'legend-horizontal': isLegendHorizontal }"
           :style="{
             ...legendStyle,
-            backgroundColor: themeColors.background,
+            backgroundColor: THEME_COLORS.background,
             fontSize: `${LEGEND_FONT_SIZE}px`
           }"
         >
@@ -179,7 +179,7 @@
             @blur="highlightTrace(null)"
           >
             <PlotSwatchWidget class="legend-swatch" :line="legendItem.line" :lineColor="legendItem.lineColor" :marker="legendItem.marker"
-              :hiddenColor="legendItem.visible ? undefined : themeColors.hiddenTrace"
+              :hiddenColor="legendItem.visible ? undefined : THEME_COLORS.hiddenTrace"
             />
             <span v-html="common.sanitiseHtml(legendItem.name)" />
           </button>
@@ -262,7 +262,7 @@ import PlotLivePointsWidget, { type PlotLivePoint } from './PlotLivePointsWidget
 import PlotSwatchWidget from './PlotSwatchWidget.vue';
 
 /**
- * A trace to plot, which can be a function of X (e.g., against time) or not (e.g., a phase plot), drawn using a line
+ * A trace to plot, which can be a function of X (e.g. against time) or not (e.g. a phase plot), drawn using a line
  * and/or markers. A trace that has neither (i.e. whose line and markers are of type `'none'`) is not displayed at all.
  */
 
@@ -278,18 +278,18 @@ export interface PlotTrace {
    * order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`.
    */
   traceId?: string;
-  /** What the X values are (e.g., the name of a model variable), used in the CSV export. */
+  /** What the X values are (e.g. the name of a model variable), used in the CSV export. */
   xValue: string;
   /**
-   * The X values of the trace. A point with a non-finite X value (e.g., `NaN`) is a gap in the trace. For live data,
-   * see {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
+   * The X values of the trace. A point with a non-finite X value (e.g. `NaN`) is a gap in the trace. For live data, see
+   * {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
   x: Float64Array;
-  /** What the Y values are (e.g., the name of a model variable), used in the CSV export. */
+  /** What the Y values are (e.g. the name of a model variable), used in the CSV export. */
   yValue: string;
   /**
-   * The Y values of the trace. A point with a non-finite Y value (e.g., `NaN`) is a gap in the trace. For live data,
-   * see {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
+   * The Y values of the trace. A point with a non-finite Y value (e.g. `NaN`) is a gap in the trace. For live data, see
+   * {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
   y: Float64Array;
   /**
@@ -325,7 +325,7 @@ export interface PlotLineStyle {
   type?: PlotLineType;
   /**
    * The colour of the line (and, by default, of the markers of its trace), as a CSS colour, which can be transparent
-   * (e.g., `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of Tableau 10's colours,
+   * (e.g. `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of Tableau 10's colours,
    * based on the position of its trace in `PlotData.traces` (i.e. `'#4e79a7'` for the first trace, `'#f28e2b'` for the
    * second one, etc., and `'#4e79a7'` again for the eleventh one).
    */
@@ -343,8 +343,8 @@ export interface PlotLineStyle {
 export type PlotMarkerType = markerStyleUtils.MarkerType;
 
 /**
- * The style of the markers of a trace. A trace has at most one marker per pixel, so that a trace with many points
- * (e.g., noisy data) can be drawn quickly, while looking the same.
+ * The style of the markers of a trace. A trace has at most one marker per pixel, so that a trace with many points (e.g.
+ * noisy data) can be drawn quickly, while looking the same.
  */
 
 export interface PlotMarkerStyle {
@@ -356,19 +356,19 @@ export interface PlotMarkerStyle {
    */
   size?: number;
   /**
-   * The colour of the fill of the markers (if they have one), as a CSS colour, which can be transparent (e.g.,
+   * The colour of the fill of the markers (if they have one), as a CSS colour, which can be transparent (e.g.
    * `'transparent'` for hollow markers). By default, it is the colour of the line of the trace.
    */
   fill?: string;
   /**
-   * The colour of the outline of the markers (or of the lines of a marker that is only made of lines, e.g., a plus), as
+   * The colour of the outline of the markers (or of the lines of a marker that is only made of lines, e.g. a plus), as
    * a CSS colour, which can be transparent. By default, it is the colour of the line of the trace.
    */
   lineColor?: string;
   /**
    * The thickness of the outline of the markers, in pixels, which is centred on the edge of their shape (1 by default,
    * or 0 if the outline has the same colour as the fill, since it would then only make the markers look bigger). A
-   * marker that is only made of lines (e.g., an X cross) is drawn using lines of that thickness.
+   * marker that is only made of lines (e.g. an X cross) is drawn using lines of that thickness.
    */
   lineThickness?: number;
 }
@@ -389,7 +389,7 @@ export type PlotTitlePosition = 'top' | 'left' | 'right' | 'bottom';
 export type { PlotLegendPosition } from '../common/common';
 
 /**
- * The labels of some values of an axis (e.g., times, dates, or categories), i.e. the text (`texts[i]`) of each value
+ * The labels of some values of an axis (e.g. times, dates, or categories), i.e. the text (`texts[i]`) of each value
  * (`values[i]`). They are plain text (i.e. not HTML). A value that is not finite is ignored, as is any label of a value
  * after its first one.
  */
@@ -402,7 +402,7 @@ export interface PlotAxisLabels {
   values: ArrayLike<number>;
   /**
    * The labels of the values. A label is only read when it may be shown (as a tick label or in the hover tooltip), so
-   * it can be computed when it is read (e.g., using a `Proxy`), rather than be created for every value up front.
+   * it can be computed when it is read (e.g. using a `Proxy`), rather than be created for every value up front.
    */
   texts: ArrayLike<string>;
 }
@@ -413,13 +413,13 @@ export interface PlotAxis {
   /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
   title?: string;
   /**
-   * The labels of some values of the axis (e.g., times, dates, or categories). If given, the ticks of the axis are
+   * The labels of some values of the axis (e.g. times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
    * number of ticks the axis would have without labels, as well as the last value if it fits, or the one nearest the
    * middle of the view if not even two of them fit, picked again when zooming or panning) and labelled with their
    * labels rather than with numbers (unless none of these values is in view, in which case the axis has the ticks it
    * would have without labels), and the hover tooltip shows the label of a hovered value that has one rather than the
-   * value itself. When the data gets updated (e.g., with live data), give the same values and texts (in the same or a
+   * value itself. When the data gets updated (e.g. with live data), give the same values and texts (in the same or a
    * new object), so that they only get processed again if they change. Labels can be added to them, by appending them
    * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
    * of the data, the labels are only taken into account when the data is updated.
@@ -427,7 +427,7 @@ export interface PlotAxis {
   labels?: PlotAxisLabels;
   /**
    * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
-   * plotted, e.g., a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
+   * plotted, e.g. a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
    * no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it,
    * whichever is bigger.
    */
@@ -597,11 +597,11 @@ export interface PlotMemoryUsage {
  * The custom context menu should show the actions that are `disabled` (see `ContextMenuAction`) as such, and not let
  * them (or their submenu items) be chosen.
  *
- * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g., a
+ * The custom context menu should call the `command` of the chosen item while handling the user interaction (e.g. a
  * click) that chose it, and it shouldn't move the keyboard focus afterwards (calling `contextMenuHidden()` instead),
- * since some commands (e.g., to edit the range of an axis) give the keyboard focus to an editor that gets closed when
- * it loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If the
- * command is called while handling a key press (e.g., Enter or Space), then the default action of that key should be
+ * since some commands (e.g. to edit the range of an axis) give the keyboard focus to an editor that gets closed when it
+ * loses it, and iOS only shows its virtual keyboard for such an editor while handling a user interaction. If the
+ * command is called while handling a key press (e.g. Enter or Space), then the default action of that key should be
  * prevented (using `preventDefault()`), since that key would otherwise also be typed into such an editor (replacing its
  * value, which is selected).
  */
@@ -617,10 +617,10 @@ export interface PlotContextMenuEvent {
    */
   usingKeyboard: boolean;
   /**
-   * The items of our context menu, including their state (e.g., whether an axis is logarithmic) and their command
-   * (e.g., to zoom in around where the context menu was requested). They reflect the plot as it was when the context
-   * menu was requested and don't get updated if the data changes while the custom context menu is shown, but their
-   * commands always act on the plot as it is when they are chosen.
+   * The items of our context menu, including their state (e.g. whether an axis is logarithmic) and their command (e.g.
+   * to zoom in around where the context menu was requested). They reflect the plot as it was when the context menu was
+   * requested and don't get updated if the data changes while the custom context menu is shown, but their commands
+   * always act on the plot as it is when they are chosen.
    */
   items: ContextMenuItem[];
 }
@@ -631,7 +631,7 @@ const props = withDefaults(
     data: PlotData;
     /**
      * The group of plots (a string or a symbol) whose X axes are to line up with ours, i.e. whose plotting areas are to
-     * have the same left and right edges as ours (e.g., when they are stacked). A symbol is unique, so that unrelated
+     * have the same left and right edges as ours (e.g. when they are stacked). A symbol is unique, so that unrelated
      * parts of a page can't end up in the same group by using the same string.
      */
     xAxisAlign?: PlotGroup;
@@ -642,10 +642,10 @@ const props = withDefaults(
      * until one of them gets zoomed or panned, fits the data of all of them. Hovering one of them also shows the hover
      * guide and tooltip (see `syncHoverTooltip`) of the others at the same X value (or, for a plot that has no point
      * there, at its closest point, as when it is hovered itself), so that the values of all of them can be read at
-     * once. For a trace whose X values are not sorted (e.g., a phase plot), the others show the point that is closest
-     * to where the mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse
-     * pointer), if any is close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the
-     * same group by using the same string.
+     * once. For a trace whose X values are not sorted (e.g. a phase plot), the others show the point that is closest to
+     * where the mouse pointer would be (i.e. at their guide line and at the same relative height as the mouse pointer),
+     * if any is close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same
+     * group by using the same string.
      */
     xAxisSync?: PlotGroup;
     /**
@@ -659,14 +659,14 @@ const props = withDefaults(
      * chose for the group isn't lost. Similarly, a plot that leaves its group (be it to join another group, to create a
      * new one, or not to be in a group anymore) keeps its setting, i.e. that of the group that it left. This prop is
      * otherwise only used when it changes, so use `v-model:syncHoverTooltip` to keep it in sync, since setting it to
-     * the value it already has (e.g., `false` after the plot adopted the `true` setting of its group) would otherwise
-     * do nothing. Similarly, if the parent doesn't apply `update:syncHoverTooltip`, then this prop and the setting of
-     * the plot differ until this prop changes.
+     * the value it already has (e.g. `false` after the plot adopted the `true` setting of its group) would otherwise do
+     * nothing. Similarly, if the parent doesn't apply `update:syncHoverTooltip`, then this prop and the setting of the
+     * plot differ until this prop changes.
      */
     syncHoverTooltip?: boolean;
     /**
      * The group of plots (a string or a symbol) whose Y axes are to line up with ours, i.e. whose plotting areas are to
-     * have the same top and bottom edges as ours (e.g., when they are side by side). A symbol is unique, so that
+     * have the same top and bottom edges as ours (e.g. when they are side by side). A symbol is unique, so that
      * unrelated parts of a page can't end up in the same group by using the same string.
      */
     yAxisAlign?: PlotGroup;
@@ -693,7 +693,7 @@ const props = withDefaults(
      * area), with long trace names truncated, takes at most 40% of the height of the plot (and can be scrolled if it
      * needs more room), and is hidden if the plot is too short or too narrow for it to be useful. The legend is always
      * on the outer side of the plot title (see `PlotTitlePosition`), if they are on the same side of the plot. In a
-     * group of aligned plots that have legends on both sides of their plotting areas (e.g., some on the left and others
+     * group of aligned plots that have legends on both sides of their plotting areas (e.g. some on the left and others
      * on the right, see `xAxisAlign` and `yAxisAlign`), each legend takes at most half as much room. It is used when
      * the plot is created (unless the plot shares its legend position with an X axis synchronisation group that already
      * has some plots that share theirs, in which case it takes on their legend position, see `xAxisSync` and
@@ -707,16 +707,15 @@ const props = withDefaults(
      * Whether to share our legend position with the other plots of our X axis synchronisation group (see `xAxisSync`)
      * that also share theirs (`false` by default, so that each plot of the group keeps its own `legendPosition`), i.e.
      * whether moving our legend moves theirs, and the other way round. Sharing it lets synchronised plots keep their
-     * legends on the same side (e.g., so that the legends of stacked plots line up), while not sharing it lets them
-     * have their legends on different sides (e.g., some on the left and others on the right). A plot that starts
-     * sharing its legend position (be it when it joins a group or when this prop becomes `true`) adopts that of the
-     * plots of its group that already share theirs, if any, or gives them its own otherwise (as for
-     * `syncHoverTooltip`), unless its `legendPosition` prop changes at the same time, in which case the plots of its
-     * group adopt its new legend position. A plot that stops sharing its legend position goes back to what its
-     * `legendPosition` prop says if its legend position came from its group (i.e. from another plot of its group),
-     * rather than keep that of its group (unless `v-model:legendPosition` is used, in which case its `legendPosition`
-     * prop already says it). It otherwise keeps its legend where it is (e.g., where the user moved it using the context
-     * menu).
+     * legends on the same side (e.g. so that the legends of stacked plots line up), while not sharing it lets them have
+     * their legends on different sides (e.g. some on the left and others on the right). A plot that starts sharing its
+     * legend position (be it when it joins a group or when this prop becomes `true`) adopts that of the plots of its
+     * group that already share theirs, if any, or gives them its own otherwise (as for `syncHoverTooltip`), unless its
+     * `legendPosition` prop changes at the same time, in which case the plots of its group adopt its new legend
+     * position. A plot that stops sharing its legend position goes back to what its `legendPosition` prop says if its
+     * legend position came from its group (i.e. from another plot of its group), rather than keep that of its group
+     * (unless `v-model:legendPosition` is used, in which case its `legendPosition` prop already says it). It otherwise
+     * keeps its legend where it is (e.g. where the user moved it using the context menu).
      */
     syncLegendPosition?: boolean;
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
@@ -730,7 +729,7 @@ const props = withDefaults(
     customContextMenu?: boolean;
     /**
      * A function that customises the items of our context menu, i.e. that is given our items and returns the items to
-     * show, e.g., to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
+     * show, e.g. to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
      * other plots (by setting the `xAxisSync` prop accordingly). Our actions have an ID, so that they can be found
      * whatever their label (see `ContextMenuAction`): `'traceVisibility'` (only when requested from a legend item),
      * `'zoomIn'`, `'zoomOut'`, `'resetZoom'`, `'legend'`, `'legendPosition'` (with `'legendPositionTop'`,
@@ -739,8 +738,8 @@ const props = withDefaults(
      * `'syncHoverTooltip'`), `'yAxis'` (with `'yAxisMinimum'`, `'yAxisMaximum'`, `'yGridLines'`, and
      * `'logarithmicYAxis'`), `'copyToClipboard'`, `'exportPlot'` (with `'exportPlotAsJpeg'`, `'exportPlotAsPng'`,
      * `'exportPlotAsSvg'`, and `'exportPlotAsWebp'`), and `'exportDataToCsv'`. It gets called whenever our items are
-     * built (e.g., when our context menu is requested), so the items that it adds can reflect the current state of the
-     * app (e.g., whether an item is checked). Its items are also those of the `contextMenu` event.
+     * built (e.g. when our context menu is requested), so the items that it adds can reflect the current state of the
+     * app (e.g. whether an item is checked). Its items are also those of the `contextMenu` event.
      */
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
     /**
@@ -750,8 +749,8 @@ const props = withDefaults(
      */
     levelOfDetail?: boolean;
     /**
-     * Whether the data is live (e.g., while a simulation is running), in which case the last point of each visible
-     * trace is marked, making its latest value easy to spot (`false` by default).
+     * Whether the data is live (e.g. while a simulation is running), in which case the last point of each visible trace
+     * is marked, making its latest value easy to spot (`false` by default).
      */
     live?: boolean;
   }>(),
@@ -768,11 +767,11 @@ const props = withDefaults(
 );
 
 // Note: the JSDoc comments of our events don't make it into our type declarations (since Vue transforms their type),
-//       which is why those of their payload types (e.g., PlotCsvExportEvent) also describe them.
+//       which is why those of their payload types (e.g. PlotCsvExportEvent) also describe them.
 
 const emit = defineEmits<{
   /**
-   * Whether an axis is logarithmic or has its grid lines shown has changed (see `PlotAxesSettings`), e.g., because the
+   * Whether an axis is logarithmic or has its grid lines shown has changed (see `PlotAxesSettings`), e.g. because the
    * user changed it using the context menu or because the plot joined a synchronisation group whose axis has another
    * scale. It is not emitted when the plot is created.
    */
@@ -796,7 +795,7 @@ const emit = defineEmits<{
   rangesUpdated: [ranges: PlotRanges];
   /**
    * The user has shown or hidden the legend using the context menu, so that the `showLegend` prop can say the same
-   * (e.g., using `v-model:showLegend`).
+   * (e.g. using `v-model:showLegend`).
    */
   'update:showLegend': [shown: boolean];
   /**
@@ -804,14 +803,14 @@ const emit = defineEmits<{
    * legend position with its X axis synchronisation group (see `syncLegendPosition`), because the legend of another
    * plot of its group that shares its own got moved (using the context menu of that plot or its `legendPosition` prop)
    * or because the plot adopted the legend position of its group (when joining it or when starting to share its legend
-   * position with it), so that the `legendPosition` prop can say the same (e.g., using `v-model:legendPosition`).
+   * position with it), so that the `legendPosition` prop can say the same (e.g. using `v-model:legendPosition`).
    */
   'update:legendPosition': [position: PlotLegendPosition];
   /**
    * Whether the plot shows its hover tooltip when another plot of its X axis synchronisation group is hovered has
    * changed, be it because the user changed it using the context menu of the plot or of another plot of its group,
    * because the `syncHoverTooltip` prop of another plot of its group changed, or because the plot joined a group whose
-   * setting differs, so that the `syncHoverTooltip` prop can say the same (e.g., using `v-model:syncHoverTooltip`).
+   * setting differs, so that the `syncHoverTooltip` prop can say the same (e.g. using `v-model:syncHoverTooltip`).
    */
   'update:syncHoverTooltip': [shown: boolean];
 }>();
@@ -853,7 +852,7 @@ const MIN_NB_OF_POINTS_WITHOUT_MARKERS = 20; // Like Plotly, traces with fewer t
 const AUTORANGE_PADDING = 0.05; // Autorange padding (as a fraction of the length of an axis).
 const DEFAULT_X_RANGE: [number, number] = [-1, 6]; // Like Plotly, the default X range.
 const DEFAULT_Y_RANGE: [number, number] = [-1, 4]; // Like Plotly, the default Y range.
-const MIN_DRAG = 8; // Like Plotly, the minimum distance that we must drag for it not to be a click (e.g., to zoom).
+const MIN_DRAG = 8; // Like Plotly, the minimum distance that we must drag for it not to be a click (e.g. to zoom).
 const MIN_ZOOM = 20; // Like Plotly, the distance below which a drag is considered to be along one axis only.
 const ZOOM_FACTOR = 0.5; // Factor by which our ranges get scaled when zooming in (or its inverse when zooming out).
 const ZOOM_ANIMATION_DURATION = 250; // Duration of our zoom animations (in milliseconds).
@@ -864,7 +863,7 @@ const HIGHLIGHT_FADED_ALPHA = 0.2; // Opacity of our traces that are not highlig
 const HOVER_DISTANCE = 20; // Like Plotly, the maximum distance between the mouse pointer and a point to hover it.
 const HOVER_LINE_RADIUS = 0.5; // Like Plotly, the "radius" of a point without a marker when hovering it.
 const HOVER_POINT_RADIUS = 4; // Radius of the points that we highlight when hovering our traces without markers.
-const HOVER_MARKER_SCALE = 4 / 3; // How much bigger a marker that we highlight is (e.g., 8 pixels for a 6-pixel one).
+const HOVER_MARKER_SCALE = 4 / 3; // How much bigger a marker that we highlight is (e.g. 8 pixels for a 6-pixel one).
 const HOVER_MARKER_MIN_SIZE = 2 * HOVER_POINT_RADIUS; // Minimum size of a marker that we highlight.
 const HOVER_HALO_WIDTH = 2; // Width of the halo (in our background colour) around a point that we highlight.
 const HOVER_TOOLTIP_MAX_ROWS = 12; // Maximum number of traces listed in our hover tooltip.
@@ -904,10 +903,9 @@ const resize = (): boolean => {
 };
 
 const relayoutPlot = (): void => {
-  // Lay out our plot again (e.g., when one of our margins changes), at the size of our container rather than at its
+  // Lay out our plot again (e.g. when one of our margins changes), at the size of our container rather than at its
   // current size, since our plot may have been enlarged for our previous layout (see our setSize hook in createPlot()),
-  // in which case it would otherwise remain enlarged (e.g., if our legend gets hidden when our container gets
-  // narrower).
+  // in which case it would otherwise remain enlarged (e.g. if our legend gets hidden when our container gets narrower).
 
   const width = mainDivRef.value?.clientWidth || 0;
   const height = mainDivRef.value?.clientHeight || 0;
@@ -926,7 +924,7 @@ const contextMenuHidden = (): void => {
 const pointCounts = (): PlotPointCounts => {
   // Return the number of points of our visible traces and the number of them that actually got drawn the last time our
   // plot got drawn (see PlotPointCounts).
-  // Note #1: this is not reactive since it would otherwise trigger a Vue update every time our plot gets drawn (e.g.,
+  // Note #1: this is not reactive since it would otherwise trigger a Vue update every time our plot gets drawn (e.g.
   //          while zooming or panning), i.e. it is meant to be polled.
   // Note #2: the points of a trace that got drawn are those that we went through to build its path and/or its markers,
   //          since that is what drawing it costs, even if only some of them end up in its path (see linearPath()) or
@@ -999,7 +997,7 @@ const memoryUsage = (): PlotMemoryUsage => {
 const setRanges = (ranges: PlotRangesToSet, options: { animate?: boolean } = {}): void => {
   // Zoom our axes into the given ranges (which are in actual units) and/or reset their zoom (see PlotRangesToSet), as
   // if the user had done it, so that the plots with which an axis is synchronised, if any, do the same with it.
-  // Note: a range is ignored if it can't be plotted (e.g., if it has a non-positive end along a logarithmic axis, or if
+  // Note: a range is ignored if it can't be plotted (e.g. if it has a non-positive end along a logarithmic axis, or if
   //       its two ends are the same), while its two ends can be given in any order.
 
   const duration = options.animate ? ZOOM_ANIMATION_DURATION : 0;
@@ -1055,7 +1053,7 @@ interface PlotMethods {
   /**
    * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
    * `PlotRangesToSet`), as if the user had done it (so, a synchronised axis gets updated in all the plots of its
-   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.,
+   * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.
    * with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
    */
   setRanges: (ranges: PlotRangesToSet, options?: { animate?: boolean }) => void;
@@ -1104,12 +1102,12 @@ let laidOutMargins: Record<AxisKey, Margins> | undefined; // The margins that ou
 // aligners also tell us whether the plots in the alignment group of each axis have legends on both sides of their
 // plotting areas along that axis (see Note #4 of the position and size of our legend).
 // Note #1: we relayout our plot on the next tick, so that we use our new shared margins once Vue has applied any other
-//          changes (e.g., to our data).
+//          changes (e.g. to our data).
 // Note #2: our plot gets fully drawn again whenever it gets laid out again, which takes time if it has many points to
 //          go through, so we only relayout it if we have to. Our shared margins along both of our axes usually change
-//          together (e.g., whenever we get some data that needs other margins), so we relayout our plot once for both
-//          of them. Also, our shared margins change whenever our natural margins do if we are alone in our groups or if
-//          we are the plot that needs the biggest margins, in which case we have already been laid out with them (see
+//          together (e.g. whenever we get some data that needs other margins), so we relayout our plot once for both of
+//          them. Also, our shared margins change whenever our natural margins do if we are alone in our groups or if we
+//          are the plot that needs the biggest margins, in which case we have already been laid out with them (see
 //          updateMarginsAsync()). So, we only relayout our plot if the margins that it uses are no longer the ones that
 //          it was last laid out with (see usedMargins() in alignUtils.ts and our padding in createPlot()), or if
 //          whether our groups have legends on both sides has changed. Otherwise, a plot would be drawn three times
@@ -1164,7 +1162,7 @@ const dataAxis = (axisKey: AxisKey): PlotAxis | undefined => {
 // Whether our axes are logarithmic, which is initially what our data says, if anything, and which can be changed using
 // our context menu (see menuItems and Logarithmic axes below) or our data (see the watcher of our data below).
 // Note #1: we keep track of what our data last said, so that it only changes whether an axis is logarithmic when it
-//          says something else (rather than whenever our data gets updated, e.g., while a simulation is running), i.e.
+//          says something else (rather than whenever our data gets updated, e.g. while a simulation is running), i.e.
 //          so that it doesn't undo what the user did using our context menu.
 // Note #2: our axes are made logarithmic before our synchronisation groups get joined (see the watchers of our
 //          xAxisSync and yAxisSync properties below), so that a plot that joins a group that already has some plots
@@ -1202,9 +1200,9 @@ const toggleGridAxis = (axisKey: AxisKey): void => {
 };
 
 // Whether we use dark mode, i.e. whether our theme is dark or our theme is system and the system uses dark mode.
-// Note: we only access window if it exists, so that we can be imported without it (e.g., when rendering on a server).
-//       We also keep track of whether the system uses light mode (see onPrefersColorSchemeChange()), but only while we
-//       are mounted.
+// Note: we only access window if it exists, so that we can be imported without it (e.g. when rendering on a server). We
+//       also keep track of whether the system uses light mode (see onPrefersColorSchemeChange()), but only while we are
+//       mounted.
 
 const prefersColorScheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: light)') : null;
 const systemUsesLightMode = vue.ref<boolean>(prefersColorScheme?.matches ?? true);
@@ -1217,7 +1215,7 @@ const isDarkMode = vue.computed<boolean>(() => {
   return props.theme === 'dark' || (!systemUsesLightMode.value && props.theme !== 'light');
 });
 
-// Whether a coarse pointer (e.g., a finger) is available, even if it isn't the primary one (e.g., on a laptop with a
+// Whether a coarse pointer (e.g. a finger) is available, even if it isn't the primary one (e.g. on a laptop with a
 // touchscreen or an iPad with a trackpad), in which case we make our axis (and corner) draggers easier to touch (see
 // the pointer interaction section below). Like for whether the system uses light mode, we only keep track of it while
 // we are mounted.
@@ -1300,7 +1298,7 @@ interface ThemeColors {
   hoverGuide: string;
 }
 
-const themeColors: ThemeColors = {
+const THEME_COLORS: ThemeColors = {
   background: 'var(--theme-background)',
   text: 'var(--theme-text-color)',
   tickLabel: 'var(--theme-muted-text-color)',
@@ -1331,15 +1329,15 @@ const canvasColors = {
 const resolveCanvasColors = (): void => {
   // Note: this gets called before our plot gets drawn (see the drawClear hook in createPlot()).
 
-  canvasColors.grid = resolvedColor(themeColors.grid);
-  canvasColors.zeroLine = resolvedColor(themeColors.zeroLine);
-  canvasColors.tickLabel = resolvedColor(themeColors.tickLabel);
+  canvasColors.grid = resolvedColor(THEME_COLORS.grid);
+  canvasColors.zeroLine = resolvedColor(THEME_COLORS.zeroLine);
+  canvasColors.tickLabel = resolvedColor(THEME_COLORS.tickLabel);
 };
 
-// Our traces' visibility, which we keep track of across data updates (e.g., while a simulation is running or when runs
+// Our traces' visibility, which we keep track of across data updates (e.g. while a simulation is running or when runs
 // get tracked in interactive mode).
 // Note: a trace is identified by its id, if it has one, or by its name, X and Y values, and run label, if it has them,
-//       or by its position otherwise. Several traces may have the same identification (e.g., the same variables for
+//       or by its position otherwise. Several traces may have the same identification (e.g. the same variables for
 //       several runs that don't have a run label), so we also identify a trace by its rank among the traces that have
 //       the same identification, so that each trace keeps its own visibility.
 
@@ -1371,9 +1369,9 @@ const traceVisibilities = vue.shallowRef<boolean[]>([]);
 
 // Trace highlighting through our legend, i.e. hovering a legend item highlights its trace by fading our other traces.
 // Note #1: we keep track of the trace which legend item is hovered, so that we can highlight it once it becomes visible
-//          (e.g., by clicking on its legend item) and stop highlighting it if it gets hidden or removed (e.g., when
-//          runs get tracked in interactive mode, in which case its legend item may be removed without us being told
-//          that it is no longer hovered).
+//          (e.g. by clicking on its legend item) and stop highlighting it if it gets hidden or removed (e.g. when runs
+//          get tracked in interactive mode, in which case its legend item may be removed without us being told that it
+//          is no longer hovered).
 // Note #2: this must come before the watcher of our traces (below) since that watcher runs immediately and calls
 //          highlightTrace().
 
@@ -1478,7 +1476,7 @@ vue.watch(
 
 interface LegendItem {
   index: number;
-  color: string; // The colour of our trace (see traceColor()), e.g., for its hover points.
+  color: string; // The colour of our trace (see traceColor()), e.g. for its hover points.
   lineColor: string;
   line: lineStyleUtils.LegendLine | undefined;
   marker: markerStyleUtils.LegendMarker | undefined;
@@ -1548,9 +1546,9 @@ const plotXAxisSpace = vue.ref<number>(0); // The space below our plotting area 
 const updatePlotRect = (u: uPlot): void => {
   // Keep track of our plotting area (in CSS pixels, relative to our container), of the height of our plot, of the space
   // to the left of our Y axis title, of the space for our plot title on the right, and of the space between our
-  // plotting area and our plot title, if it is at the bottom, which may change without our plotting area changing
-  // (e.g., if a plot in our X axis alignment group gets a plot title on the left while another plot in our group has a
-  // wider Y axis than us).
+  // plotting area and our plot title, if it is at the bottom, which may change without our plotting area changing (e.g.
+  // if a plot in our X axis alignment group gets a plot title on the left while another plot in our group has a wider Y
+  // axis than us).
 
   plotHeight.value = u.height;
   plotLeftPadding.value = leftPadding();
@@ -1579,8 +1577,8 @@ const updatePlotRect = (u: uPlot): void => {
 
 // Whether our legend is to be shown (if it has items and there is room for it, see legendShown), i.e. what our
 // showLegend prop says, unless the user has since shown or hidden our legend using our context menu.
-// Note: we tell our parent when the user shows or hides our legend, so that our showLegend prop can say the same (e.g.,
-//       using v-model:showLegend), but only if our showLegend prop doesn't already say it (e.g., because it has just
+// Note: we tell our parent when the user shows or hides our legend, so that our showLegend prop can say the same (e.g.
+//       using v-model:showLegend), but only if our showLegend prop doesn't already say it (e.g. because it has just
 //       changed).
 
 const legendEnabled = vue.ref<boolean>(props.showLegend);
@@ -1605,7 +1603,7 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // The position and size of our legend.
 // Note #1: to the left or right of our plotting area, our legend is at most LEGEND_MAX_WIDTH_RATIO times as wide as our
 //          container (with the names of our traces truncated if needed, see onLegendPointerEnter()), so that it doesn't
-//          take most of the width of a narrow plot (e.g., with many instances side by side, or with long trace names),
+//          take most of the width of a narrow plot (e.g. with many instances side by side, or with long trace names),
 //          and it is hidden altogether if it can't be at least LEGEND_MIN_WIDTH wide. Until we know the width of our
 //          container (i.e. until we have been laid out), our legend is neither limited nor hidden, so that it doesn't
 //          make our plot get laid out again.
@@ -1633,12 +1631,12 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          below it, so that it gets clipped too rather than overlap our plotting area, X axis, or plot title.
 //          Otherwise, it remains within our container, i.e. above or below our plot, it is only as wide as the part of
 //          our plot that can be seen.
-// Note #4: if the plots in an alignment group have legends on both sides of their plotting areas (e.g., some on the
-//          left and others on the right in our X axis alignment group), then their shared margins include the legends
-//          on both sides. So, each of those legends is at most half as wide (or tall) as in Note #1 (or Note #2), so
-//          that together they take no more room than a single legend would, rather than leave next to no plotting area.
-//          We don't limit our legend using our shared margins since our legends would then depend on each other's size,
-//          so they could keep adjusting to each other (see Note #2 of updateMarginsAsync()). Instead, we only share the
+// Note #4: if the plots in an alignment group have legends on both sides of their plotting areas (e.g. some on the left
+//          and others on the right in our X axis alignment group), then their shared margins include the legends on
+//          both sides. So, each of those legends is at most half as wide (or tall) as in Note #1 (or Note #2), so that
+//          together they take no more room than a single legend would, rather than leave next to no plotting area. We
+//          don't limit our legend using our shared margins since our legends would then depend on each other's size, so
+//          they could keep adjusting to each other (see Note #2 of updateMarginsAsync()). Instead, we only share the
 //          sides on which our legends are (see marginsAligners), which don't depend on their size, i.e. a legend that
 //          is hidden for lack of room still counts.
 
@@ -1647,9 +1645,9 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 // shareLegendPosition()), unless the user has since moved our legend using the context menu of a plot of our group (see
 // setLegendPosition()) or our legendPosition prop has since changed, in which case the plots of our group that share
 // their legend position get it, as for whether our X axis is logarithmic.
-// Note #1: we tell our parent when our legend moves (e.g., because the user moved it or because we adopted the legend
-//          position of a group that we joined), so that our legendPosition prop can say the same (e.g., using
-//          v-model:legendPosition), but only if our legendPosition prop doesn't already say it (e.g., because it has
+// Note #1: we tell our parent when our legend moves (e.g. because the user moved it or because we adopted the legend
+//          position of a group that we joined), so that our legendPosition prop can say the same (e.g. using
+//          v-model:legendPosition), but only if our legendPosition prop doesn't already say it (e.g. because it has
 //          just changed), as for our showLegend prop (see legendEnabled).
 // Note #2: our legend position is shared with our group in the same way as whether we show our hover tooltip when
 //          another plot of our group is hovered (see hoverTooltipSynced and its notes), i.e. our group has the legend
@@ -1660,7 +1658,7 @@ vue.watch(legendEnabled, (enabled: boolean) => {
 //          only share a valid legend position (see currentLegendPosition).
 // Note #3: unlike whether we show our hover tooltip when another plot of our group is hovered, our legend position is
 //          only shared with our group if our syncLegendPosition prop says so, which it doesn't by default, so that
-//          plots that are in a group keep the legend position that their parent gives them (e.g., so that stacked plots
+//          plots that are in a group keep the legend position that their parent gives them (e.g. so that stacked plots
 //          can have their legends on different sides while their X axes are synchronised). Otherwise, our group neither
 //          gives us its legend position nor gets ours, and it forgets its legend position once none of its plots share
 //          it anymore (see Note #2 of groups in syncUtils.ts), so that a plot that starts sharing its legend position
@@ -1685,7 +1683,7 @@ let legendPositionFromGroup = false; // Whether our legend position came from ou
 const setLegendPosition = (position: PlotLegendPosition): void => {
   // Move our legend to the given position, and have the plots of our X axis synchronisation group with which we share
   // our legend position, if any, do the same (see Note #3 of currentLegendPosition), since the user then most likely
-  // wants it for the whole group (e.g., to have the legends of stacked plots line up).
+  // wants it for the whole group (e.g. to have the legends of stacked plots line up).
 
   legendPositionSetting.value = position;
   legendPositionFromGroup = false;
@@ -1883,7 +1881,7 @@ const measureLegendExtent = (): number => {
   //          nearest integer (and could therefore be smaller than its exact size, in which case our legend would
   //          overflow our container).
   // Note #2: we limit its extent ourselves since we may be measuring it before Vue has applied its limits (see
-  //          legendStyle), e.g., when we first lay out our plot, since we then learn the size of our container (see
+  //          legendStyle), e.g. when we first lay out our plot, since we then learn the size of our container (see
   //          updatePlot()) in the same tick as we measure our legend. This is exact since our legend's limits include
   //          its padding (see the box-sizing of our elements).
 
@@ -1901,8 +1899,8 @@ const measureLegendExtent = (): number => {
 
 const updateLegendExtent = (): boolean => {
   // Keep track of the extent of our legend and of its position, and return whether either of them has changed.
-  // Note: our legend may not have been rendered at its current position yet, e.g., if the user has just moved it (see
-  //       setLegendPosition()) and one of our axes gets made logarithmic (e.g., by the other plots in its
+  // Note: our legend may not have been rendered at its current position yet, e.g. if the user has just moved it (see
+  //       setLegendPosition()) and one of our axes gets made logarithmic (e.g. by the other plots in its
   //       synchronisation group, see setLogAxis()) before Vue gets to render it there, since our plot then gets updated
   //       straight away. If our legend is to go from the left or right of our plot to above or below it (or vice
   //       versa), then we would measure it along the wrong axis, so we leave its extent and position as they are and
@@ -2074,7 +2072,7 @@ const onLegendKeyDown = (event: KeyboardEvent, index: number): void => {
 //          presses section below), since it would otherwise toggle it again once our trace has been isolated.
 // Note #2: we keep track of the trace of a pressed legend item using its key rather than its index, for the same reason
 //          as for our context menu (see Note #3 of the context menu section below), since our data may get updated
-//          while our legend item is pressed (e.g., held for a long press), in which case our legend item may then be
+//          while our legend item is pressed (e.g. held for a long press), in which case our legend item may then be
 //          that of another trace.
 
 interface LegendPress {
@@ -2129,7 +2127,7 @@ const onLegendPointerDown = (event: PointerEvent, index: number): void => {
 
 const onLegendPressMove = (event: PointerEvent): void => {
   // Keep track of how far our pointer has moved, in case it can't become a long press anymore or, if it already has, in
-  // case it has moved far enough for its long press to be cancelled (e.g., to back out of showing our context menu),
+  // case it has moved far enough for its long press to be cancelled (e.g. to back out of showing our context menu),
   // since, unlike on our plotting area and axes, a drag doesn't mean anything else on a legend item.
   // Note: the click that may follow the release of our pointer still gets swallowed (see onLongPress()), so that it
   //       doesn't toggle the visibility of a trace (or do anything else).
@@ -2206,8 +2204,8 @@ const onLegendPressEnd = (event: PointerEvent): void => {
 };
 
 const onLegendPressCancel = (event: PointerEvent): void => {
-  // Stop tracking our press if the browser has taken over its pointer (e.g., to scroll our legend) or if its pointer
-  // has left the window, in which case it may get released without us knowing (e.g., a pen without implicit pointer
+  // Stop tracking our press if the browser has taken over its pointer (e.g. to scroll our legend) or if its pointer has
+  // left the window, in which case it may get released without us knowing (e.g. a pen without implicit pointer
   // capture). Otherwise, we would keep ignoring the context menus requested from our legend item (see onContextMenu()).
   // Note: we also stop tracking our press if the window loses the focus (see onLegendPointerDown()), as for a drag.
 
@@ -2237,9 +2235,9 @@ const stopLegendPress = (): void => {
 //          isolating it makes no sense, so that item shows or hides that trace instead (see legendTraceAction()).
 // Note #2: our range editor is opened straight away, i.e. while the item that opens it is being chosen, since iOS only
 //          shows its virtual keyboard if our range editor gets the keyboard focus while handling a user interaction
-//          (e.g., a tap). Our range editor gets the keyboard focus once it has been rendered, which is after our
-//          context menu has been hidden, so it keeps the keyboard focus (and remains open, since it gets closed when it
-//          loses it) since our context menu only gives the keyboard focus back if nothing else has it (see
+//          (e.g. a tap). Our range editor gets the keyboard focus once it has been rendered, which is after our context
+//          menu has been hidden, so it keeps the keyboard focus (and remains open, since it gets closed when it loses
+//          it) since our context menu only gives the keyboard focus back if nothing else has it (see
 //          onContextMenuHide()). A custom context menu must behave the same, i.e. not move the keyboard focus once it
 //          has called the command of the chosen item (see PlotContextMenuEvent). Also, our range editor gets the
 //          keyboard focus while the key press that chose our item (if any) is being handled, so our context menu
@@ -2247,7 +2245,7 @@ const stopLegendPress = (): void => {
 //          must do the same, since that key would otherwise also be typed into our range editor.
 // Note #3: we keep track of the trace of the legend item from which our context menu was requested using its key (see
 //          traceVisibilityKeys()) rather than its index, since our data may get updated while our context menu is
-//          shown, in which case the index of that trace may change (e.g., if a trace that comes before it gets removed)
+//          shown, in which case the index of that trace may change (e.g. if a trace that comes before it gets removed)
 //          or that trace may get removed, in which case we hide our context menu (rather than remove the item for that
 //          trace, which would shift our other items and might result in the wrong item being chosen using the
 //          keyboard).
@@ -2511,8 +2509,8 @@ const showContextMenu = (event: MouseEvent): void => {
       items: menuItems.value
     });
   } else {
-    // Note: our context menu items may just have changed (e.g., if our context menu is requested from a legend item,
-    //       see menuItems), so we wait for our context menu to have been updated before showing it.
+    // Note: our context menu items may just have changed (e.g. if our context menu is requested from a legend item, see
+    //       menuItems), so we wait for our context menu to have been updated before showing it.
 
     const usingKeyboard = contextMenuShownUsingKeyboard;
 
@@ -2523,8 +2521,8 @@ const showContextMenu = (event: MouseEvent): void => {
 };
 
 const onContextMenu = (event: MouseEvent): void => {
-  // Leave a context menu that is requested from our range editor to the browser (e.g., to copy/paste some text), so
-  // that our range editor doesn't get closed by our context menu taking the keyboard focus away from it.
+  // Leave a context menu that is requested from our range editor to the browser (e.g. to copy/paste some text), so that
+  // our range editor doesn't get closed by our context menu taking the keyboard focus away from it.
   // Note: this also happens when our range editor gets opened using a tap, in which case it is opened under the finger,
   //       with its text selected, so the tap is then considered as being on selected text, which gets a mobile browser
   //       to show its text selection menu (and therefore to request a context menu).
@@ -2538,11 +2536,11 @@ const onContextMenu = (event: MouseEvent): void => {
   event.preventDefault();
 
   // Ignore a context menu that is requested using a long press of a finger (or a pen) on our plotting area, one of our
-  // axes, or a legend item, whether while it is held (e.g., on Android) or once it has been released (e.g., on
-  // Windows), since we handle such long presses ourselves, so that they behave the same on all platforms (see the long
-  // presses section below).
+  // axes, or a legend item, whether while it is held (e.g. on Android) or once it has been released (e.g. on Windows),
+  // since we handle such long presses ourselves, so that they behave the same on all platforms (see the long presses
+  // section below).
   // Note: a context menu that is requested while a legend item is pressed may come from something else than that press
-  //       (e.g., a mouse right-click on our plotting area while a finger rests on that legend item), so we only ignore
+  //       (e.g. a mouse right-click on our plotting area while a finger rests on that legend item), so we only ignore
   //       it if it is requested from that legend item.
 
   if (
@@ -2582,12 +2580,12 @@ const requestContextMenu = (event: MouseEvent, target: EventTarget | null = even
 
   // Keep track of where our context menu was requested, so that we can zoom in/out around that position (see zoomIn()
   // and zoomOut()).
-  // Note: we only consider the position along an axis if it is within our plotting area along that axis (e.g., not if
+  // Note: we only consider the position along an axis if it is within our plotting area along that axis (e.g. not if
   //       our context menu was requested on our Y axis, in which case we use the middle of our X axis).
 
   const rect = plotRect.value;
 
-  contextMenuCenterFractions = {};
+  contextMenuCentreFractions = {};
 
   if (rect) {
     const position = plotPosition(event, rect);
@@ -2595,11 +2593,11 @@ const requestContextMenu = (event: MouseEvent, target: EventTarget | null = even
     const yFraction = (rect.height - position.y) / rect.height;
 
     if (xFraction >= 0 && xFraction <= 1) {
-      contextMenuCenterFractions.x = xFraction;
+      contextMenuCentreFractions.x = xFraction;
     }
 
     if (yFraction >= 0 && yFraction <= 1) {
-      contextMenuCenterFractions.y = yFraction;
+      contextMenuCentreFractions.y = yFraction;
     }
   }
 
@@ -2627,7 +2625,7 @@ const showContextMenuUsingKeyboard = (legendItemElement?: HTMLElement, legendInd
   const legendItemRect = legendItemElement?.getBoundingClientRect();
 
   hover.value = null;
-  contextMenuCenterFractions = {};
+  contextMenuCentreFractions = {};
   contextMenuShownUsingKeyboard = true;
   contextMenuLegendKey.value = legendKey(legendIndex);
   contextMenuFocusTarget = legendItemElement ?? null;
@@ -2647,7 +2645,7 @@ const showContextMenuUsingKeyboard = (legendItemElement?: HTMLElement, legendInd
 const onContextMenuHide = (): void => {
   // Give the keyboard focus back to our plot (or to the legend item from which our context menu was requested, see
   // contextMenuFocusTarget), whether our context menu was shown using the keyboard or the mouse (since it takes the
-  // keyboard focus in both cases, e.g., so that it can be hidden using Escape), unless the keyboard focus has gone
+  // keyboard focus in both cases, e.g. so that it can be hidden using Escape), unless the keyboard focus has gone
   // somewhere else in the meantime (i.e. somewhere else than <body> or our context menu, which may keep the keyboard
   // focus while it is being hidden).
 
@@ -2671,7 +2669,7 @@ const onContextMenuHide = (): void => {
 // Copy and export, like Plotly, i.e. an image of our plot and of our legend (but not of what we show when hovering or
 // zooming, i.e. our hover tooltip, guide line, and highlighted points, and our zoom box).
 // Note: we build an SVG document from what we currently show, which we either export as is or rasterise. For our axis
-//       titles and legend, we use where the browser renders their text, so that any HTML they contain (e.g., subscripts
+//       titles and legend, we use where the browser renders their text, so that any HTML they contain (e.g. subscripts
 //       and superscripts) gets rendered as it is in our panel.
 
 type ImageFormat = PlotImageExportEvent['format'];
@@ -2692,7 +2690,7 @@ const SVG_TEXT_ANCHORS: Record<TickLabel['align'], string> = { left: 'start', ce
 const svgNumber = (value: number): string => {
   // Return the given number with at most two decimals, which is more than precise enough for an SVG document.
   // Note: we divide by 100 rather than multiply by 0.01 since the latter would introduce some floating point errors
-  //       (e.g., 0.01 * 57 is 0.5700000000000001 while 57 / 100 is 0.57).
+  //       (e.g. 0.01 * 57 is 0.5700000000000001 while 57 / 100 is 0.57).
 
   return String(Math.round(100 * value) / 100);
 };
@@ -2701,9 +2699,9 @@ let colorContext: CanvasRenderingContext2D | null | undefined;
 
 const svgPaint = (attribute: 'fill' | 'stroke', color: string): string => {
   // Return the given paint attribute (i.e. fill or stroke) for the given colour, and its opacity attribute, if it has
-  // some transparency, since SVG 1.1 has no colours with some transparency (e.g., #RRGGBBAA or rgba() colours, see
+  // some transparency, since SVG 1.1 has no colours with some transparency (e.g. #RRGGBBAA or rgba() colours, see
   // colorOpacity() in lineStyleUtils.ts). We serialise our colour using a canvas, so that whatever CSS colour we are
-  // given (e.g., hsl(0 100% 50% / 0.5)) is understood by colorOpacity() (e.g., as rgba(255, 0, 0, 0.5)).
+  // given (e.g. hsl(0 100% 50% / 0.5)) is understood by colorOpacity() (e.g. as rgba(255, 0, 0, 0.5)).
 
   colorContext ??= document.createElement('canvas').getContext('2d');
 
@@ -2767,8 +2765,8 @@ const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, direction: Te
   // Return the text of the given (rendered) element as SVG text elements (one per text node), positioned relative to
   // the given origin, using the given colour (see exportColors()).
   // Note: the client rectangle of a text node is the content area of its font, i.e. its alphabetic baseline is the
-  //       font's ascent below its top. However, if our text reads from bottom to top (e.g., our Y axis title), then its
-  //       baseline is the font's ascent to the right of its left, while if it reads from top to bottom (e.g., our plot
+  //       font's ascent below its top. However, if our text reads from bottom to top (e.g. our Y axis title), then its
+  //       baseline is the font's ascent to the right of its left, while if it reads from top to bottom (e.g. our plot
   //       title on the right), then its baseline is the font's ascent to the left of its right.
 
   // Make sure that we have a valid element.
@@ -2796,7 +2794,7 @@ const svgHtmlText = (element: HTMLElement | null, origin: DOMRect, direction: Te
       continue;
     }
 
-    // Get the client rectangle of our text node and skip it if it has no width or height (e.g., if it is hidden).
+    // Get the client rectangle of our text node and skip it if it has no width or height (e.g. if it is hidden).
 
     range.setStart(node, start);
     range.setEnd(node, end);
@@ -2890,7 +2888,7 @@ const svgTitle = (
 };
 
 const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors, idPrefix: string): string => {
-  // Return our legend, if it is shown, as an SVG group, clipped to what can currently be seen of it (e.g., if it is
+  // Return our legend, if it is shown, as an SVG group, clipped to what can currently be seen of it (e.g. if it is
   // scrollable), using a clip path whose id starts with the given prefix (see svgDocument()).
 
   // Make sure that we have a legend to export.
@@ -2973,8 +2971,8 @@ const svgLegend = (origin: DOMRect, scale: number, colors: ExportColors, idPrefi
 };
 
 // The colours of our exports, which are those of our light theme (whatever our current theme), since an exported image
-// is typically used in a document (e.g., a paper or some slides) that is light. They are our default light colours,
-// i.e. they ignore our public CSS variables, since those may customise our current theme (e.g., our dark theme).
+// is typically used in a document (e.g. a paper or some slides) that is light. They are our default light colours, i.e.
+// they ignore our public CSS variables, since those may customise our current theme (e.g. our dark theme).
 // Note: we resolve our colours using a temporary element, which has our (light) theme and resets our public CSS
 //       variables, so that our default colours get used (see theme.css).
 
@@ -3003,12 +3001,12 @@ const exportColors = (): ExportColors => {
     const color = (themeColor: string): string => common.cssColor(themeColor, element);
 
     return {
-      background: color(themeColors.background),
-      text: color(themeColors.text),
-      tickLabel: color(themeColors.tickLabel),
-      grid: color(themeColors.grid),
-      zeroLine: color(themeColors.zeroLine),
-      hiddenTrace: color(themeColors.hiddenTrace)
+      background: color(THEME_COLORS.background),
+      text: color(THEME_COLORS.text),
+      tickLabel: color(THEME_COLORS.tickLabel),
+      grid: color(THEME_COLORS.grid),
+      zeroLine: color(THEME_COLORS.zeroLine),
+      hiddenTrace: color(THEME_COLORS.hiddenTrace)
     };
   } finally {
     element.remove();
@@ -3019,9 +3017,9 @@ const svgIdPrefix = (): string => {
   // Return a prefix for the ids of the clip paths of an SVG document, unique to that document.
   // Note: the ids of an SVG document are global to the HTML page in which it is inlined, so if several of our SVG
   //       documents were inlined in the same page and used the same ids, a url(#id) reference in one of them would
-  //       resolve to the clip path of the first of them (e.g., a title would get clipped to the length of another
+  //       resolve to the clip path of the first of them (e.g. a title would get clipped to the length of another
   //       title). So, we prefix our ids with something that is unique to each export rather than to each instance of
-  //       our component, since the same plot may be exported several times (e.g., at different sizes).
+  //       our component, since the same plot may be exported several times (e.g. at different sizes).
 
   return `opencor-plot-${Math.random().toString(36).slice(2, 10)}-`;
 };
@@ -3042,7 +3040,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
   // Our plotting area and the ranges of our axes, in scaled pixels (i.e. in CSS pixels times the given scale).
   // Note: we draw our plot in scaled pixels (and the rest in CSS pixels, scaled using a transform), so that if the
   //       given scale is our device pixel ratio, our grid lines, traces, and markers are drawn exactly as uPlot draws
-  //       them (e.g., our grid lines are aligned to the same pixels).
+  //       them (e.g. our grid lines are aligned to the same pixels).
 
   const factor = scale / canvasArea.pxRatio;
   const area: PathArea = {
@@ -3198,7 +3196,7 @@ const svgDocument = (scale: number = 1): SvgDocument => {
 
   // Return our SVG document and its size in scaled pixels.
   // Note: our SVG document is a blob of its parts rather than one string, since it can be longer than a string can be
-  //       (e.g., about 536,000,000 characters in Chrome) if our traces have many points.
+  //       (e.g. about 536,000,000 characters in Chrome) if our traces have many points.
 
   return {
     svg: new Blob(res, { type: 'image/svg+xml' }),
@@ -3239,7 +3237,7 @@ const rasterImage = async (format: RasterImageFormat): Promise<Blob> => {
     context.drawImage(image, 0, 0, width, height);
 
     // Get our image in the given format.
-    // Note: a browser falls back to PNG if it can't encode an image in the given format (e.g., WebP in Safari).
+    // Note: a browser falls back to PNG if it can't encode an image in the given format (e.g. WebP in Safari).
 
     const type = `image/${format}`;
     const blob = await new Promise<Blob | null>((resolve) => {
@@ -3264,8 +3262,8 @@ const copyToClipboard = (): void => {
   // Copy our plot to the clipboard as a PNG image, and let people know whether it worked (see PlotImageExportEvent).
   // Note #1: we give ClipboardItem a promise (rather than a blob) since Safari requires navigator.clipboard.write() to
   //          be called straight away, i.e. while handling the user's action.
-  // Note #2: navigator.clipboard and ClipboardItem may not be available (e.g., in an insecure context), in which case
-  //          an error gets thrown straight away, hence our try...catch.
+  // Note #2: navigator.clipboard and ClipboardItem may not be available (e.g. in an insecure context), in which case an
+  //          error gets thrown straight away, hence our try...catch.
 
   const failed = (error: unknown): void => {
     console.warn('@opencor/plot: failed to copy to clipboard:', common.formatError(error));
@@ -3353,7 +3351,7 @@ const exportToCsv = async (): Promise<void> => {
   let successfulExport: boolean = true;
 
   try {
-    // Allow the UI to update (e.g., to show some progress) before actually starting the export to CSV.
+    // Allow the UI to update (e.g. to show some progress) before actually starting the export to CSV.
 
     await common.waitForNextPaint();
 
@@ -3361,27 +3359,28 @@ const exportToCsv = async (): Promise<void> => {
     // Note: to efficiently export to CSV, we build an array of CSV lines, which we join together for each chunk of rows
     //       (see below), rather than concatenate strings together repeatedly. Each chunk is then turned into a blob and
     //       our CSV file is a blob of those blobs. Indeed, our CSV file may be much bigger than the maximum length of a
-    //       string (e.g., about 800 MB for three traces with 10 million points, while the maximum length of a string is
+    //       string (e.g. about 800 MB for three traces with 10 million points, while the maximum length of a string is
     //       about 512 MB in Chrome), and a blob may be kept outside of the JavaScript heap.
 
-    const csvType = 'text/csv;charset=utf-8;';
+    const CSV_TYPE = 'text/csv;charset=utf-8;';
+
     const csvChunks: Blob[] = [];
     let csvLines: string[] = [];
 
     const addCsvChunk = (): void => {
-      csvChunks.push(new Blob([`${csvLines.join('\r\n')}\r\n`], { type: csvType }));
+      csvChunks.push(new Blob([`${csvLines.join('\r\n')}\r\n`], { type: CSV_TYPE }));
 
       csvLines = [];
     };
 
-    // Group our traces by X values, so that traces that share the same X values (e.g., the traces of a given run) also
-    // share the same X column, while traces that don't (e.g., the traces of different runs, or a phase plot and a time
+    // Group our traces by X values, so that traces that share the same X values (e.g. the traces of a given run) also
+    // share the same X column, while traces that don't (e.g. the traces of different runs, or a phase plot and a time
     // plot) get their own X column. Our columns are therefore X1, Y1a, Y1b, ..., X2, Y2a, ...
     // Note #1: we keep our X and Y values in the order in which they are plotted (rather than, say, sort them by X
     //          value), so that a phase plot (where X values may go up and down) or repeated X values are exported as
     //          they are.
-    // Note #2: we export our traces in the order in which they are listed in our legend (e.g., the live run first),
-    //          rather than in the order in which they are drawn (e.g., the live run last, so that it is drawn on top of
+    // Note #2: we export our traces in the order in which they are listed in our legend (e.g. the live run first),
+    //          rather than in the order in which they are drawn (e.g. the live run last, so that it is drawn on top of
     //          the other runs). This includes the traces that are not displayed (i.e. that have neither a line nor
     //          markers), which are not in our legend, but whose data is still part of our plot.
 
@@ -3404,9 +3403,9 @@ const exportToCsv = async (): Promise<void> => {
     }
 
     // Headers.
-    // Note #1: we only keep the text of a trace name (e.g., "<i>I<sub>K,r</sub></i>" becomes "IK,r").
-    // Note #2: different X columns may be for the same X value (e.g., x for the y vs. x traces of two runs), in which
-    //          case we add the run label of their traces, if they all have the same one, to their header (e.g., "x
+    // Note #1: we only keep the text of a trace name (e.g. "<i>I<sub>K,r</sub></i>" becomes "IK,r").
+    // Note #2: different X columns may be for the same X value (e.g. x for the y vs. x traces of two runs), in which
+    //          case we add the run label of their traces, if they all have the same one, to their header (e.g. "x
     //          [Live]" and "x [#1]"), so that they can be told apart.
 
     const headerParts: string[] = [];
@@ -3465,7 +3464,7 @@ const exportToCsv = async (): Promise<void> => {
 
           lastYieldTime = performance.now();
 
-          // Stop exporting if we got unmounted in the meantime (e.g., if our plot got closed).
+          // Stop exporting if we got unmounted in the meantime (e.g. if our plot got closed).
 
           if (isUnmounted) {
             successfulExport = false;
@@ -3480,22 +3479,22 @@ const exportToCsv = async (): Promise<void> => {
 
     emit('csvExport', { type: 'progress', percent: 100 });
 
-    // Create and download the CSV file, making sure that we have added our last lines (e.g., our headers if we have no
+    // Create and download the CSV file, making sure that we have added our last lines (e.g. our headers if we have no
     // rows).
 
     if (csvLines.length) {
       addCsvChunk();
     }
 
-    common.downloadFile('data.csv', new Blob(csvChunks, { type: csvType }), csvType);
+    common.downloadFile('data.csv', new Blob(csvChunks, { type: CSV_TYPE }), CSV_TYPE);
   } catch (error: unknown) {
     successfulExport = false;
 
     console.warn('@opencor/plot: failed to export to CSV:', common.formatError(error));
   } finally {
     // Let people know that we have finished exporting to CSV, successfully or not.
-    // Note: it is up to them to decide how to handle this (e.g., if they show some progress, then they may want to
-    //       delay hiding it so that people can see that we reached 100%).
+    // Note: it is up to them to decide how to handle this (e.g. if they show some progress, then they may want to delay
+    //       hiding it so that people can see that we reached 100%).
 
     emit('csvExport', { type: 'finished', success: successfulExport });
   }
@@ -3514,7 +3513,7 @@ const seriesData = (u: uPlot, seriesIndex: number): [Float64Array, Float64Array]
 };
 
 // The style of the line and of the markers of our traces (see PlotLineStyle and PlotMarkerStyle), and the colour of our
-// traces, i.e. that of their line or, if they have none, that of their markers (e.g., for their hover and live points).
+// traces, i.e. that of their line or, if they have none, that of their markers (e.g. for their hover and live points).
 // Note: a trace that has neither a line nor markers is not displayed at all, i.e. it is not drawn and it is not in our
 //       legend, so it can't be hovered and doesn't affect the range of our axes (but it is in our CSV export, which is
 //       about our data).
@@ -3692,15 +3691,15 @@ const autoRange = (
   }
 
   // Determine the range that fits all of our extrema, falling back to a tight range if there is not enough room for our
-  // padding (e.g., if our axis is really short).
-  // Note #1: with a given end, our tight range may not be valid (e.g., if all our data is below a given minimum), in
+  // padding (e.g. if our axis is really short).
+  // Note #1: with a given end, our tight range may not be valid (e.g. if all our data is below a given minimum), in
   //          which case it gets fixed by our caller (see partialRange()).
   // Note #2: if our range is for the scale of our axis (see scaleRange()), then we keep track of whether we fell back
-  //          to a tight range since our axis had no length (e.g., if our plotting area had a negative size before our
+  //          to a tight range since our axis had no length (e.g. if our plotting area had a negative size before our
   //          setSize hook enlarged it, see createPlot()), so that we autorange our axis again once our plot gets
   //          resized (see setPlotSize()). Otherwise, our axis would keep its tight range until our data changes, since
   //          uPlot doesn't autorange our axes when our plot gets resized. We don't keep track of it for a range that is
-  //          not for the scale of our axis (e.g., the target of a zoom animation, see animateScales()), since the
+  //          not for the scale of our axis (e.g. the target of a zoom animation, see animateScales()), since the
   //          current range of our axis doesn't come from it.
 
   const res = paddedRange(minExtrema, maxExtrema, length);
@@ -3720,7 +3719,7 @@ const lengthlessAutoRanges: Record<AxisKey, boolean> = { x: false, y: false };
 const lastAutoRanges: Partial<Record<AxisKey, Range>> = {};
 let zoomRanges: Partial<Record<AxisKey, Range>> = {};
 let zoomTitles: string | undefined;
-// Note: we keep track of the user's zoom ranges, so that they are kept when our data gets updated (e.g., while a
+// Note: we keep track of the user's zoom ranges, so that they are kept when our data gets updated (e.g. while a
 //       simulation is running). They get reset when the user resets the zoom (using our context menu or by
 //       double-clicking on our plotting area, on a corner, or on the middle of an axis, in which case only the zoom
 //       along that axis gets reset) or when our axis titles change (i.e. when we are plotting something else, see
@@ -3749,13 +3748,13 @@ const givenRange = (axisKey: AxisKey): PartialRange => {
 
 const ownNaturalRange = (u: uPlot, axisKey: AxisKey, forScale: boolean): Range | undefined => {
   // Return our own natural range for the given axis, i.e. the given range for the axis, if any, with any end that is
-  // not given being autoranged to our data, or undefined if there is no given end and nothing to autorange to (e.g., if
+  // not given being autoranged to our data, or undefined if there is no given end and nothing to autorange to (e.g. if
   // we have no data). The range may be for the scale of the axis (see scaleRange() and Note #2 of autoRange()).
 
   // If both ends of the range of the axis were given (and can be plotted), then we use them.
-  // Note: partialRange() makes sure that the given range is in increasing order (e.g., if our ending point is before
-  //       our starting point) and has a non-zero width (e.g., if our starting and ending points are the same) since
-  //       uPlot can handle neither.
+  // Note: partialRange() makes sure that the given range is in increasing order (e.g. if our ending point is before our
+  //       starting point) and has a non-zero width (e.g. if our starting and ending points are the same) since uPlot
+  //       can handle neither.
 
   const range = givenRange(axisKey);
 
@@ -3766,13 +3765,13 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey, forScale: boolean): Range |
   // At least one end of the range of the axis was not given, so we autorange it to our data.
   // Note: we determine the range of our data ourselves, from the statistics of our values (see plotValues()), rather
   //       than let uPlot determine it (see the auto property of our series in createPlot()). Indeed, uPlot would go
-  //       through all of our values whenever our data gets updated, and its range may not be finite (e.g., if a trace
+  //       through all of our values whenever our data gets updated, and its range may not be finite (e.g. if a trace
   //       starts with a NaN value, uPlot never moves away from it, or if it has an infinite value).
 
   const finiteRange = finiteDataRange(u, axisKey);
 
   if (!finiteRange) {
-    // No (finite) data, so if some of our traces are hidden (e.g., the user hid all of them using our legend), then we
+    // No (finite) data, so if some of our traces are hidden (e.g. the user hid all of them using our legend), then we
     // keep our last autorange (so that the user sees the same view when showing some traces again). Otherwise, we have
     // nothing to autorange to, so we only use the end that was given, if any (see partialRange()).
     // Note: we only consider the traces that were hidden using our legend, i.e. not the series of a plot with no traces
@@ -3796,7 +3795,7 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey, forScale: boolean): Range |
   const [min, max] = finiteRange;
 
   // Autorange our axis and keep track of it.
-  // Note: we keep track of it here rather than rely on uPlot's scales since our plot may get recreated (e.g., when the
+  // Note: we keep track of it here rather than rely on uPlot's scales since our plot may get recreated (e.g. when the
   //       theme changes) while all our traces are hidden.
 
   const dataRange = autoRange(u, axisKey, min, max, range, forScale);
@@ -3810,7 +3809,7 @@ const ownNaturalRange = (u: uPlot, axisKey: AxisKey, forScale: boolean): Range |
 const naturalRange = (u: uPlot, axisKey: AxisKey, forScale = false): Range => {
   // Return the natural range of the given axis, i.e. our own natural range or, if the axis is synchronised with other
   // plots, the union of their natural ranges and ours (see axisSyncers), so that we all autorange the axis to the same
-  // range. If there is nothing to autorange to (e.g., if there is no data), then we use Plotly's default range. The
+  // range. If there is nothing to autorange to (e.g. if there is no data), then we use Plotly's default range. The
   // range may be for the scale of the axis (see scaleRange() and Note #2 of autoRange()).
   // Note: a plot that has nothing to autorange to doesn't use (nor give to other plots) Plotly's default range, so that
   //       it doesn't widen the range of the plots that have something to autorange to.
@@ -3828,12 +3827,12 @@ const naturalRange = (u: uPlot, axisKey: AxisKey, forScale = false): Range => {
 const scaleRange = (axisKey: AxisKey): uPlot.Range.Function => {
   return (u: uPlot): Range => {
     // Forget whether our last autorange of the axis fell back to a tight range for lack of length, since we are about
-    // to give the axis a new range, which may not come from an autorange (e.g., if the axis is zoomed into or if both
+    // to give the axis a new range, which may not come from an autorange (e.g. if the axis is zoomed into or if both
     // ends of its range are given), in which case there is no autorange to redo (see lengthlessAutoRanges).
 
     lengthlessAutoRanges[axisKey] = false;
 
-    // If the axis is being animated, then we use its animated range (e.g., if our data gets updated while we are
+    // If the axis is being animated, then we use its animated range (e.g. if our data gets updated while we are
     // animating a zoom, see animateScales()).
 
     const animatedRange = animatedRanges[axisKey];
@@ -3898,7 +3897,7 @@ const setScales = (ranges: Partial<Record<AxisKey, Range | null>>): void => {
 // Zoom animations, i.e. our ranges smoothly go from their current values to their new values (or their natural values
 // if they get reset) rather than jump to them.
 // Note #1: while animating, our range function uses our animated ranges (see scaleRange()), so that an update of our
-//          data (e.g., while a simulation is running) doesn't interfere with our animation.
+//          data (e.g. while a simulation is running) doesn't interfere with our animation.
 // Note #2: an update of our data may, however, change the natural range of an axis that gets reset, so we update its
 //          target whenever our data changes (see stepRangeAnimation()), so that it ends up at its natural range rather
 //          than jump to it once we are done animating.
@@ -3925,13 +3924,13 @@ const targetRange = (axisKey: AxisKey): Range | undefined => {
 
 const frameTime = (): number => {
   // Return the time of the current frame, i.e. the time that gets passed to the frame callbacks of the current frame
-  // (e.g., stepRangeAnimation(), see common.requestFrame()), or the current time if it is not available.
+  // (e.g. stepRangeAnimation(), see common.requestFrame()), or the current time if it is not available.
   // Note: an animation must start at the time of the current frame rather than at the current time. Indeed, if a frame
-  //       takes long (e.g., because redrawing our plot is slow) and an animation gets (re)started late in it (e.g.,
-  //       when using the mouse wheel, see applyWheelZoom()), then the next frame may start at about the same time as
-  //       our animation, in which case its first step would not make any progress. So, if our animation was to keep
-  //       being restarted (e.g., when using a trackpad, which sends wheel events every frame), then it would never make
-  //       any progress.
+  //       takes long (e.g. because redrawing our plot is slow) and an animation gets (re)started late in it (e.g. when
+  //       using the mouse wheel, see applyWheelZoom()), then the next frame may start at about the same time as our
+  //       animation, in which case its first step would not make any progress. So, if our animation was to keep being
+  //       restarted (e.g. when using a trackpad, which sends wheel events every frame), then it would never make any
+  //       progress.
 
   const time = document.timeline?.currentTime;
 
@@ -4019,7 +4018,7 @@ const stepRangeAnimation = (now: number): void => {
     return;
   }
 
-  // Update the target of our axes that get reset if our data has changed since we last determined it (e.g., while a
+  // Update the target of our axes that get reset if our data has changed since we last determined it (e.g. while a
   // simulation is running).
   // Note: uPlot replaces its data whenever it is given new data (see updatePlot()), so we can just compare references.
 
@@ -4111,7 +4110,7 @@ const zoomTo = (ranges: Partial<Record<AxisKey, Range>>, duration: number = 0): 
 
 const scaledRanges = (
   factors: Partial<Record<AxisKey, number>>,
-  centerFractions: Partial<Record<AxisKey, number>>
+  centreFractions: Partial<Record<AxisKey, number>>
 ): Partial<Record<AxisKey, Range>> => {
   // Return the range of the given axes scaled by their given factor around the given fractions of their range (or their
   // middle for an axis without a fraction), see zoomBy().
@@ -4123,9 +4122,9 @@ const scaledRanges = (
     const target = targetRange(axisKey);
 
     if (range && target) {
-      const center = range[0] + (range[1] - range[0]) * (centerFractions[axisKey] ?? 0.5);
+      const centre = range[0] + (range[1] - range[0]) * (centreFractions[axisKey] ?? 0.5);
 
-      res[axisKey] = scaledRange(target, center, factor);
+      res[axisKey] = scaledRange(target, centre, factor);
     }
   }
 
@@ -4135,36 +4134,36 @@ const scaledRanges = (
 const zoomBy = (
   factor: number,
   axisKeys: AxisKey[],
-  centerFractions: Partial<Record<AxisKey, number>>,
+  centreFractions: Partial<Record<AxisKey, number>>,
   duration: number
 ): void => {
   // Scale the range of the given axes by the given factor around the given fractions of their range (or their middle
   // for an axis without a fraction), animating our zoom over the given duration.
   // Note: we scale the range that an axis will have once we are done animating it (rather than its current range), so
-  //       that zooming several times in a row (e.g., using the mouse wheel) is not affected by our animation. However,
+  //       that zooming several times in a row (e.g. using the mouse wheel) is not affected by our animation. However,
   //       we zoom around what is currently under the mouse pointer.
 
   zoomTo(
     scaledRanges(
       Object.fromEntries(axisKeys.map((axisKey: AxisKey) => [axisKey, factor])) as Partial<Record<AxisKey, number>>,
-      centerFractions
+      centreFractions
     ),
     duration
   );
 };
 
-let contextMenuCenterFractions: Partial<Record<AxisKey, number>> = {};
+let contextMenuCentreFractions: Partial<Record<AxisKey, number>> = {};
 
 const zoomIn = (): void => {
   // Zoom in around where our context menu was requested (see onContextMenu()).
 
-  zoomBy(ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
+  zoomBy(ZOOM_FACTOR, ['x', 'y'], contextMenuCentreFractions, ZOOM_ANIMATION_DURATION);
 };
 
 const zoomOut = (): void => {
   // Zoom out around where our context menu was requested (see onContextMenu()).
 
-  zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCenterFractions, ZOOM_ANIMATION_DURATION);
+  zoomBy(1 / ZOOM_FACTOR, ['x', 'y'], contextMenuCentreFractions, ZOOM_ANIMATION_DURATION);
 };
 
 const resetZoom = (axisKeys: AxisKey[] = ['x', 'y'], duration: number = ZOOM_ANIMATION_DURATION): void => {
@@ -4311,8 +4310,8 @@ const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined
   // and replot our data (see plotData()).
   // Note #1: we forget the last autorange of the axis since it is in the old scale of the axis.
   // Note #2: we drop the axis from our pending wheel zoom, if any, since it comes from wheel events that happened
-  //          before the axis changed scale, so it would otherwise get applied after it (e.g., if the user makes the
-  //          axis logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
+  //          before the axis changed scale, so it would otherwise get applied after it (e.g. if the user makes the axis
+  //          logarithmic right after using the mouse wheel, see dropPendingWheelZoom()).
 
   finishRangeAnimation();
   dropPendingWheelZoom([axisKey]);
@@ -4337,7 +4336,7 @@ const setLogAxis = (axisKey: AxisKey, log: boolean, zoomRange: Range | undefined
 // hovered (see Note #2 of the hover functionality section).
 // Note #1: a change that comes from another plot doesn't get shared again (i.e. we don't use zoomTo(), resetZoom(), nor
 //          toggleLogAxis() to apply it), so that it doesn't echo back and forth.
-// Note #2: the natural range of a group may change because of another plot (e.g., its data got updated), in which case
+// Note #2: the natural range of a group may change because of another plot (e.g. its data got updated), in which case
 //          we autorange our axis again (or update the target of its animation), if needed. We do so in a microtask
 //          since we may be told about it while the other plot is being drawn, but still before the browser gets to
 //          paint us, so that we don't lag behind it.
@@ -4452,7 +4451,7 @@ const axisSyncer = (axisKey: AxisKey): AxisSyncer => {
       axisKey === 'x'
         ? (position: PlotLegendPosition) => {
             // Our legend position only comes from our group if it changes, so that our legend stays where we put it if
-            // another plot of our group picks the same position (e.g., using its context menu), see Note #3 of
+            // another plot of our group picks the same position (e.g. using its context menu), see Note #3 of
             // currentLegendPosition.
 
             if (!isUnmounted && position !== currentLegendPosition.value) {
@@ -4542,7 +4541,7 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
     }
   }
 
-  // Our natural range may have changed (e.g., it is now the union of the natural ranges of the plots in our new group,
+  // Our natural range may have changed (e.g. it is now the union of the natural ranges of the plots in our new group,
   // or our own natural range if we are not in a group anymore).
 
   updateNaturalRangeAsync(axisKey);
@@ -4573,7 +4572,7 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
 //          i.e. outside of our container since we don't have a top margin (and having one, just for them, would waste
 //          some valuable vertical space, especially when we have several plots stacked on top of each other). So, they
 //          wouldn't be reachable (as is the case with Plotly when it doesn't have a top margin either).
-// Note #2: a drag (or a pinch) can be cancelled by pressing the Escape key or another mouse button (e.g., the right
+// Note #2: a drag (or a pinch) can be cancelled by pressing the Escape key or another mouse button (e.g. the right
 //          one), by the browser taking over its pointer, or by our window losing the focus, in which case our ranges
 //          are restored (if they were changed while dragging or pinching). A zoom can also be cancelled by dragging
 //          back to where it started (like with Plotly), and so can a pan or a drag of an axis (or a corner), as well as
@@ -4594,7 +4593,7 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
 //          (to zoom, see onPlotTouchMove()). If the page can't be scrolled, then the browser may not take over our
 //          pointer, so we ignore its moves until it has been held long enough (see onDragMove()). However, a pen that
 //          the browser doesn't turn into touch events can't scroll the page (see penPointer), so it zooms straight
-//          away, as a mouse does (e.g., a graphics tablet).
+//          away, as a mouse does (e.g. a graphics tablet).
 // Note #5: with a coarse pointer, our axis (and corner) draggers can be touched up to TOUCH_TARGET_SIZE pixels away
 //          from our plotting area (see their touch inset), without changing our layout, and the ends of our axes are at
 //          least TOUCH_TARGET_SIZE pixels long (as long as there is room for them, see axisEndSize()).
@@ -4770,13 +4769,13 @@ interface Drag {
 interface WheelZoom {
   factors: Partial<Record<AxisKey, number>>; // The zoom factor of each axis that we are to zoom.
   axisKeys: AxisKey[]; // The axes of our last wheel event, so that we know whether to coalesce the next one with it.
-  centerFractions: Record<AxisKey, number>;
+  centreFractions: Record<AxisKey, number>;
 }
 
 const zoomBox = vue.shallowRef<ZoomBox | null>(null);
 const dragCursor = vue.shallowRef<string | null>(null);
 // Note: while dragging, we cover the whole window with an element that uses the cursor of our drag (see our template),
-//       like Plotly does. This means that our cursor doesn't change while dragging (e.g., when moving over one of our
+//       like Plotly does. This means that our cursor doesn't change while dragging (e.g. when moving over one of our
 //       axis draggers or over another part of the window), which would otherwise give the impression that another
 //       action could be started. We also prevent the page from scrolling if the mouse wheel is used over that element.
 let drag: Drag | undefined;
@@ -4865,8 +4864,8 @@ const applyDrag = (currentDrag: Drag): void => {
 };
 
 const onDragStart = (event: PointerEvent, type: DragType): void => {
-  // Only start dragging with the main button of a pointer (e.g., not with the right mouse button) and with a primary
-  // pointer (e.g., not with a second finger, which can only be used to pinch while dragging, see onDragPointerDown()).
+  // Only start dragging with the main button of a pointer (e.g. not with the right mouse button) and with a primary
+  // pointer (e.g. not with a second finger, which can only be used to pinch while dragging, see onDragPointerDown()).
 
   if (event.button !== 0 || !event.isPrimary) {
     return;
@@ -5050,7 +5049,7 @@ const onDragMove = (event: PointerEvent): void => {
   // Note: a click (or a double-click) often comes with a bit of mouse movement, in which case our mouse button would be
   //       released over the element that we use to cover the whole window. The click would then be dispatched to the
   //       nearest common ancestor of where our mouse button was pressed and released, i.e. not to us, so we wouldn't
-  //       get it (e.g., we wouldn't reset our zoom when our plotting area gets double-clicked).
+  //       get it (e.g. we wouldn't reset our zoom when our plotting area gets double-clicked).
 
   if (
     !dragCursor.value &&
@@ -5122,8 +5121,8 @@ const onDragMove = (event: PointerEvent): void => {
 
   // Update our zoom box, which is shown on top of our plot (unless we haven't dragged far enough to zoom yet).
   // Note: like our grid and zero lines (see linesPath()), our zoom box is snapped to whole device pixels and its border
-  //       is a whole number of device pixels wide (see lineWidth()), so that it is crisp whatever our pixel ratio
-  //       (e.g., 125%). Its border is also drawn inside our zoom box, which itself is kept within our plotting area.
+  //       is a whole number of device pixels wide (see lineWidth()), so that it is crisp whatever our pixel ratio (e.g.
+  //       125%). Its border is also drawn inside our zoom box, which itself is kept within our plotting area.
 
   if (currentDrag.zoomMode) {
     const pxRatio = uPlot.pxRatio;
@@ -5161,7 +5160,7 @@ const onDragEnd = (event: PointerEvent): void => {
   // Note #1: we don't go back to dragging with the pointer that is still pressed, if any, since its drag would have to
   //          start from wherever it is now (rather than from where our original drag started), which could be
   //          confusing.
-  // Note #2: we must finish our pinch even if our plot isn't laid out anymore (e.g., it was hidden while pinching),
+  // Note #2: we must finish our pinch even if our plot isn't laid out anymore (e.g. it was hidden while pinching),
   //          since our drag and its window listeners would otherwise stay alive. In that case, we can't tell where the
   //          released pointer is, so we keep our axes as they were last pinched.
 
@@ -5284,7 +5283,7 @@ const onDragEnd = (event: PointerEvent): void => {
 
   // Determine the new ranges of our axes based on our zoom box.
   // Note: our zoom box is relative to what is currently shown, which may not be what was shown when we started dragging
-  //       (e.g., if our data got updated while a simulation is running, in which case our axes may have been autoranged
+  //       (e.g. if our data got updated while a simulation is running, in which case our axes may have been autoranged
   //       again), so we use our current ranges rather than the ones from when we started dragging.
 
   const { zoomMode, box } = currentDrag;
@@ -5306,7 +5305,7 @@ const onDragEnd = (event: PointerEvent): void => {
     ];
   }
 
-  // Zoom into the given ranges (animating our zoom), but only if they are all valid (e.g., not if we zoomed in so much
+  // Zoom into the given ranges (animating our zoom), but only if they are all valid (e.g. not if we zoomed in so much
   // that the two ends of a range are the same number).
 
   zoomTo(ranges, ZOOM_ANIMATION_DURATION);
@@ -5314,7 +5313,7 @@ const onDragEnd = (event: PointerEvent): void => {
 
 const onDragKeyDown = (event: KeyboardEvent): void => {
   // Cancel our drag if the user presses the Escape key.
-  // Note: we stop the propagation of the event, so that it doesn't also get handled by something else (e.g., a dialog
+  // Note: we stop the propagation of the event, so that it doesn't also get handled by something else (e.g. a dialog
   //       that would get closed).
 
   if (event.key === 'Escape') {
@@ -5337,7 +5336,7 @@ const onDragPointerDown = (event: PointerEvent): void => {
     return;
   }
 
-  // Ignore the press of another pointer (so that it can't start another drag, e.g., of one of our axes while zooming
+  // Ignore the press of another pointer (so that it can't start another drag, e.g. of one of our axes while zooming
   // into our plotting area, or trigger anything else), unless we are dragging using a finger and it is a second finger,
   // in which case our drag becomes a pinch (see startPinch()).
   // Note: we listen to pointer presses in the capture phase (see onDragStart()), so we get them before anything else.
@@ -5364,16 +5363,16 @@ const onDragPointerCancel = (event: PointerEvent): void => {
 const onDragMouseDown = (event: MouseEvent): void => {
   // Keep track of how many times our mouse button has been clicked when its press (with which our drag started) gets
   // emulated (see Note #3 above), and prevent it from moving the keyboard focus or selecting some text (see
-  // onPressMouseDown()). Ignore any other press of the main mouse button while dragging (e.g., using another pointing
-  // device), so that it can't start another drag (e.g., of one of our axes while zooming into our plotting area).
-  // Otherwise, cancel our drag if the user presses another mouse button (e.g., the right one), in which case we also
+  // onPressMouseDown()). Ignore any other press of the main mouse button while dragging (e.g. using another pointing
+  // device), so that it can't start another drag (e.g. of one of our axes while zooming into our plotting area).
+  // Otherwise, cancel our drag if the user presses another mouse button (e.g. the right one), in which case we also
   // prevent the context menu that would normally be shown as a result of that mouse button being pressed (see
   // preventContextMenu()).
   // Note #1: we listen to mouse presses in the capture phase (see onDragStart()), so we get them before anything else.
-  // Note #2: a context menu is shown either when the right mouse button is pressed (e.g., on macOS) or released (e.g.,
-  //          on Windows), so we prevent the next context menu from being shown, whenever that is. We also stop
-  //          preventing it when another mouse button gets pressed (e.g., if the context menu event didn't get fired for
-  //          some reason).
+  // Note #2: a context menu is shown either when the right mouse button is pressed (e.g. on macOS) or released (e.g. on
+  //          Windows), so we prevent the next context menu from being shown, whenever that is. We also stop preventing
+  //          it when another mouse button gets pressed (e.g. if the context menu event didn't get fired for some
+  //          reason).
   // Note #3: pressing another mouse button while our main mouse button is pressed doesn't result in a pointer press
   //          (but in a pointer move), so we rely on its mouse press to cancel our drag.
 
@@ -5406,7 +5405,7 @@ const onDragMouseDown = (event: MouseEvent): void => {
 
 const onPressMouseDown = (event: MouseEvent): void => {
   // Prevent a press of the main mouse button on our plotting area or one of our axes (be it a real one or one that is
-  // emulated, e.g., after a tap, see Note #3 above) from moving the keyboard focus (e.g., away from an input field that
+  // emulated, e.g. after a tap, see Note #3 above) from moving the keyboard focus (e.g. away from an input field that
   // is being edited) or from selecting some text.
 
   if (event.button === 0) {
@@ -5431,9 +5430,9 @@ const startPinch = (currentDrag: Drag, event: PointerEvent): void => {
   }
 
   // Stop dragging and start pinching using the finger with which we were dragging (from where it currently is) and the
-  // second finger, using our current ranges (which we may have changed while dragging, e.g., an axis).
+  // second finger, using our current ranges (which we may have changed while dragging, e.g. an axis).
   // Note: moving our fingers back to where our pinch started only undoes our pinch, so we keep track of the ranges that
-  //       we have now (see onDragEnd()), while cancelling our pinch (e.g., using the Escape key) also undoes our drag,
+  //       we have now (see onDragEnd()), while cancelling our pinch (e.g. using the Escape key) also undoes our drag,
   //       i.e. restores the ranges that we had when our drag started (see cancelDrag()).
 
   if (dragRafId !== undefined) {
@@ -5573,11 +5572,11 @@ const applyPinch = (pinch: Pinch): void => {
 };
 
 // Double-taps, which we detect ourselves (see onDragEnd()) rather than rely on the browser turning them into double-
-// clicks, since not all browsers do (e.g., Chrome's device toolbar in DevTools doesn't). So, we ignore the double-
+// clicks, since not all browsers do (e.g. Chrome's device toolbar in DevTools doesn't). So, we ignore the double-
 // clicks that follow the press of a finger (or a pen), so that a double-tap doesn't also count as a double-click.
-// Note #1: a double-tap must be done on the same part of our plot (e.g., the middle of the X axis), and a press that
+// Note #1: a double-tap must be done on the same part of our plot (e.g. the middle of the X axis), and a press that
 //          moves or is held long enough (i.e. a swipe or a long press) can't be part of a double-tap.
-// Note #2: a pen that the browser doesn't turn into touch events (e.g., Chrome on Windows) gets double-clicked by the
+// Note #2: a pen that the browser doesn't turn into touch events (e.g. Chrome on Windows) gets double-clicked by the
 //          browser as a mouse does, i.e. using the double-click speed of the system, which may be slower than
 //          DOUBLE_TAP_DELAY. So, we leave its double-clicks to the browser rather than detect its double-taps ourselves
 //          (see handlesDoubleTaps()).
@@ -5644,10 +5643,10 @@ const rangeEndText = (range: Range, end: 0 | 1, logarithmic: boolean): string =>
   // Like Plotly (see its getEndText()), return the given (actual) end of the given (actual) range with four more
   // significant digits than needed to tell it apart from the other end of the range or, for a logarithmic axis, with
   // four significant digits (plus one for each power of ten by which the range is smaller than a power of ten) since
-  // the ends of its range may be powers of ten apart (e.g., 0.001 and 100, in which case 0.001 would otherwise be shown
+  // the ends of its range may be powers of ten apart (e.g. 0.001 and 100, in which case 0.001 would otherwise be shown
   // with only one significant digit).
   // Note: like Plotly (and d3-format, which it uses), we use toPrecision() with a precision between 1 and 21, and we
-  //       return the value as is if we can't determine a precision (e.g., if it is zero).
+  //       return the value as is if we can't determine a precision (e.g. if it is zero).
 
   const value = range[end];
   const precision = logarithmic
@@ -5658,8 +5657,8 @@ const rangeEndText = (range: Range, end: 0 | 1, logarithmic: boolean): string =>
 };
 
 const rangeEndValue = (text: string): number | undefined => {
-  // Like Plotly (see its cleanNumber()), return the value of the given text, ignoring some characters (e.g., leading
-  // and trailing spaces, and thousands separators), if it is a valid number.
+  // Like Plotly (see its cleanNumber()), return the value of the given text, ignoring some characters (e.g. leading and
+  // trailing spaces, and thousands separators), if it is a valid number.
 
   const cleanText = text.replace(/^['"%,$#\s]+|[, ]|['"%,$#\s]+$/g, '');
   const value = Number(cleanText);
@@ -5727,10 +5726,10 @@ const openRangeEditor = (type: AxisEnd): void => {
 const closeRangeEditor = (apply: boolean): void => {
   // Close our range editor, if it is open, applying its value if requested, valid, and changed.
   // Note #1: unlike Plotly, we ignore a value that hasn't been changed since its text is rounded (see rangeEndText()),
-  //          so applying it would slightly change our range (e.g., when clicking elsewhere without having typed
-  //          anything or when double-clicking one end of an axis).
+  //          so applying it would slightly change our range (e.g. when clicking elsewhere without having typed anything
+  //          or when double-clicking one end of an axis).
   // Note #2: unlike Plotly, which would reverse our axis, we ignore a new value that would result in a reversed (or
-  //          empty) range (e.g., if the new value of the right end of our X axis is to the left of its left end, see
+  //          empty) range (e.g. if the new value of the right end of our X axis is to the left of its left end, see
   //          zoomTo()).
 
   // Make sure that our range editor is open.
@@ -5743,11 +5742,11 @@ const closeRangeEditor = (apply: boolean): void => {
 
   // Determine the text and value of our range editor, if it is valid.
   // Note: the value is an actual value, so we convert it to the value that we plot (see plotValue()), which may not be
-  //       valid (e.g., a non-positive value for a logarithmic axis).
+  //       valid (e.g. a non-positive value for a logarithmic axis).
 
-  // Note: if our range editor has the keyboard focus (e.g., it was closed using Enter or Escape, rather than by giving
+  // Note: if our range editor has the keyboard focus (e.g. it was closed using Enter or Escape, rather than by giving
   //       the keyboard focus to something else), then we give it to our plot (since our range editor is about to be
-  //       removed and the keyboard focus would otherwise be lost), e.g., so that our range editor can be opened and
+  //       removed and the keyboard focus would otherwise be lost), e.g. so that our range editor can be opened and
   //       closed using the keyboard (see menuItems).
 
   const text = rangeEditorRef.value?.textContent ?? '';
@@ -5780,7 +5779,7 @@ const closeRangeEditor = (apply: boolean): void => {
 
 const onRangeEditorKeyDown = (event: KeyboardEvent): void => {
   // Apply the value of our range editor when Enter is pressed and cancel it when Escape is pressed.
-  // Note: we stop the propagation of those keys so that they don't trigger anything else (e.g., closing a dialog).
+  // Note: we stop the propagation of those keys so that they don't trigger anything else (e.g. closing a dialog).
 
   if (event.key === 'Enter' || event.key === 'Escape') {
     event.preventDefault();
@@ -5802,7 +5801,7 @@ const dropPendingWheelZoom = (axisKeys: AxisKey[]): void => {
   // Drop the given axes from our pending wheel zoom, if any, since we are resetting their zoom (be it ourselves or
   // because a plot with which they are synchronised is resetting it, see resetZoom() and axisSyncer()) or changing
   // their scale (see setLogAxis()), and our pending wheel zoom comes from wheel events that happened before that, so it
-  // would otherwise get applied after it (e.g., if the user presses 0 right after using the mouse wheel). We only drop
+  // would otherwise get applied after it (e.g. if the user presses 0 right after using the mouse wheel). We only drop
   // the given axes, so that our pending wheel zoom still gets applied to the other axes, if any.
 
   if (!pendingWheelZoom) {
@@ -5840,16 +5839,16 @@ const applyWheelZoom = (): void => {
     return;
   }
 
-  const { factors, centerFractions } = pendingWheelZoom;
+  const { factors, centreFractions } = pendingWheelZoom;
 
   pendingWheelZoom = undefined;
 
-  zoomTo(scaledRanges(factors, centerFractions), WHEEL_ZOOM_ANIMATION_DURATION);
+  zoomTo(scaledRanges(factors, centreFractions), WHEEL_ZOOM_ANIMATION_DURATION);
 };
 
 const onWheel = (event: WheelEvent, type: DragType): void => {
   // Like Plotly, don't zoom when the mouse wheel is used over a corner, in which case we let the browser scroll the
-  // page. Neither do we zoom when the mouse wheel (or a trackpad) is used mostly horizontally (e.g., a horizontal swipe
+  // page. Neither do we zoom when the mouse wheel (or a trackpad) is used mostly horizontally (e.g. a horizontal swipe
   // on a trackpad, or Shift+wheel on Windows), since we only zoom using the vertical delta (i.e. a horizontal wheel
   // event would otherwise zoom by a factor of one, and therefore stop our axes from autoranging), in which case we let
   // the browser scroll the page horizontally.
@@ -5873,7 +5872,7 @@ const onWheel = (event: WheelEvent, type: DragType): void => {
 
   // Determine the position of the mouse pointer relative to our plotting area and the zoom factor based on the wheel
   // delta.
-  // Note: if the wheel events that we coalesce are for different axes (e.g., if the mouse pointer moved from our
+  // Note: if the wheel events that we coalesce are for different axes (e.g. if the mouse pointer moved from our
   //       plotting area to one of our axes), then we only consider the axes of the last one.
 
   const position = plotPosition(event, rect);
@@ -5889,7 +5888,7 @@ const onWheel = (event: WheelEvent, type: DragType): void => {
       axisKeys.map((axisKey: AxisKey) => [axisKey, (previousFactors[axisKey] ?? 1) * factor])
     ) as Partial<Record<AxisKey, number>>,
     axisKeys,
-    centerFractions: {
+    centreFractions: {
       x: position.x / rect.width,
       y: (rect.height - position.y) / rect.height
     }
@@ -5993,7 +5992,7 @@ const onPlotTouchMove = (event: TouchEvent): void => {
   //          has already been cancelled (see onDragPointerCancel()).
   // Note #2: a touch move goes to where its finger started, so we also listen to touch moves on the window while
   //          dragging (see onDragStart()). Otherwise, the browser could scroll the page (and therefore cancel our
-  //          pinch) using a second finger that started elsewhere (e.g., on our legend or below our plot).
+  //          pinch) using a second finger that started elsewhere (e.g. on our legend or below our plot).
 
   if (event.cancelable && (event.touches.length > 1 || drag?.longPress?.fired || drag?.canScrub)) {
     event.preventDefault();
@@ -6021,19 +6020,19 @@ const scrub = (position: { x: number; y: number }, rect: PlotRect): void => {
 //          it before the finger is released, which wouldn't let a long press on our plotting area be followed by a drag
 //          (see the pointer interaction section above). So, we ignore the context menus that the browser requests while
 //          we are tracking a long press (see onContextMenu()), as well as the one that it may request once our long
-//          press has been released (e.g., with a pen on Windows, see onLongPress()).
+//          press has been released (e.g. with a pen on Windows, see onLongPress()).
 // Note #2: we show where our long press is once our finger (or pen) has been held long enough, since nothing else tells
 //          that it can now be released (to show our context menu) or dragged (to zoom).
-// Note #3: once released, a long press must not also be considered as a tap (e.g., toggling the visibility of a trace
-//          or showing our hover tooltip), so we prevent our touch end from emulating mouse events (including a click),
-//          and we swallow the click that may follow the release of a pen. We do the same for the second tap of a
-//          double-tap on a legend item (see onLegendPressEnd()).
-// Note #4: the browser sends the events that follow the release of a pointer (e.g., a click) straight after it, so we
+// Note #3: once released, a long press must not also be considered as a tap (e.g. toggling the visibility of a trace or
+//          showing our hover tooltip), so we prevent our touch end from emulating mouse events (including a click), and
+//          we swallow the click that may follow the release of a pen. We do the same for the second tap of a double-tap
+//          on a legend item (see onLegendPressEnd()).
+// Note #4: the browser sends the events that follow the release of a pointer (e.g. a click) straight after it, so we
 //          only swallow a click and ignore a context menu up to RELEASE_EVENTS_DELAY milliseconds after the release of
-//          our long press (see followsRelease()). Otherwise, if the browser doesn't send them (e.g., a touch end that
-//          we prevent isn't followed by a click, and iOS never requests a context menu), the next ones would get
-//          swallowed or ignored (e.g., a context menu requested using the keyboard or an assistive technology).
-//          Similarly, a context menu requested using a mouse while our long press is held mustn't get ignored.
+//          our long press (see followsRelease()). Otherwise, if the browser doesn't send them (e.g. a touch end that we
+//          prevent isn't followed by a click, and iOS never requests a context menu), the next ones would get swallowed
+//          or ignored (e.g. a context menu requested using the keyboard or an assistive technology). Similarly, a
+//          context menu requested using a mouse while our long press is held mustn't get ignored.
 
 const RELEASE_EVENTS_DELAY = 300; // Maximum time (in milliseconds) between the release of a pointer and its events.
 
@@ -6054,9 +6053,9 @@ const onLongPress = (pointerId: number, clientX: number, clientY: number): void 
   };
 
   // Swallow the click and ignore the context menu that may follow the release of our finger (or pen), whether or not it
-  // then shows our context menu (e.g., not if it has been dragged or backed out of), since the browser may still
-  // emulate a right-click once a pointer that was held has been released (e.g., with a pen on Windows). So, keep track
-  // of when our finger (or pen) gets released (see Note #4 above).
+  // then shows our context menu (e.g. not if it has been dragged or backed out of), since the browser may still emulate
+  // a right-click once a pointer that was held has been released (e.g. with a pen on Windows). So, keep track of when
+  // our finger (or pen) gets released (see Note #4 above).
   // Note: we can't use swallowClick to ignore that context menu since it gets reset by the click that may follow the
   //       release of a pen (see onPanelClick()).
 
@@ -6097,11 +6096,11 @@ const followsRelease = (event: Event): boolean => {
   return event.timeStamp - releaseTime <= RELEASE_EVENTS_DELAY;
 };
 
-// Whether a pen is used on our plotting area and the browser doesn't turn it into touch events (e.g., Chrome on
+// Whether a pen is used on our plotting area and the browser doesn't turn it into touch events (e.g. Chrome on
 // Windows), in which case we couldn't stop the browser from scrolling the page once our pen has been held long enough
 // (to zoom) or can scrub our hover tooltip (see onPlotTouchMove()). So, our plotting area then doesn't let the browser
 // handle the gestures of our pen (see touch-action below), unless we know that the browser turns pens into touch events
-// (e.g., Safari on iPadOS), in which case our pen can also be used to scroll the page.
+// (e.g. Safari on iPadOS), in which case our pen can also be used to scroll the page.
 // Note: the browser decides how to handle a gesture when it starts, so we use the type of the pointer that hovers our
 //       panel, which is what a pen usually does before it touches our plotting area. If it doesn't, then only its
 //       subsequent gestures are handled by us. Similarly, a finger can't hover our panel, so we stop considering that a
@@ -6112,18 +6111,19 @@ const penPointer = vue.shallowRef(false);
 let penTouchEvents = false;
 
 // Whether a pen hovers our panel, i.e. moves over it without touching it, in which case it behaves like a mouse rather
-// than like a finger (e.g., our hover follows it, see updateHoverLayout()), until it touches our panel or leaves it (or
+// than like a finger (e.g. our hover follows it, see updateHoverLayout()), until it touches our panel or leaves it (or
 // gets lifted out of its hover range).
-// Note #1: a hover shown using a pen that touched us (e.g., to scrub our hover tooltip) is meant to remain where it was
+// Note #1: a hover shown using a pen that touched us (e.g. to scrub our hover tooltip) is meant to remain where it was
 //          in our plotting area (see Note #4 of hoverLayoutWindow), even once our pen has been lifted, until uPlot's
 //          cursor follows our pen, i.e. until our pen hovers our plotting area. So, our pen is only considered to hover
-//          our panel from then on, and not as soon as it moves over our panel without touching it (e.g., over one of
-//          our axes, where it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
+//          our panel from then on, and not as soon as it moves over our panel without touching it (e.g. over one of our
+//          axes, where it may have been lifted after having scrubbed our hover tooltip beyond our plotting area).
 // Note #2: a pen touches us with its tip or its eraser (see PEN_CONTACT_BUTTONS), whereas a pen that hovers us may have
-//          its barrel button held, in which case its buttons aren't 0 (e.g., 2 rather than 0), so we only check whether
+//          its barrel button held, in which case its buttons aren't 0 (e.g. 2 rather than 0), so we only check whether
 //          its tip or its eraser is in contact to decide whether it hovers us (see onPanelPointerMove()).
 
 const PEN_CONTACT_BUTTONS = 1 | 32; // Buttons of a pen whose tip (1) or eraser (32) is in contact (see Note #2 above).
+
 let penHovering = false;
 
 // Where, in client coordinates, the mouse pointer (or the pen) last was, as told by its pointer events rather than as
@@ -6156,7 +6156,7 @@ const onPanelPointerDown = (event: PointerEvent): void => {
 
 const onPanelPointerMove = (event: PointerEvent): void => {
   // Keep track of the type of the pointer that is moving over our panel since it may not be the one that was last
-  // pressed, e.g., a mouse that hovers our plot after it was tapped, in which case our hover tooltip should be shown to
+  // pressed, e.g. a mouse that hovers our plot after it was tapped, in which case our hover tooltip should be shown to
   // the right of the mouse pointer rather than above it (see updateHover()), or a pen that is about to touch our
   // plotting area (see penPointer) or that hovers our panel (see penHovering).
   // Note: this doesn't affect our double-taps (see the double-taps section above) since the mouse events that the
@@ -6212,7 +6212,7 @@ const onPanelClick = (event: MouseEvent): void => {
 //  - 0: reset the zoom;
 //  - the arrow keys: pan along the corresponding axis; and
 //  - Shift+F10 (or the context menu key): show our context menu (see showContextMenuUsingKeyboard()).
-// Note: we leave a key alone if it is used with Ctrl, Cmd, or Alt (e.g., Ctrl+− to zoom out the whole page), and we
+// Note: we leave a key alone if it is used with Ctrl, Cmd, or Alt (e.g. Ctrl+− to zoom out the whole page), and we
 //       ignore our keys while dragging (in which case only our drag should have an effect, see onDragKeyDown()).
 
 const KEYBOARD_PAN_FRACTION = 0.1; // Fraction of the length of an axis by which it gets panned using an arrow key.
@@ -6221,11 +6221,11 @@ const plotDescriptionId = `plot-description-${vue.useId()}`;
 const legendDescriptionId = `legend-description-${vue.useId()}`;
 
 const plainText = (html: string | undefined): string => {
-  // Return the text of the given HTML, as shown on screen (e.g., "<i>I<sub>K,r</sub></i>" becomes "IK,r").
+  // Return the text of the given HTML, as shown on screen (e.g. "<i>I<sub>K,r</sub></i>" becomes "IK,r").
   // Note #1: we sanitise our HTML first, like when we show it, so that we don't return some text that is never shown
-  //          (e.g., that of a script), be it to assistive technologies (see plotLabel), in a tooltip (see
+  //          (e.g. that of a script), be it to assistive technologies (see plotLabel), in a tooltip (see
   //          onLegendPointerEnter()), or in a CSV file (see exportToCsv()).
-  // Note #2: we parse our HTML in a separate document, so that nothing in it gets loaded or run (e.g., an image).
+  // Note #2: we parse our HTML in a separate document, so that nothing in it gets loaded or run (e.g. an image).
 
   const sanitisedHtml = common.sanitiseHtml(html);
 
@@ -6266,8 +6266,8 @@ const plotLabel = vue.computed<string>(() => {
 
 const panBy = (axisKey: AxisKey, direction: 1 | -1): void => {
   // Pan the given axis in the given direction by a fraction of its length, from the range that it will have once we are
-  // done animating it (so that panning several times in a row, e.g., by keeping an arrow key pressed, is not affected
-  // by our animation, see zoomBy()).
+  // done animating it (so that panning several times in a row, e.g. by keeping an arrow key pressed, is not affected by
+  // our animation, see zoomBy()).
 
   const range = targetRange(axisKey);
 
@@ -6382,7 +6382,7 @@ const numberFormat = (dtick: number, maxEnd: number): NumberFormat => {
   // Determine the format of our tick labels from our tick spacing and from the end of our axis that is the furthest
   // away from zero.
   // Note: unlike Plotly, we don't use an SI prefix if our number would then need more than a few decimals, which is the
-  //       case when our tick spacing is small compared to our values (e.g., "1,000,000,000.2" rather than
+  //       case when our tick spacing is small compared to our values (e.g. "1,000,000,000.2" rather than
   //       "1.0000000002B" when zoomed in on timestamps). We still use an exponent beyond our SI prefixes, though, since
   //       our numbers would otherwise be too long.
 
@@ -6409,7 +6409,7 @@ const numberFormat = (dtick: number, maxEnd: number): NumberFormat => {
 };
 
 const formatNumber = (value: number, format: NumberFormat): string => {
-  // The value is not finite, so we just return it as a string (e.g., 'NaN' or 'Infinity').
+  // The value is not finite, so we just return it as a string (e.g. 'NaN' or 'Infinity').
 
   if (!Number.isFinite(value)) {
     return String(value);
@@ -6486,7 +6486,7 @@ const axisTicks: Partial<Record<AxisKey, AxisTicks>> = {};
 
 const logTickLabel = (value: number): string => {
   // Return the label of the given tick of a logarithmic axis, i.e. of a (multiple of a) power of ten, with only the
-  // digits that it needs and its own SI prefix or exponent (e.g., "20μ", "0.5", "1", "1000", "10k", or "1×10¹⁵").
+  // digits that it needs and its own SI prefix or exponent (e.g. "20μ", "0.5", "1", "1000", "10k", or "1×10¹⁵").
 
   const exponent = Math.floor(Math.log10(value) + 1e-9);
 
@@ -6553,7 +6553,7 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
     // well as the last labelled value, if it is in view and fits, and labelled with their labels.
     // Note #1: if not even two of the labelled values that are in view fit, then our axis has a single tick, at the one
     //          nearest the middle of our axis (see pickLabelIndices()), even if its label is wider than our axis.
-    // Note #2: if no labelled value is in view (e.g., when zoomed in between two of them), then our axis has the ticks
+    // Note #2: if no labelled value is in view (e.g. when zoomed in between two of them), then our axis has the ticks
     //          that it would have without labels, so that it still has ticks and grid lines.
 
     const sortedLabels = plotLabels[axisKey];
@@ -6637,8 +6637,8 @@ const axisSplits = (axisKey: AxisKey): uPlot.Axis.Splits => {
       }
     }
 
-    // Make sure that our tick spacing is valid, i.e. that our range is neither too small (e.g., a subnormal range, in
-    // which case our tick spacing would be zero) nor too big (e.g., a range that overflows, in which case our tick
+    // Make sure that our tick spacing is valid, i.e. that our range is neither too small (e.g. a subnormal range, in
+    // which case our tick spacing would be zero) nor too big (e.g. a range that overflows, in which case our tick
     // spacing would be infinite).
 
     const valueMin = isLogAxis ? 10 ** min : min;
@@ -6694,7 +6694,7 @@ const axisValues = (axisKey: AxisKey): uPlot.Axis.Values => {
   };
 };
 
-// Our tick labels, which we draw ourselves since uPlot positions them using their em box (e.g., it vertically centres a
+// Our tick labels, which we draw ourselves since uPlot positions them using their em box (e.g. it vertically centres a
 // Y tick label's em box, rather than its digits, on its tick), which makes them look slightly off compared to Plotly's.
 
 interface AxisInternals {
@@ -6735,7 +6735,7 @@ const tickLabels = (u: uPlot, area: PathArea): TickLabel[] => {
   //          the right edge of our container, due to the rounding of our right margin, plotting area, and X tick, but
   //          right aligning it would then only move it by that much, and could make it too close to the X tick label
   //          before it (if our X ticks only just fit), in which case we wouldn't show it.
-  // Note #4: if we have only one X tick label (e.g., a label that is picked in the middle of our X axis), then we only
+  // Note #4: if we have only one X tick label (e.g. a label that is picked in the middle of our X axis), then we only
   //          right align it if it wouldn't then go past (or too close to) the left edge of our container. Otherwise, it
   //          is too wide to fit in our container, so we left align it at X_TICK_LABEL_LEFT_MARGIN pixels from the left
   //          edge of our container, so that as much of it as possible is shown, starting with its beginning.
@@ -6889,9 +6889,9 @@ const tickFontSize = (pxRatio: number = uPlot.pxRatio): number => {
   // Return the size (in CSS pixels) of the font of our tick labels, i.e. TICK_FONT_SIZE pixels rounded to whole pixels
   // of the given pixel ratio, since this is the font size that we draw our tick labels with (see drawTickLabels()),
   // like uPlot would.
-  // Note: at a non-integer pixel ratio, this is not quite TICK_FONT_SIZE pixels (e.g., at a pixel ratio of 1.25, it is
+  // Note: at a non-integer pixel ratio, this is not quite TICK_FONT_SIZE pixels (e.g. at a pixel ratio of 1.25, it is
   //       11.2 pixels, i.e. 14 canvas pixels, rather than 11 pixels), so measuring our tick labels at TICK_FONT_SIZE
-  //       pixels would make them narrower than they are drawn (e.g., by about 1.8%), and an X tick label that we clamp
+  //       pixels would make them narrower than they are drawn (e.g. by about 1.8%), and an X tick label that we clamp
   //       to an edge of our container could then still go past it or touch its neighbour (see tickLabels()).
 
   return Math.round(TICK_FONT_SIZE * pxRatio) / pxRatio;
@@ -6944,7 +6944,7 @@ const PLOT_TITLE_POSITIONS: PlotTitlePosition[] = ['top', 'left', 'right', 'bott
 const plotTitlePosition = vue.computed<PlotTitlePosition | undefined>(() => {
   // Return where our plot title is, if we have one, i.e. at the top of our plot unless we are told otherwise (and
   // validly so).
-  // Note: a title that has no text once sanitised (e.g., some whitespace or only markup that gets stripped) would show
+  // Note: a title that has no text once sanitised (e.g. some whitespace or only markup that gets stripped) would show
   //       nothing, so we don't want it to take any space.
 
   if (!plainText(props.data.title)) {
@@ -6984,7 +6984,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
   //       a neighbouring plot. If it is too long, then it gets truncated with an ellipsis (see the axis-title class).
   //       The same goes for our axis titles (see our template).
 
-  const fontSize = `${PLOT_TITLE_FONT_SIZE}px`;
+  const FONT_SIZE = `${PLOT_TITLE_FONT_SIZE}px`;
 
   if (position === 'top' || position === 'bottom') {
     const top =
@@ -6996,7 +6996,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
       left: `${rect.left + 0.5 * rect.width}px`,
       top: `${top}px`,
       maxWidth: `${rect.width}px`,
-      fontSize,
+      fontSize: FONT_SIZE,
       transform: 'translateX(-50%)'
     };
   }
@@ -7006,7 +7006,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
       left: `${rect.left + rect.width + 0.5 * (PLOT_TITLE_SIZE - PLOT_TITLE_FONT_SIZE)}px`,
       top: `${rect.top + 0.5 * rect.height}px`,
       maxHeight: `${rect.height}px`,
-      fontSize,
+      fontSize: FONT_SIZE,
       writingMode: 'vertical-rl',
       transform: 'translateY(-50%)'
     };
@@ -7016,7 +7016,7 @@ const plotTitleStyle = (rect: PlotRect, position: PlotTitlePosition): vue.StyleV
     left: `${plotLeftPadding.value - PLOT_TITLE_SIZE + PLOT_TITLE_GAP}px`,
     top: `${rect.top + 0.5 * rect.height}px`,
     maxHeight: `${rect.height}px`,
-    fontSize,
+    fontSize: FONT_SIZE,
     writingMode: 'vertical-rl',
     transform: 'translateY(-50%) rotate(180deg)'
   };
@@ -7117,7 +7117,7 @@ const rightMargin = (): number => {
   // Our right margin must leave room for our legend, if it is on the right (or, if we have some shared margins along
   // our X axis, for our shared right margin) and, unless our X ticks are at labelled values, for half our last X tick
   // label (since it is centred on its tick), with X_TICK_LABEL_RIGHT_MARGIN pixels on its right side. If we don't show
-  // any X tick label (e.g., if our X axis range is too small to have ticks or if all our X ticks have an empty label),
+  // any X tick label (e.g. if our X axis range is too small to have ticks or if all our X ticks have an empty label),
   // then we don't need those X_TICK_LABEL_RIGHT_MARGIN pixels either. Our plot title, if it is on the right (or the
   // space that we leave for that of the other plots in our X axis alignment group, see rightTitleSpace()), is between
   // our plotting area and our legend, so it is part of the room that our legend needs, but it doesn't affect our last X
@@ -7125,14 +7125,14 @@ const rightMargin = (): number => {
   // Note #1: our legend, if it is on the right, is to the right of our plotting area and no taller than it while our
   //          last X tick label is below our plotting area, so they can't overlap and our right margin only needs to fit
   //          the wider of the two. In practice, our last X tick label only matters when we don't have a legend on the
-  //          right (e.g., in the standard view, if we have no traces, or if our legend is elsewhere), since our legend
+  //          right (e.g. in the standard view, if we have no traces, or if our legend is elsewhere), since our legend
   //          is otherwise always wider than half our last X tick label. Also, unlike our legend, our last X tick label
   //          is not part of our shared right margin (see updateMarginsAsync()).
   // Note #2: we don't make room for our last X tick label if our X ticks are at labelled values (see axisSplits()),
   //          since its text could be of any width, so that our plotting area could keep changing size when panning (and
   //          its X ticks with it). So, we only leave X_TICK_LABEL_RIGHT_MARGIN pixels and keep that label inside our
   //          container (see tickLabels()). The width of a numeric X tick label, on the other hand, barely changes when
-  //          panning, so we make room for it even if our X axis has labels, i.e. when none of them is in view (e.g.,
+  //          panning, so we make room for it even if our X axis has labels, i.e. when none of them is in view (e.g.
   //          when zoomed in between two of them), in which case our X ticks are numeric.
   // Note #3: uPlot computes our tick labels (see axisValues()) before our padding, so our last X tick label is up to
   //          date.
@@ -7245,7 +7245,7 @@ const currentMargins = (axisKey: AxisKey): Margins => {
 const updateMarginsAsync = (): void => {
   // Coalesce multiple margin update requests into a single microtask.
   // Note: we use a microtask rather than an animation frame, so that the plots in our group (including ourselves) get
-  //       relaid out using our new shared margins before the browser gets to paint us (e.g., while being resized).
+  //       relaid out using our new shared margins before the browser gets to paint us (e.g. while being resized).
   //       Otherwise, they would be misaligned for one frame, i.e. they would flicker.
 
   if (marginsUpdatePending) {
@@ -7312,9 +7312,9 @@ const pathArea = (u: uPlot): PathArea | undefined => {
 // Grid lines.
 
 const lineWidth = (pxRatio: number): number => {
-  // Return the width (in pixels of the given pixel ratio, e.g., canvas pixels) of a one (CSS) pixel wide line.
-  // Note: we make sure that it is at least one pixel wide (e.g., if our page is zoomed out a lot) since a canvas
-  //       ignores a line width of zero, i.e. it would use whatever line width was used last.
+  // Return the width (in pixels of the given pixel ratio, e.g. canvas pixels) of a one (CSS) pixel wide line.
+  // Note: we make sure that it is at least one pixel wide (e.g. if our page is zoomed out a lot) since a canvas ignores
+  //       a line width of zero, i.e. it would use whatever line width was used last.
 
   return Math.max(1, Math.round(pxRatio));
 };
@@ -7406,28 +7406,28 @@ const linearPath = (
   area: PathArea,
   lineWidth: number // In the coordinates of our path (i.e. canvas pixels for uPlot and scaled pixels for our exports).
 ): void => {
-  // uPlot doesn't support unsorted X values (e.g., phase plots) and draws each (canvas) pixel column of a dense trace
-  // as a vertical line, which makes the steep parts of a trace look jagged. So, we use our own linear path builder
+  // uPlot doesn't support unsorted X values (e.g. phase plots) and draws each (canvas) pixel column of a dense trace as
+  // a vertical line, which makes the steep parts of a trace look jagged. So, we use our own linear path builder
   // instead, both for uPlot and for our exports.
   // Note #1: for each set of consecutive points that are in the same pixel column (of our path), we only draw its
   //          first, minimum, maximum, and last points, in their original order and at their exact position (skipping
   //          any of them that is at the same position as the point drawn before it). This means that a smooth trace is
   //          drawn as is while the number of segments that we draw (and therefore the time it takes to draw them) is
-  //          limited to four per set of consecutive points in a pixel column (e.g., with noisy data).
+  //          limited to four per set of consecutive points in a pixel column (e.g. with noisy data).
   // Note #2: we only ever look at consecutive points, so this works whether or not our X values are sorted.
   // Note #3: we break our path at non-finite values, so that a gap in the data is drawn as a gap in the trace.
-  // Note #4: we skip any segment that is entirely outside our plotting area (e.g., when we are zoomed in), i.e. which
+  // Note #4: we skip any segment that is entirely outside our plotting area (e.g. when we are zoomed in), i.e. which
   //          two points are beyond the same edge of our plotting area (by more than the given line width since our
   //          traces are drawn with round joins and clipped to our plotting area, give or take half their line width, by
   //          uPlot and in our exports). This means that we only draw the part of our trace that can be seen. It also
   //          means that the dash pattern of a dashed line starts again where our trace comes back into our plotting
   //          area (as it does after a gap, see Note #3 above).
   // Note #5: this gets called for every trace whenever our plot gets drawn, and it goes through (almost) every point
-  //          that we draw. So, our state is only kept in local variables and we don't use any inner function (e.g., to
+  //          that we draw. So, our state is only kept in local variables and we don't use any inner function (e.g. to
   //          draw a column), which would otherwise have our state kept where that inner function can get to it rather
-  //          than in registers (e.g., building the path of a noisy trace is then about 1.3 times slower with the
-  //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most
-  //          of its points are in the same columns).
+  //          than in registers (e.g. building the path of a noisy trace is then about 1.3 times slower with the
+  //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most of
+  //          its points are in the same columns).
   //          This is also why a column gets drawn in one place only, i.e. we go through one more "point" than we have,
   //          a non-finite one, so that our last column gets drawn like any other column.
 
@@ -7478,7 +7478,7 @@ const linearPath = (
 
     // Determine the edges of our plotting area (left, right, top, bottom) that our point is beyond, as a bit mask.
     // Note: we don't use a helper function here since this gets done for every point of our trace, and Chrome doesn't
-    //       inline such a function (e.g., zooming 100 noisy traces of 1,000 points is then about 10% slower).
+    //       inline such a function (e.g. zooming 100 noisy traces of 1,000 points is then about 10% slower).
 
     const pointOutCode =
       (xPos < outLeft ? 1 : xPos > outRight ? 2 : 0) | (yPos < outTop ? 4 : yPos > outBottom ? 8 : 0);
@@ -7577,8 +7577,8 @@ const linearPath = (
     }
 
     if (!connected) {
-      // Either our point is not finite or the segment between our previous point, if any, and our point cannot be
-      // seen. So, break our path and, if our point is finite, keep track of it since it may be the start of a visible
+      // Either our point is not finite or the segment between our previous point, if any, and our point cannot be seen.
+      // So, break our path and, if our point is finite, keep track of it since it may be the start of a visible
       // segment.
 
       penDown = false;
@@ -7628,7 +7628,7 @@ const linearPath = (
 //          own (and therefore more memory). It keeps track of the values that it was last updated with (see Note #8 of
 //          levelOfDetailUtils.ts), so each of its users only needs to update it with the values that it uses (see
 //          updatedTraceLod()).
-// Note #5: if the X values of our trace are not sorted (e.g., a phase plot), then linearPath() has to go through all of
+// Note #5: if the X values of our trace are not sorted (e.g. a phase plot), then linearPath() has to go through all of
 //          its points. So, we first select the points that keep our trace within PATH_LOD_TOLERANCE canvas pixels of
 //          what it would otherwise look like (along each axis) using our path level of detail (see
 //          pathLevelOfDetailUtils.ts), and only give them to linearPath(). For a smooth trace, this means a few
@@ -7641,29 +7641,29 @@ const linearPath = (
 //          look like (see simplifiedPathUtils.ts), since stroking a path costs about the same for each of its segments.
 // Note #7: selecting the points of a trace which X values are sorted using our level of detail (see Note #1) costs
 //          O(number of pixel columns), which is much more than what our path level of detail costs for a smooth trace
-//          (e.g., about 0.2 ms rather than 0.01 ms per trace in Chrome). So, if our trace was smooth the last time that
+//          (e.g. about 0.2 ms rather than 0.01 ms per trace in Chrome). So, if our trace was smooth the last time that
 //          we simplified its path (i.e. if its simplified path had at most SMOOTH_TRACE_RATIO times the number of
 //          points that it would otherwise have had, see Note #6 and simplifiedPathUtils.ts), then we only go through
 //          the points of our path level of detail that cover our visible points, if it has a level for our tolerance.
-//          We don't do this for a trace that is not smooth (e.g., noisy data), since our path level of detail would
-//          cost O(number of points) to find out that it can't reduce it (and again whenever its levels get rebuilt,
-//          e.g., while a simulation is running). Neither do we do this for a trace whose points have changed since we
-//          last built its path (other than its last point, see traceValues.ts), i.e. that has new points (e.g., while a
-//          simulation is running) or new values (e.g., when plotting new data with the same number of points), since
-//          our path level of detail would then have to process them (and be rebuilt for new values, or whenever the
-//          range of its values gets bigger), while our (column) level of detail only selects the points of the columns
-//          that they are in (see Note #6 of levelOfDetailUtils.ts).
-// Note #8: simplifying the path of a trace that is not smooth (e.g., noisy data) hardly reduces its number of segments
-//          while it costs some time (e.g., about 0.2 ms per noisy trace in Chrome), so we only simplify it every so
-//          often, so that we still find out whether it has become smooth (e.g., once zoomed in, see TraceSmoothness in
+//          We don't do this for a trace that is not smooth (e.g. noisy data), since our path level of detail would cost
+//          O(number of points) to find out that it can't reduce it (and again whenever its levels get rebuilt, e.g.
+//          while a simulation is running). Neither do we do this for a trace whose points have changed since we last
+//          built its path (other than its last point, see traceValues.ts), i.e. that has new points (e.g. while a
+//          simulation is running) or new values (e.g. when plotting new data with the same number of points), since our
+//          path level of detail would then have to process them (and be rebuilt for new values, or whenever the range
+//          of its values gets bigger), while our (column) level of detail only selects the points of the columns that
+//          they are in (see Note #6 of levelOfDetailUtils.ts).
+// Note #8: simplifying the path of a trace that is not smooth (e.g. noisy data) hardly reduces its number of segments
+//          while it costs some time (e.g. about 0.2 ms per noisy trace in Chrome), so we only simplify it every so
+//          often, so that we still find out whether it has become smooth (e.g. once zoomed in, see TraceSmoothness in
 //          simplifiedPathUtils.ts).
 // Note #9: the level of our path level of detail that we need (see Note #7) costs O(number of points) to build the
-//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g., about 0.1 s for a trace of
-//          10,000,000 points, i.e. about 1 s for ten such traces, which would freeze our plot (e.g., the first time
-//          that we pan it, or when zooming in needs a finer level). So, we build it in the background, bit by bit (see
+//          first time (see Note #5 and Note #9 of pathLevelOfDetailUtils.ts), e.g. about 0.1 s for a trace of
+//          10,000,000 points, i.e. about 1 s for ten such traces, which would freeze our plot (e.g. the first time that
+//          we pan it, or when zooming in needs a finer level). So, we build it in the background, bit by bit (see
 //          buildPathLevels()), and keep using our (column) level of detail until it is built. We stop building it if
-//          the points of our trace change in the meantime (e.g., while a simulation is running), since we would only
-//          use it once our trace gets drawn again with the same points.
+//          the points of our trace change in the meantime (e.g. while a simulation is running), since we would only use
+//          it once our trace gets drawn again with the same points.
 
 const PATH_LOD_TOLERANCE = 0.25; // In canvas pixels, i.e. our traces are off by at most about 0.35 canvas pixels.
 const SIMPLIFIED_PATH_TOLERANCE = 0.25; // In canvas pixels.
@@ -7680,7 +7680,7 @@ interface LinearPathPoints {
   usesPathLevel: boolean; // Whether our points are those of a path level built in the background (see Note #9 above).
 }
 
-// The choices that we made to get the points of a trace, which depend on what we knew of our trace at the time (e.g.,
+// The choices that we made to get the points of a trace, which depend on what we knew of our trace at the time (e.g.
 // whether it was smooth), so that we can get the very same points again (see TraceStroke).
 
 type LinearPathChoices = Pick<LinearPathPoints, 'simplify' | 'usesPathLevel'>;
@@ -7799,7 +7799,7 @@ const builtPathLevel = (
 
 const buildPathLevels = (): void => {
   // Build, bit by bit, the path levels that our traces need (see Note #9 above) for up to PATH_LEVEL_BUILD_TIME
-  // milliseconds, and then let the browser do something else (e.g., draw a frame) before carrying on, if needed.
+  // milliseconds, and then let the browser do something else (e.g. draw a frame) before carrying on, if needed.
 
   pathLevelBuildsTimeoutId = undefined;
 
@@ -7946,7 +7946,7 @@ const linearPathPoints = (
   // Update our level of detail, from the first point that may have changed.
   // Note: we do this however few points our trace has, since our level of detail is what tells us whether our X values
   //       are sorted, in which case we only go through our visible points (see below), i.e. panning and zooming a trace
-  //       that we are zoomed into doesn't cost O(number of points) (e.g., 30 noisy traces of 10,000 points of which 1%
+  //       that we are zoomed into doesn't cost O(number of points) (e.g. 30 noisy traces of 10,000 points of which 1%
   //       are visible get panned about 4.5 times faster in Chrome and 2.5 times faster in Firefox).
 
   const lod = updatedTraceLod(seriesIndex - 1, xValues, yValues, count);
@@ -8039,22 +8039,22 @@ const drawnMarkerPoints: number[] = [];
 // Firefox's accelerated Canvas 2D (i.e. DrawTargetWebgl) needs some help to draw our traces and markers quickly.
 // Note #1: Firefox only strokes a path on the GPU if it has no more than 4,000 points (see the
 //          gfx.canvas.accelerated.gpu-path-complexity preference) and if the GPU data of its stroke fits in its buffer,
-//          and otherwise rasterises it in software, which is very slow for a dense path (e.g., 135 ms rather than 6 ms
+//          and otherwise rasterises it in software, which is very slow for a dense path (e.g. 135 ms rather than 6 ms
 //          per frame for three noisy traces of 10,000 points). So, in Firefox, we split the path of a trace into paths
 //          of at most FIREFOX_MAX_PATH_POINTS points (see chunkedPathUtils.ts), i.e. well below 4,000 points so that
 //          the GPU data of their stroke also fits in its buffer.
 // Note #2: Firefox stops accelerating a canvas if, for more than 30% of its frames, more than 66% of its draws needed
 //          new GPU data (i.e. were "cache misses"), which is the case of every path that we stroke since our paths are
-//          new every time that our plot gets drawn (e.g., while panning or zooming). So, with many traces (e.g., 100
+//          new every time that our plot gets drawn (e.g. while panning or zooming). So, with many traces (e.g. 100
 //          noisy traces of 1,000 points), our canvas would stop being accelerated, i.e. would get drawn in software,
-//          which is many times slower (e.g., 630 ms rather than 20 ms per frame). To prevent this, we fill a
-//          transparent pixel for each path that we fill or stroke, which Firefox counts as a draw that needs no new GPU
-//          data, while it draws nothing.
+//          which is many times slower (e.g. 630 ms rather than 20 ms per frame). To prevent this, we fill a transparent
+//          pixel for each path that we fill or stroke, which Firefox counts as a draw that needs no new GPU data, while
+//          it draws nothing.
 // Note #3: Firefox caches the GPU data of a path regardless of where it gets drawn, only of its offset from its bounds
 //          (quantised to 1/16 of a pixel, see HashPath() and PathCacheEntry::MatchesPath() in DrawTargetWebgl.cpp). So,
 //          the markers of a trace, which all have the same path (see MarkerDrawer), only need new GPU data for the
 //          first few of them, i.e. we only fill a transparent pixel for at most FIREFOX_MAX_MARKER_CACHE_MISSES markers
-//          of a trace. Otherwise, a dense trace with markers (e.g., 100,000 markers) would need as many extra draws.
+//          of a trace. Otherwise, a dense trace with markers (e.g. 100,000 markers) would need as many extra draws.
 
 const FIREFOX_MAX_PATH_POINTS = 2000; // See Note #1 above.
 const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 offsets of 1/16 of a pixel.
@@ -8062,7 +8062,7 @@ const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 
 const isFirefox = typeof navigator !== 'undefined' && navigator.userAgent.includes('Firefox/');
 
 // Whether we dash our traces ourselves (see dashedPathUtils.ts) rather than have our browser do it, which we do unless
-// our browser is Safari (or any browser that uses WebKit, e.g., any browser on iOS), since it dashes a dense trace
+// our browser is Safari (or any browser that uses WebKit, e.g. any browser on iOS), since it dashes a dense trace
 // faster than it strokes our dashes, unlike Chrome and Firefox (see Note #1 of dashedPathUtils.ts).
 
 const isWebKit =
@@ -8302,15 +8302,15 @@ class TraceStroke extends Map<string, Path2D> {
   //          "stroke" an empty path with the colour of our trace, so that the stroke style of its context (which it
   //          caches) is that of our trace.
   // Note #2: uPlot builds the paths of our traces before it draws any of them and only builds them again when it has
-  //          to, i.e. not when our plot only needs to be redrawn (e.g., when a trace gets highlighted, see
-  //          highlightTrace()), in which case it strokes us again. The first time that we get stroked (e.g., whenever
+  //          to, i.e. not when our plot only needs to be redrawn (e.g. when a trace gets highlighted, see
+  //          highlightTrace()), in which case it strokes us again. The first time that we get stroked (e.g. whenever
   //          our plot gets panned or zoomed), we build and stroke our path on uPlot's context, i.e. without creating
   //          any Path2D object (see Note #4 of chunkedPathUtils.ts). The second time, we build it as Path2D objects,
-  //          which we keep, so that we only have to stroke them from then on (e.g., 0.1 ms rather than 7 ms for 30
-  //          noisy traces of 10,000 points in Chrome), i.e. hovering our legend items is as cheap as it can be.
+  //          which we keep, so that we only have to stroke them from then on (e.g. 0.1 ms rather than 7 ms for 30 noisy
+  //          traces of 10,000 points in Chrome), i.e. hovering our legend items is as cheap as it can be.
   // Note #3: the points that we go through and whether we simplify our path depend on what we know of our trace, which
   //          changes from one path to the next (see TraceSmoothness in simplifiedPathUtils.ts and Note #9 of our level
-  //          of detail), and a path that is built from other points is not quite the same (e.g., a dashed trace doesn't
+  //          of detail), and a path that is built from other points is not quite the same (e.g. a dashed trace doesn't
   //          have its dashes at the very same place). So, we build our path the second time using the choices that we
   //          made the first time, i.e. our trace looks the same for as long as uPlot doesn't build its path again.
 
@@ -8373,7 +8373,7 @@ const linearPaths: uPlot.Series.PathBuilder = (u: uPlot, seriesIndex: number, in
 //          and we only draw at most one marker per (CSS) pixel (see Note #3 of markerStyleUtils.ts).
 // Note #2: like Plotly, we draw our markers one by one, i.e. we fill and/or stroke a marker before the next one, so
 //          that a marker covers the ones that were drawn before it and transparent markers build up where they overlap.
-//          This is also much faster than filling many markers as one path (e.g., 0.2 s rather than 54 s for 100,000
+//          This is also much faster than filling many markers as one path (e.g. 0.2 s rather than 54 s for 100,000
 //          circles in Chrome), which gets slower the more shapes a path has.
 // Note #3: uPlot's markers path builder clips our markers to our plotting area extended by a marker's diameter on each
 //          side, i.e. our markers could be drawn over our axes, hence we use our own, which clips them to our plotting
@@ -8556,7 +8556,7 @@ const markerPaths: uPlot.Series.Points.PathBuilder = (u: uPlot, seriesIndex: num
 
 const forgetRemovedTraces = (nbOfTraces: number): void => {
   // Forget about the levels of detail, smoothness, hover searches, and drawn points of the traces that we don't have
-  // anymore (e.g., if our data now has fewer traces, or none at all), so that they don't keep using memory (and a
+  // anymore (e.g. if our data now has fewer traces, or none at all), so that they don't keep using memory (and a
   // reference to our old data).
   // Note: this gets called whenever our data gets updated (see plotData()).
 
@@ -8575,11 +8575,11 @@ const forgetRemovedTraces = (nbOfTraces: number): void => {
   }
 };
 
-// The last point of our visible traces when our data is live (e.g., while a simulation is running), which is shown
-// using an overlay (see PlotLivePointsWidget.vue).
-// Note: our live points are updated whenever our plot gets drawn (e.g., when our data gets updated, when we zoom
-//       in/out, or when a trace gets highlighted), and our exports are not affected (which is what we want since they
-//       are only a visual aid). The last point of a trace is its last point with finite X and Y values, if any.
+// The last point of our visible traces when our data is live (e.g. while a simulation is running), which is shown using
+// an overlay (see PlotLivePointsWidget.vue).
+// Note: our live points are updated whenever our plot gets drawn (e.g. when our data gets updated, when we zoom in/out,
+//       or when a trace gets highlighted), and our exports are not affected (which is what we want since they are only
+//       a visual aid). The last point of a trace is its last point with finite X and Y values, if any.
 
 const livePointsRef = vue.useTemplateRef<InstanceType<typeof PlotLivePointsWidget>>('livePointsRef');
 
@@ -8649,7 +8649,7 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 // Hover functionality, i.e. a tooltip that lists the value of each of our visible traces at the X value that is under
 // the mouse pointer (like Plotly's 'x unified' hover mode), with a vertical guide line at that X value and the
 // corresponding points of our traces highlighted.
-// Note #1: a trace which X values are not sorted (e.g., a phase plot) doesn't have one value per X value, so we use its
+// Note #1: a trace which X values are not sorted (e.g. a phase plot) doesn't have one value per X value, so we use its
 //          point that is closest to the mouse pointer instead (like Plotly's 'closest' hover mode).
 // Note #2: if our X axis is synchronised with other plots (see axisSyncers), then we show our hover guide and tooltip
 //          at the X value at which another plot of our group is hovered, if any (and we are not hovered ourselves), so
@@ -8664,15 +8664,15 @@ const setPlotSize = (u: uPlot, width: number, height: number): void => {
 //          another plot of our X axis synchronisation group is hovered, then we only show our hover tooltip if we are
 //          to (see syncHoverTooltip) and if some of our highlighted points are visible, i.e. within the visible part of
 //          our plotting area (see common.visibleBounds()), and we keep it within that visible part (as much as
-//          possible). Otherwise (e.g., if we are in a scrollable container and got partly or fully scrolled out of
+//          possible). Otherwise (e.g. if we are in a scrollable container and got partly or fully scrolled out of
 //          view), our hover tooltip could be shown at the edge of our window, on top of those of the other plots of our
 //          group that are not visible either. Our hover guide and points are still shown, though, since they get
 //          clipped with our plot.
 // Note #4: the hover tooltips of several plots may be shown at once (see Note #2), in which case they could overlap one
-//          another (e.g., the hover tooltip of a plot may extend over a plot next to it, where the hover tooltip of
-//          that plot is). So, like Plotly with its hover labels, we move them up or down, as little as possible, so
-//          that they don't (see tooltipUtils.layOutTooltips()). They are stacked in the order of what they point to
-//          (i.e. the mouse pointer or finger in the plot that is hovered and our guide line in the others, see
+//          another (e.g. the hover tooltip of a plot may extend over a plot next to it, where the hover tooltip of that
+//          plot is). So, like Plotly with its hover labels, we move them up or down, as little as possible, so that
+//          they don't (see tooltipUtils.layOutTooltips()). They are stacked in the order of what they point to (i.e.
+//          the mouse pointer or finger in the plot that is hovered and our guide line in the others, see
 //          tooltipUtils.hoverTooltipBox()), so that the hover tooltip of a plot that is above another plot is always
 //          above that of that other plot. The hover tooltip of the plot that is hovered moves as little as possible
 //          (since it follows the mouse pointer or finger), so the others move around it, unless there isn't enough room
@@ -8734,18 +8734,18 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 // Note #1: the setting is kept by our group rather than by each of its plots, so that a plot that joins our group
 //          behaves like the other plots of our group, whatever its syncHoverTooltip prop says (as for the range and the
 //          scale of our X axis), even if its parent set that prop when it got created (see Note #7).
-// Note #2: like for our legend (see legendEnabled), we tell our parent when our setting changes (e.g., because the user
+// Note #2: like for our legend (see legendEnabled), we tell our parent when our setting changes (e.g. because the user
 //          changed it or because we adopted that of a group that we joined), so that our syncHoverTooltip prop can say
-//          the same (e.g., using v-model:syncHoverTooltip), but only if our syncHoverTooltip prop doesn't already say
+//          the same (e.g. using v-model:syncHoverTooltip), but only if our syncHoverTooltip prop doesn't already say
 //          it, i.e. not if our parent already set it to our new setting.
 // Note #3: our syncHoverTooltip prop is only used when we get created and when it changes (see its watcher below), so
 //          our parent must keep it in sync with our setting (see Note #2) to be able to set it to the value that it
-//          already has (e.g., to hide our hover tooltip after we adopted the setting of a group that we joined while
-//          our prop was false). If our parent doesn't apply our update:syncHoverTooltip event (e.g., if it keeps our
-//          prop at true after the user or another plot of our group changed our setting to false), then our prop and
-//          our setting differ until our parent changes our prop, at which point we use it (as for our legend, see
+//          already has (e.g. to hide our hover tooltip after we adopted the setting of a group that we joined while our
+//          prop was false). If our parent doesn't apply our update:syncHoverTooltip event (e.g. if it keeps our prop at
+//          true after the user or another plot of our group changed our setting to false), then our prop and our
+//          setting differ until our parent changes our prop, at which point we use it (as for our legend, see
 //          legendEnabled).
-// Note #4: our parent may change our syncHoverTooltip and xAxisSync props at the same time (e.g., when restoring some
+// Note #4: our parent may change our syncHoverTooltip and xAxisSync props at the same time (e.g. when restoring some
 //          saved settings), in which case the watchers of both props get triggered in an order that depends on the
 //          order in which our props got set. Our props are all set by then, so if our syncHoverTooltip prop watcher
 //          sees that our xAxisSync prop is not the group that we are in (see xAxisSyncGroup), then it doesn't change
@@ -8760,7 +8760,7 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 //          what the user chose using the context menu of a plot of our previous group if our parent doesn't use
 //          v-model:syncHoverTooltip (see Note #3). With v-model:syncHoverTooltip, our syncHoverTooltip prop says the
 //          same as our setting anyway (see Note #2).
-// Note #6: our syncHoverTooltip prop may change to what our setting already is, i.e. what our group already has (e.g.,
+// Note #6: our syncHoverTooltip prop may change to what our setting already is, i.e. what our group already has (e.g.
 //          with v-model:syncHoverTooltip, our parent sets our prop to the setting that we told it about, see Note #2,
 //          after we got it from another plot of our group or the user changed it using our context menu). Giving it to
 //          our group again would have each of its plots give it to all the others when they all use
@@ -8769,7 +8769,7 @@ vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
 //          event (see Note #3), since, while we are in a group, our setting is always that of our group (see Note #1),
 //          i.e. comparing our new setting to ours is the same as comparing it to that of our group.
 // Note #7: we adopt the setting of the group that we join when we get created, even if our parent set our
-//          syncHoverTooltip prop (e.g., using v-model:syncHoverTooltip with a new ref that is true by default or using
+//          syncHoverTooltip prop (e.g. using v-model:syncHoverTooltip with a new ref that is true by default or using
 //          :syncHoverTooltip="false"), since our prop would otherwise override what the user chose for our group using
 //          the context menu of one of its plots. If we are the first plot of our group, then we give it our setting,
 //          i.e. what our prop says, and if our prop differs from the setting of our group, then we tell our parent
@@ -8782,7 +8782,7 @@ let hoverTooltipPropPending = false;
 
 const toggleSyncHoverTooltip = (): void => {
   // Show (or not) our hover tooltip when another plot of our group is hovered, and have the other plots of our group do
-  // the same, since the user most likely wants it for the whole group (e.g., to make hovering many plots less busy).
+  // the same, since the user most likely wants it for the whole group (e.g. to make hovering many plots less busy).
 
   hoverTooltipSynced.value = !hoverTooltipSynced.value;
 
@@ -8843,7 +8843,7 @@ const formatHoverValue = (axisKey: AxisKey, value: number): string => {
 };
 
 // The last search for the hovered point of each of our traces which X values are not sorted (see hoveredIndex()), so
-// that if we search again with the same mouse pointer, radius, and plotting area (e.g., while a simulation is running),
+// that if we search again with the same mouse pointer, radius, and plotting area (e.g. while a simulation is running),
 // and for a continuation of the same values (see traceValues.ts), then we only need to look at the new points.
 
 interface HoverSearch {
@@ -9265,13 +9265,13 @@ const flushHoverUpdate = (): void => {
 // Note #1: our hover tooltip is positioned using client coordinates and, if another plot of our X axis synchronisation
 //          group is hovered, kept within the visible part of our plotting area (see Note #3 of the hover functionality
 //          section), both of which are only computed in updateHover(). So, without this, our hover tooltip would remain
-//          where it was (e.g., if we got scrolled out of view while another plot of our group remained hovered).
+//          where it was (e.g. if we got scrolled out of view while another plot of our group remained hovered).
 // Note #2: a scroll event doesn't bubble, so we listen to it during its capture phase, so that we get told about the
 //          scrolling of any of our ancestors (and not just of our document). This also tells us about the scrolling of
-//          scrollers that are not our ancestors (e.g., an unrelated side panel or our legend), which usually doesn't
+//          scrollers that are not our ancestors (e.g. an unrelated side panel or our legend), which usually doesn't
 //          move us, so we don't want to update our hover (see updateHoverLayout()) for nothing in every plot that shows
-//          a hover (e.g., in all the plots of our group if one of them is hovered). Such a scroller may still move us,
-//          though (e.g., through a scroll-driven animation that transforms one of our ancestors, or through some code
+//          a hover (e.g. in all the plots of our group if one of them is hovered). Such a scroller may still move us,
+//          though (e.g. through a scroll-driven animation that transforms one of our ancestors, or through some code
 //          that moves us when it gets scrolled, as for a parallax effect or a frozen header). So, we only update our
 //          hover if we have moved since we last updated it (see hoverMainDivRect and onHoverLayoutScroll()), which we
 //          check in our animation frame callback (see Note #6 below), i.e. once the browser has updated its
@@ -9282,11 +9282,11 @@ const flushHoverUpdate = (): void => {
 //          otherwise leave uPlot's cursor where it was over our plotting area (see Note #4 below). So, we always update
 //          our hover if it follows a mouse pointer (or a pen), which only ever happens in one plot at a time.
 // Note #3: a resize of our container gets handled through our plot being resized (see onMounted()), but the window may
-//          get resized without our container being resized (e.g., the visible part of our plotting area may change).
+//          get resized without our container being resized (e.g. the visible part of our plotting area may change).
 //          Also, our container may get resized at the same time as the window, in which case we get told about the
 //          resize of the window (in our animation frame callback) before our resize observer tells us about that of our
 //          container (after layout). So, we resize our plot first, so that we don't check where the mouse pointer is
-//          against our old plotting area (e.g., we would otherwise move uPlot's cursor outside our new plotting area if
+//          against our old plotting area (e.g. we would otherwise move uPlot's cursor outside our new plotting area if
 //          the window got narrower). Our resize observer then has nothing left to do, which it can tell from our plot
 //          already having the size of our container (see onMounted()).
 // Note #4: if we are hovered by a mouse, then the mouse pointer remains where it was in client coordinates, unlike our
@@ -9299,36 +9299,36 @@ const flushHoverUpdate = (): void => {
 //          coordinates. A hover shown using a finger (or a pen that touched us), on the other hand, is meant to remain
 //          where it was in our plotting area (see the scrubbing section above), so we leave uPlot's cursor where it is
 //          then.
-// Note #5: we may not be in the document of the window that runs us (e.g., if we are in an iframe or in a window opened
+// Note #5: we may not be in the document of the window that runs us (e.g. if we are in an iframe or in a window opened
 //          using window.open()), so we track the scrolling and resizing of the window of our document rather than of
 //          the window that runs us (as placeHoverTooltip() uses the size of the window of the document of our hover
 //          tooltip rather than that of the window that runs us).
 // Note #6: a browser fires at most one scroll event per frame for a given scroller, but several scrollers may get
-//          scrolled in the same frame (e.g., nested ones, or ones that are not our ancestors, see Note #2), and the
+//          scrolled in the same frame (e.g. nested ones, or ones that are not our ancestors, see Note #2), and the
 //          window may also get resized then. Their events are all fired once the scrolling of that frame has been done,
 //          so only the first of them would move our hover, and the others would just read the layout of our page again
 //          (see updateHoverLayout()). So, we update our hover once per frame (as queueHoverUpdate() does), rather than
 //          for every event.
-// Note #7: we update our hover in an animation frame callback, so if we were to queue a hover update (e.g., through our
+// Note #7: we update our hover in an animation frame callback, so if we were to queue a hover update (e.g. through our
 //          setCursor hook when we move uPlot's cursor, or through our draw hook when we resize our plot), then it would
 //          only be done on the next animation frame (see common.requestFrame()), i.e. our hover would lag one frame
 //          behind the scrolling or the resizing, and would visibly jitter during a smooth scroll. So, we update our
 //          hover straight away instead (see flushHoverUpdate()).
 // Note #8: we can't work out where the mouse pointer (or the pen) is from our hover, since its client coordinates are
 //          derived from uPlot's cursor and from where our plotting area was when updateHover() was last called. Indeed,
-//          a hover update that was queued earlier (e.g., by our draw hook for a live trace or an animated zoom) may get
+//          a hover update that was queued earlier (e.g. by our draw hook for a live trace or an animated zoom) may get
 //          done in the same frame as, but before, our animation frame callback, in which case our hover would combine
 //          our new plotting area with uPlot's old cursor, i.e. it would follow our plotting area. So, we keep track of
 //          where the mouse pointer (or the pen) is using its pointer events instead (see pointerClient), and we also
 //          listen to them on the window of our document, so that we still get told about them if the mouse pointer
-//          leaves our panel while dragging (e.g., to zoom).
-// Note #9: a scroll event is not composed, so the scroll event of a scroller that is in a shadow tree (e.g., that of a
+//          leaves our panel while dragging (e.g. to zoom).
+// Note #9: a scroll event is not composed, so the scroll event of a scroller that is in a shadow tree (e.g. that of a
 //          web component into which we are slotted and which scrolls its contents) doesn't get out of its shadow root,
 //          i.e. it never gets to the window of our document (see Note #2 above). So, we also listen to it on each of
 //          the shadow roots in which we are laid out (see common.layoutShadowRoots()) while we show a hover. Those
-//          shadow roots may, however, change while we show a hover (e.g., if we get slotted into another web component
+//          shadow roots may, however, change while we show a hover (e.g. if we get slotted into another web component
 //          or moved into one). So, we track them again whenever we update our hover (see updateHover()), as well as
-//          whenever one of the slots of the shadow roots that we track has its assigned nodes changed (e.g., because we
+//          whenever one of the slots of the shadow roots that we track has its assigned nodes changed (e.g. because we
 //          left it). Indeed, if we got re-slotted, then the slot that we left fires a slotchange event, which, like a
 //          scroll event, is not composed, so we listen to it on those shadow roots too. We then also update our hover
 //          if we have moved (see onHoverLayoutSlotChange()).
@@ -9524,7 +9524,7 @@ vue.watch(
 );
 
 // Logarithmic axes.
-// Note: rather than use a logarithmic scale for a logarithmic axis (in which case all our range computations, e.g., to
+// Note: rather than use a logarithmic scale for a logarithmic axis (in which case all our range computations, e.g. to
 //       autorange, zoom, pan, or pinch, would have to be done in logarithmic space), we plot the decimal logarithm of
 //       its values (with a non-positive value becoming NaN, i.e. not being plotted), so that everything remains linear.
 //       So, the range of a logarithmic axis is the decimal logarithm of its actual range, and only what we are given
@@ -9550,17 +9550,17 @@ const actualValue = (axisKey: AxisKey, value: number): number => {
 
 // The values that we plot for our traces, i.e. their actual values or, along a logarithmic axis, their decimal
 // logarithm, as well as the statistics of those values (i.e. their range).
-// Note #1: our data gets updated whenever new data is given to us (e.g., many times a second while a simulation is
+// Note #1: our data gets updated whenever new data is given to us (e.g. many times a second while a simulation is
 //          running), typically with a few more values each time, so we process our values incrementally (see
 //          traceValues.ts), i.e. updating a trace with N new values costs O(N) rather than O(number of values).
-// Note #2: our traces may share their values (e.g., their X values), so we keep track of the values that we plot per
+// Note #2: our traces may share their values (e.g. their X values), so we keep track of the values that we plot per
 //          array of actual values (identified by its buffer, offset, and length) rather than per trace. This means that
 //          shared values only get processed once and that their logarithm only gets computed (and stored) once. An
 //          array that is a continuation of one that we processed the last time our data got updated (see
-//          traceValues.ts) carries on from it, unless another array has already done so (e.g., if two of our traces
-//          have values of different lengths from the same buffer and offset), in which case it gets processed from
-//          scratch, so that each array gets what it should. Also, we only keep track of the arrays that we are
-//          plotting, so that we don't keep the logarithm of values that we don't plot anymore.
+//          traceValues.ts) carries on from it, unless another array has already done so (e.g. if two of our traces have
+//          values of different lengths from the same buffer and offset), in which case it gets processed from scratch,
+//          so that each array gets what it should. Also, we only keep track of the arrays that we are plotting, so that
+//          we don't keep the logarithm of values that we don't plot anymore.
 
 interface PlottedAxisValues {
   source: Float64Array | undefined; // The actual values that we last processed.
@@ -9699,9 +9699,9 @@ const createPlot = (width: number, height: number): void => {
       stroke: (_plot: uPlot, seriesIndex: number) => seriesColor(seriesIndex),
       width: seriesLineWidth(i + 1),
       // Note: uPlot shifts the path of a trace by up to half a canvas pixel if its line width is not an even number of
-      //       canvas pixels (e.g., by half a canvas pixel with a device pixel ratio of 1.5), since its own path
-      //       builders round the position of points to whole canvas pixels. Our path builders don't (and neither do our
-      //       hover, live points, markers, and exports), so we don't want our traces to be shifted.
+      //       canvas pixels (e.g. by half a canvas pixel with a device pixel ratio of 1.5), since its own path builders
+      //       round the position of points to whole canvas pixels. Our path builders don't (and neither do our hover,
+      //       live points, markers, and exports), so we don't want our traces to be shifted.
       pxAlign: 0,
       paths: linearPaths,
       points: {
@@ -9722,8 +9722,8 @@ const createPlot = (width: number, height: number): void => {
   // Note #1: uPlot uses the stroke of an axis for its tick labels and title, which we draw ourselves (see
   //          drawTickLabels() and our template), so it never gets to draw anything with it.
   // Note #2: our grid colour is resolved whenever our plot gets drawn, like our other colours (see
-  //          resolveCanvasColors()), so that it follows the CSS variables of our theme (e.g., if they get changed on
-  //          one of our ancestors).
+  //          resolveCanvasColors()), so that it follows the CSS variables of our theme (e.g. if they get changed on one
+  //          of our ancestors).
   // Note #3: whether the grid lines of an axis are shown is set for each axis (see gridAxes), and updated whenever it
   //          changes (see the watcher of gridAxes below).
 
@@ -9752,7 +9752,7 @@ const createPlot = (width: number, height: number): void => {
           // Keep track of the margins that our plot is being laid out with (see onSharedMarginsChanged()).
           // Note: uPlot asks for our padding whenever it lays out our plot, which it does once it has sized our axes
           //       (see convergeSize() in uPlot), i.e. once we know our natural Y axis size (see yAxisSize()), and not
-          //       whenever it draws our plot (e.g., when a trace gets highlighted, see highlightTrace()), which is why
+          //       whenever it draws our plot (e.g. when a trace gets highlighted, see highlightTrace()), which is why
           //       we don't do this in our draw hook. Otherwise, our plot could be drawn (without being laid out) after
           //       our shared margins have changed and before we get to relayout it, in which case we would wrongly
           //       think that it has been laid out with them.
@@ -9783,7 +9783,7 @@ const createPlot = (width: number, height: number): void => {
           setScale: false,
           // Note: uPlot stops the propagation of a click on our plotting area if it thinks that it ends a drag, which
           //       it determines using the position of the last mouse press that it handled. However, we handle mouse
-          //       presses ourselves, so uPlot would think that most clicks end a drag and stop their propagation (e.g.,
+          //       presses ourselves, so uPlot would think that most clicks end a drag and stop their propagation (e.g.
           //       preventing our context menu from being hidden when clicking on our plotting area), hence we let them
           //       propagate.
           click: () => {}
@@ -9803,7 +9803,7 @@ const createPlot = (width: number, height: number): void => {
           range: scaleRange('y')
         }
       },
-      // Note: our axis titles may contain some basic HTML (e.g., "<i>I<sub>K,r</sub></i>") while uPlot can only render
+      // Note: our axis titles may contain some basic HTML (e.g. "<i>I<sub>K,r</sub></i>") while uPlot can only render
       //       plain text, so we render them ourselves (see our template), where uPlot would have rendered them. We
       //       still give uPlot an empty label for an axis that has a title, so that it reserves some space for it.
       axes: [
@@ -9843,9 +9843,9 @@ const createPlot = (width: number, height: number): void => {
             updateRangesAsync();
 
             // Update our hover tooltip if we have one, if the mouse pointer is over our plotting area, or if another
-            // plot of our X axis synchronisation group is hovered, since our plot may have changed (e.g., our data got
-            // updated or we zoomed in/out), i.e. our tooltip may have to change, disappear, or appear (e.g., when a
-            // live trace reaches the mouse pointer or the X value at which another plot of our group is hovered).
+            // plot of our X axis synchronisation group is hovered, since our plot may have changed (e.g. our data got
+            // updated or we zoomed in/out), i.e. our tooltip may have to change, disappear, or appear (e.g. when a live
+            // trace reaches the mouse pointer or the X value at which another plot of our group is hovered).
 
             if (hover.value || groupHover || (u.cursor.left ?? -1) >= 0) {
               queueHoverUpdate();
@@ -9856,7 +9856,7 @@ const createPlot = (width: number, height: number): void => {
         drawAxes: [drawZeroLines, drawTickLabels],
         setSize: [
           (u: uPlot) => {
-            // Make sure that our plotting area is at least one pixel wide and high (e.g., if our container is narrower
+            // Make sure that our plotting area is at least one pixel wide and high (e.g. if our container is narrower
             // than our Y axis).
             // Note: uPlot doesn't prevent its plotting area from having a negative size, in which case it would render
             //       our plot mirrored. This hook gets called after our plotting area has been laid out and before our
@@ -9893,7 +9893,7 @@ const createPlot = (width: number, height: number): void => {
             // Note #2: we check that our plot is still the same one as when this hook was called since it could have
             //          been destroyed (and possibly replaced) in the meantime.
             // Note #3: we check again whether our plot needs to be enlarged, and by how much, since it may have been
-            //          laid out again in the meantime, possibly at the same size (e.g., when our container gets resized
+            //          laid out again in the meantime, possibly at the same size (e.g. when our container gets resized
             //          while our legend still has its old extent, and our legend's size observer then gets our plot to
             //          be laid out again at the size of our container, but with the new extent of our legend, see
             //          relayoutPlot()). Otherwise, we would enlarge our plot for a layout that no longer applies, and
@@ -9933,9 +9933,9 @@ const createPlot = (width: number, height: number): void => {
 };
 
 const updatePlot = (): void => {
-  // Make sure that we haven't been unmounted (e.g., if this was scheduled using vue.nextTick() just before we got
-  // unmounted) and that we can be shown (e.g., we can't if we are in a hidden file tab, in which case we will be
-  // updated once we can be shown, see resize()).
+  // Make sure that we haven't been unmounted (e.g. if this was scheduled using vue.nextTick() just before we got
+  // unmounted) and that we can be shown (e.g. we can't if we are in a hidden file tab, in which case we will be updated
+  // once we can be shown, see resize()).
 
   const mainDiv = mainDivRef.value;
 
@@ -9987,10 +9987,10 @@ const updatePlot = (): void => {
   const signature = `${props.data.traces.length}::${titles}::${plotTitlePosition.value ?? ''}::${isDarkMode.value}::${logAxes.value.x}::${logAxes.value.y}`;
   const legendExtentChanged = updateLegendExtent();
 
-  // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g., with live
+  // Check whether the labels of an axis have changed, i.e. whether they are new or have been added to (e.g. with live
   // data), in which case they are sorted again (see sortedAxisLabels()).
   // Note: our ticks (see axisSplits()) and hover tooltip (see formatHoverValue()) use the labels that we keep here
-  //       rather than those of our data, so that they always agree, even if our data gets changed in place (e.g.,
+  //       rather than those of our data, so that they always agree, even if our data gets changed in place (e.g.
   //       data.xAxis.labels = newLabels) rather than replaced, which we don't notice (see the watcher of our data
   //       below).
 
@@ -10009,7 +10009,7 @@ const updatePlot = (): void => {
     createPlot(width, height);
   } else {
     // We already have a plot and its signature hasn't changed, so update the visibility and the line width of its
-    // series (since our traces may be different ones, e.g., when runs get tracked in interactive mode), its data, and
+    // series (since our traces may be different ones, e.g. when runs get tracked in interactive mode), its data, and
     // its size (or layout, if the extent of our legend has changed since it is part of one of our margins), if needed.
 
     const currentPlot = plot;
@@ -10030,8 +10030,8 @@ const updatePlot = (): void => {
         currentPlot.setSize({ width, height });
       }
 
-      // Recompute our ticks if the labels of an axis have changed, since they may not otherwise get recomputed (e.g.,
-      // if the range of the axis hasn't changed).
+      // Recompute our ticks if the labels of an axis have changed, since they may not otherwise get recomputed (e.g. if
+      // the range of the axis hasn't changed).
       // Note: we are in a batch, so this doesn't recompute our ticks and the size of our axes straight away, but only
       //       tells uPlot to do it when it commits our batch, i.e. only once, along with whatever our new data and size
       //       need. Our draw hook then updates our hover (see createPlot()), so that our hover tooltip shows the label
@@ -10044,7 +10044,7 @@ const updatePlot = (): void => {
   }
 };
 
-// Size tracking of an element, which may get (re)created or removed (e.g., our legend, see its v-if), hence we watch it
+// Size tracking of an element, which may get (re)created or removed (e.g. our legend, see its v-if), hence we watch it
 // and (re)observe it whenever it changes. Return a method to stop tracking the size of the element.
 
 const trackElementSize = (element: vue.WatchSource<HTMLElement | null>, callback: () => void): (() => void) => {
@@ -10090,7 +10090,7 @@ vue.onMounted(() => {
 
   // Start tracking the size of our legend so that we can update the layout of our plot when its extent changes since it
   // is part of one of our margins.
-  // Note: its extent can change without our data changing, e.g., when our legend becomes scrollable (or stops being
+  // Note: its extent can change without our data changing, e.g. when our legend becomes scrollable (or stops being
   //       scrollable) as a result of our plot being resized, in which case it may get a (classic) scrollbar, or when
   //       our legend is above or below our plot and our container gets wider or narrower, in which case its items may
   //       wrap onto more or fewer rows.
@@ -10201,7 +10201,7 @@ vue.watch(
 );
 
 // Update our plot when our plot title gets shown, hidden, or moved, so that it gets (or stops getting) some space.
-// Note: our data may be mutated rather than replaced (e.g., data.title = 'Foo'), in which case our template would show
+// Note: our data may be mutated rather than replaced (e.g. data.title = 'Foo'), in which case our template would show
 //       our plot title right away, but the above watcher wouldn't get triggered, so our plot title would overlap our
 //       plotting area or tick labels. Changing the text of our plot title, though, doesn't change the space that it
 //       takes (see plotTitleSize()), so there is nothing to do then.
@@ -10257,9 +10257,9 @@ vue.watch(gridAxes, () => {
   plot?.redraw(false);
 });
 
-// Emit the settings of our axes whenever they change (see the axesUpdated event), e.g., so that a consumer can keep its
+// Emit the settings of our axes whenever they change (see the axesUpdated event), e.g. so that a consumer can keep its
 // data in sync with them if the user changed them using our context menu.
-// Note: our settings may get set to the same values (e.g., when an axis is made logarithmic, see setLogAxis()), so we
+// Note: our settings may get set to the same values (e.g. when an axis is made logarithmic, see setLogAxis()), so we
 //       only emit them if they have actually changed.
 
 const axesSettings = (): PlotAxesSettings => {
@@ -10369,7 +10369,7 @@ vue.watch(
 // our context menu, or of the size of our container (see legendShown), or when it gets moved (see
 // currentLegendPosition).
 // Note: our legend's size observer doesn't get told when our legend gets removed, so we need to do it ourselves. It
-//       doesn't get told either when our legend gets moved without its size changing (e.g., from the right of our plot
+//       doesn't get told either when our legend gets moved without its size changing (e.g. from the right of our plot
 //       to its left).
 
 vue.watch([legendShown, currentLegendPosition], () => {
@@ -10380,14 +10380,14 @@ vue.watch([legendShown, currentLegendPosition], () => {
 
 // Give the keyboard focus back to the legend item that has it, if any, when our legend gets moved before or after our
 // plot (see legendAnchorRef), since our legend then gets removed from where it is and inserted where it goes, which
-// makes it lose the keyboard focus (e.g., if our legendPosition prop changes from 'right' to 'left').
+// makes it lose the keyboard focus (e.g. if our legendPosition prop changes from 'right' to 'left').
 // Note #1: our watcher runs before Vue moves our legend (see the flush option of vue.watch()), so that we can tell
 //          which legend item has the keyboard focus, and whether it shows it (see onLegendFocus()), which it then does
 //          again (in browsers that support the focusVisible option of focus()).
 // Note #2: we don't give the keyboard focus back if it has gone somewhere else in the meantime (i.e. somewhere else
-//          than <body>), nor if our legend item has been removed (e.g., if our legend has been hidden at the same
-//          time). If our legend gets moved using our context menu, then the keyboard focus is in our context menu
-//          rather than in our legend, and it gets given back to our legend item when our context menu gets hidden (see
+//          than <body>), nor if our legend item has been removed (e.g. if our legend has been hidden at the same time).
+//          If our legend gets moved using our context menu, then the keyboard focus is in our context menu rather than
+//          in our legend, and it gets given back to our legend item when our context menu gets hidden (see
 //          onContextMenuHide()).
 
 vue.watch(legendBeforePlot, () => {
@@ -10503,15 +10503,15 @@ vue.watch(
   /**
    * Note #1: our axis titles and plot title can't be longer than our plotting area (see our template and
    *          plotTitleStyle()), so if one of them is too long, then it gets truncated with an ellipsis.
-   * Note #2: we hide (rather than clip) the overflow of a title on both axes, since some browsers (e.g., Safari) don't
-   *          add an ellipsis to a vertical title (e.g., our Y axis title) if its overflow is only clipped along its
+   * Note #2: we hide (rather than clip) the overflow of a title on both axes, since some browsers (e.g. Safari) don't
+   *          add an ellipsis to a vertical title (e.g. our Y axis title) if its overflow is only clipped along its
    *          length. (We can't hide it along its length and leave it visible across, since it would then be scrollable
    *          across, and we can't clip it along its length and hide it across, since it would then be hidden on both
    *          axes anyway.)
    * Note #3: a title is hidden at its padding box, so we give it some padding along its length, so that the ink of its
-   *          first and last glyphs can stick out of its content box (e.g., the overhang of italic text), and across, so
-   *          that the ink of its glyphs can stick out of its line (e.g., the descenders and accents of its glyphs,
-   *          since its line height is 1). We cancel the latter padding with a negative margin, so that our titles are
+   *          first and last glyphs can stick out of its content box (e.g. the overhang of italic text), and across, so
+   *          that the ink of its glyphs can stick out of its line (e.g. the descenders and accents of its glyphs, since
+   *          its line height is 1). We cancel the latter padding with a negative margin, so that our titles are
    *          positioned as if they had no padding across. (The export of a title is clipped along its length like on
    *          screen, but not across, see svgTitle().)
    */
@@ -10692,7 +10692,7 @@ vue.watch(
   }
 
   /**
-   * Note: with a coarse pointer (e.g., a finger), our legend items are taller, so that they are easier to touch.
+   * Note: with a coarse pointer (e.g. a finger), our legend items are taller, so that they are easier to touch.
    */
 
   @media (any-pointer: coarse) {
@@ -10733,7 +10733,7 @@ vue.watch(
    *          be used by the browser to scroll (but not zoom) the page (see Note #4 of the pointer interaction section),
    *          unless it is a pen that the browser doesn't turn into touch events (see penPointer).
    * Note #2: on our plotting area, our axes, and our legend, a long press is for us to handle (see the long presses
-   *          section), i.e. not for the browser to show its callout (e.g., on iOS) or to select some text.
+   *          section), i.e. not for the browser to show its callout (e.g. on iOS) or to select some text.
    * Note #3: on our legend, a finger can scroll our legend (and the page), but a double-tap isolates a trace rather
    *          than zooms the page.
    */
@@ -10796,8 +10796,8 @@ vue.watch(
   }
 
   /**
-   * Focus ring of our plot, which is drawn on top of everything (e.g., our legend) and inside our panel (since our
-   * panel would otherwise clip it).
+   * Focus ring of our plot, which is drawn on top of everything (e.g. our legend) and inside our panel (since our panel
+   * would otherwise clip it).
    */
 
   .plot-panel:has(> .plot-area:focus-visible)::after {

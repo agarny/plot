@@ -64,9 +64,9 @@ let colorContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D |
 
 const canvasColorContext = (): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
   // Return a canvas context with which to check colours (see isValidColor()), if we can create one, using an offscreen
-  // canvas or, if we can't (e.g., if offscreen canvases have no 2D context, like in some older browsers), a canvas
+  // canvas or, if we can't (e.g. if offscreen canvases have no 2D context, like in some older browsers), a canvas
   // element.
-  // Note: we only try to create our canvas context once, so that we don't keep trying when we can't (e.g., when we are
+  // Note: we only try to create our canvas context once, so that we don't keep trying when we can't (e.g. when we are
   //       not in a browser, like when testing).
 
   if (colorContext === undefined) {
@@ -78,15 +78,15 @@ const canvasColorContext = (): CanvasRenderingContext2D | OffscreenCanvasRenderi
   return colorContext;
 };
 
-const MAX_COLOR_VALIDITIES = 1000; // So that our cache doesn't keep growing (e.g., if colours keep changing).
+const MAX_COLOR_VALIDITIES = 1000; // So that our cache doesn't keep growing (e.g. if colours keep changing).
 
 const colorValidities = new Map<string, boolean>();
 // Note: we cache whether a colour is valid, since our line and marker styles get resolved every time our data gets
-//       updated (e.g., every frame while a simulation is running), while their colours rarely change.
+//       updated (e.g. every frame while a simulation is running), while their colours rarely change.
 
 export const resetColorContext = (): void => {
   // Forget about our canvas context and the colours that we have checked with it, so that we try to create it again
-  // (e.g., when testing with a fake canvas).
+  // (e.g. when testing with a fake canvas).
 
   colorContext = undefined;
 
@@ -95,8 +95,8 @@ export const resetColorContext = (): void => {
 
 export const isValidColor = (value: unknown): value is string => {
   // Return whether the given value is a colour that a canvas understands, i.e. that we can draw with. Otherwise, a
-  // canvas would ignore it and draw with whatever colour it was using (e.g., that of the previous trace), while our SVG
-  // export would use another one (e.g., black).
+  // canvas would ignore it and draw with whatever colour it was using (e.g. that of the previous trace), while our SVG
+  // export would use another one (e.g. black).
   // Note #1: a canvas ignores a colour that it doesn't understand, so we assign our colour to a canvas that uses two
   //          different colours. If our colour is understood, then the canvas uses it both times, otherwise it keeps
   //          using those two different colours. If we can't create a canvas, then we accept any non-empty colour.
@@ -141,7 +141,7 @@ export const isValidColor = (value: unknown): value is string => {
 export const resolvedLineStyle = (style: LineStyle | undefined, index: number): ResolvedLineStyle => {
   // Return the given line style of the trace with the given index (in our traces), with a default type (i.e. solid),
   // colour (see defaultLineColor()), and thickness for what it doesn't specify or what it specifies but is not valid
-  // (e.g., an unknown type, an empty or unknown colour, or a non-positive thickness).
+  // (e.g. an unknown type, an empty or unknown colour, or a non-positive thickness).
 
   const type = style?.type;
   const color = style?.color;
@@ -157,7 +157,7 @@ export const resolvedLineStyle = (style: LineStyle | undefined, index: number): 
 
 export const dashPattern = (type: LineType, thickness: number, scale: number = 1): number[] => {
   // Return the dash pattern of a line of the given type and thickness (in CSS pixels), in CSS pixels times the given
-  // scale (e.g., our device pixel ratio), or an empty pattern if the line is not dashed (see Note #1 above).
+  // scale (e.g. our device pixel ratio), or an empty pattern if the line is not dashed (see Note #1 above).
 
   const unit = Math.max(thickness, MIN_DASH_UNIT) * scale;
 
@@ -262,7 +262,7 @@ export const legendLine = (type: LineType, thickness: number): LegendLine | unde
 // Colours with some transparency.
 
 const alphaValue = (alpha: string): number => {
-  // Return the given alpha value (e.g., '0.5' or '50%') as an opacity between 0 and 1 (or 1 if it is not valid).
+  // Return the given alpha value (e.g. '0.5' or '50%') as an opacity between 0 and 1 (or 1 if it is not valid).
 
   const trimmedAlpha = alpha.trim();
   const value = Number.parseFloat(trimmedAlpha);
@@ -276,8 +276,8 @@ const alphaValue = (alpha: string): number => {
 
 export const colorOpacity = (color: string): [color: string, opacity: number] => {
   // Return the given CSS colour without its transparency, and its opacity, so that it can be used where a colour can't
-  // be transparent (e.g., in SVG 1.1, which has no #RRGGBBAA or rgba() colours, but has opacity attributes). A colour
-  // without any transparency (e.g., a named colour) is returned as is, with an opacity of 1.
+  // be transparent (e.g. in SVG 1.1, which has no #RRGGBBAA or rgba() colours, but has opacity attributes). A colour
+  // without any transparency (e.g. a named colour) is returned as is, with an opacity of 1.
 
   const trimmedColor = color.trim();
 
@@ -291,7 +291,7 @@ export const colorOpacity = (color: string): [color: string, opacity: number] =>
     return [`#${digits.slice(0, 6)}`, Number.parseInt(digits.slice(6), 16) / 255];
   }
 
-  // rgb() and rgba() colours, with commas (e.g., 'rgba(31, 119, 180, 0.5)', which is how a canvas serialises a colour
+  // rgb() and rgba() colours, with commas (e.g. 'rgba(31, 119, 180, 0.5)', which is how a canvas serialises a colour
   // with some transparency).
 
   const rgba = /^rgba?\(\s*([^,()]+),\s*([^,()]+),\s*([^,()]+),\s*([^,()]+)\)$/i.exec(trimmedColor);
@@ -300,7 +300,7 @@ export const colorOpacity = (color: string): [color: string, opacity: number] =>
     return [`rgb(${rgba[1]?.trim()}, ${rgba[2]?.trim()}, ${rgba[3]?.trim()})`, alphaValue(rgba[4] ?? '')];
   }
 
-  // Colours with a slash and an alpha value (e.g., 'rgb(31 119 180 / 50%)' or 'oklch(0.6 0.1 240 / 0.5)').
+  // Colours with a slash and an alpha value (e.g. 'rgb(31 119 180 / 50%)' or 'oklch(0.6 0.1 240 / 0.5)').
 
   const slash = /^([a-z-]+\([^/()]*?)\s*\/\s*([^/()]+)\)$/i.exec(trimmedColor);
 

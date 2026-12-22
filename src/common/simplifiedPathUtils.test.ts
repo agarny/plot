@@ -375,6 +375,7 @@ describe('SimplifiedPath', () => {
 
 describe('TraceSmoothness', () => {
   const SMOOTH_TRACE_RATIO = 0.25;
+
   const zigZag: Command[] = Array.from({ length: 100 }, (_value, i) => [i ? 'L' : 'M', i, 10 * (i % 2)]);
 
   const simplifiedPath = (commands: Command[], tolerance: number = 0.25): SimplifiedPath => {
@@ -453,7 +454,7 @@ describe('TraceSmoothness', () => {
   });
 
   it('keeps its smoothness if a path was given no points to simplify', () => {
-    // Note: a path that doesn't simplify our trace (i.e. with a tolerance of zero) or that is given no points (e.g., if
+    // Note: a path that doesn't simplify our trace (i.e. with a tolerance of zero) or that is given no points (e.g. if
     //       our trace cannot be seen) can't tell whether our trace is smooth.
 
     const smoothness = new TraceSmoothness();

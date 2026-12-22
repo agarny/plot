@@ -1,28 +1,28 @@
 // A path that simplifies the polylines that get added to it before adding them to another path, so that they get drawn
 // within a given tolerance of what they would otherwise look like, but using fewer segments (see PlotWidget.vue).
-// Note #1: stroking a trace costs about the same for each of its segments (e.g., because of its round joins), whatever
+// Note #1: stroking a trace costs about the same for each of its segments (e.g. because of its round joins), whatever
 //          their length. Our path builder (see linearPath() in PlotWidget.vue) draws up to four points per pixel
 //          column, so a smooth trace that spans our plotting area gets drawn using thousands of segments, even though a
-//          few hundred of them would make it look the same (e.g., within a quarter of a canvas pixel). So, we simplify
+//          few hundred of them would make it look the same (e.g. within a quarter of a canvas pixel). So, we simplify
 //          the polylines of a trace in pixels, as they get drawn, which costs O(number of points) and needs no memory.
 // Note #2: we use the same algorithm as our path level of detail (see Note #2 and Note #3 of
 //          pathLevelOfDetailUtils.ts), i.e. consecutive points are replaced with a segment, from the first to the last
 //          of them, as long as all of them are within our tolerance of that segment. This means that the first and last
 //          points of a polyline are always kept, as is any point that a polyline doesn't go (nearly) straight through
-//          (e.g., a peak of noisy data, which is therefore drawn as is).
+//          (e.g. a peak of noisy data, which is therefore drawn as is).
 // Note #3: a polyline gets added to our path as soon as it starts (i.e. using moveTo()), but the end of its last
 //          segment only gets added once we know that it is its last point, i.e. once another polyline starts or once
 //          end() gets called, which must therefore be called once all of our polylines have been added.
 // Note #4: with a tolerance of zero, our polylines get added to our path as they are. This allows PlotWidget.vue to
 //          always give a SimplifiedPath to its path builder, whether or not it simplifies a trace, so that the calls
 //          that its path builder makes for (almost) every point of a trace always go to the same kind of object, which
-//          JavaScript engines handle faster (e.g., noisy traces get drawn up to about 20% faster in Chrome).
+//          JavaScript engines handle faster (e.g. noisy traces get drawn up to about 20% faster in Chrome).
 // Note #5: we may be given a maximum number of points, in which case we stop simplifying our polylines (and add the
 //          rest of their points as they are) as soon as we have added more points than that to our path. This allows
-//          PlotWidget.vue to find out cheaply that a trace is not worth simplifying (e.g., noisy data, for which we
+//          PlotWidget.vue to find out cheaply that a trace is not worth simplifying (e.g. noisy data, for which we
 //          would otherwise add nearly all of its points, after having spent time trying to simplify it).
 // Note #6: whether simplifying our polylines was worth it is a matter of how many of the points that we were given we
-//          added to our path (see reducedTo()), not how many points the polylines of a trace could have had (e.g., a
+//          added to our path (see reducedTo()), not how many points the polylines of a trace could have had (e.g. a
 //          path builder skips the points of a trace that cannot be seen, so a noisy trace that is zoomed in would
 //          otherwise look worth simplifying).
 
@@ -83,7 +83,7 @@ export class SimplifiedPath implements ChunkablePath {
     // Add the given point as is if we don't simplify our polylines (see Note #4 and Note #5 above) and have a polyline
     // in progress, and simplify it otherwise.
     // Note: this is all that we do for (almost) every point of a trace that we don't simplify, so we keep it small,
-    //       which makes it much cheaper to call (e.g., panning 100 noisy traces of 1,000 points is about 15% faster in
+    //       which makes it much cheaper to call (e.g. panning 100 noisy traces of 1,000 points is about 15% faster in
     //       Chrome than if our point was added by simplifiedLineTo()).
 
     if (this.simplifies || !this.hasPolyline) {
@@ -219,10 +219,10 @@ export class SimplifiedPath implements ChunkablePath {
 
 // The smoothness of a trace, i.e. whether its path was worth simplifying the last time that we simplified it (see Note
 // #7 of our level of detail in PlotWidget.vue).
-// Note: simplifying the path of a trace that is not smooth (e.g., noisy data) hardly reduces its number of segments
+// Note: simplifying the path of a trace that is not smooth (e.g. noisy data) hardly reduces its number of segments
 //       while it costs some time, so we only simplify the path of a trace that was not smooth once every
 //       SMOOTHNESS_CHECK_INTERVAL times that it gets built, so that we still find out whether it has become smooth
-//       (e.g., once zoomed in). Even then, we stop simplifying it as soon as we know that it is not smooth (see Note #5
+//       (e.g. once zoomed in). Even then, we stop simplifying it as soon as we know that it is not smooth (see Note #5
 //       above).
 
 export const SMOOTHNESS_CHECK_INTERVAL = 16;
@@ -253,7 +253,7 @@ export class TraceSmoothness {
   update(path: SimplifiedPath, maxRatio: number): void {
     // Keep track of whether our trace is smooth, i.e. whether the given (ended) simplified path of our trace reduced
     // the points that it was given to the given fraction of them (see reducedTo()), unless it wasn't given any points
-    // while simplifying (e.g., if it didn't simplify our trace or if our trace cannot be seen), in which case we can't
+    // while simplifying (e.g. if it didn't simplify our trace or if our trace cannot be seen), in which case we can't
     // tell.
 
     if (path.nbOfGivenPoints > 0) {

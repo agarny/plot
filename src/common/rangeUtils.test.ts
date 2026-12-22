@@ -15,15 +15,15 @@ import {
 
 const MAX_NB_OF_ZOOMS = 5000;
 
-const zoomUntilDone = (range: Range, center: number, factor: number): 'invalid' | 'unchanged' => {
-  // Scale the given range by the given factor around the given center until it becomes invalid or stops changing (e.g.,
-  // once its ends are next to our center), checking that it remains valid (and keeps the given center) until then, and
+const zoomUntilDone = (range: Range, centre: number, factor: number): 'invalid' | 'unchanged' => {
+  // Scale the given range by the given factor around the given centre until it becomes invalid or stops changing (e.g.
+  // once its ends are next to our centre), checking that it remains valid (and keeps the given centre) until then, and
   // return how it ended.
 
   let currentRange = range;
 
   for (let i = 0; i < MAX_NB_OF_ZOOMS; ++i) {
-    const newRange = scaledRange(currentRange, center, factor);
+    const newRange = scaledRange(currentRange, centre, factor);
 
     if (!isValidRange(newRange)) {
       return 'invalid';
@@ -33,8 +33,8 @@ const zoomUntilDone = (range: Range, center: number, factor: number): 'invalid' 
       return 'unchanged';
     }
 
-    expect(newRange[0]).toBeLessThanOrEqual(center);
-    expect(newRange[1]).toBeGreaterThanOrEqual(center);
+    expect(newRange[0]).toBeLessThanOrEqual(centre);
+    expect(newRange[1]).toBeGreaterThanOrEqual(centre);
 
     currentRange = newRange;
   }
@@ -72,15 +72,15 @@ describe('isValidRange()', () => {
 // scaledRange().
 
 describe('scaledRange()', () => {
-  it('scales a range around a center', () => {
+  it('scales a range around a centre', () => {
     expect(scaledRange([0, 10], 5, 0.5)).toEqual([2.5, 7.5]);
     expect(scaledRange([0, 10], 0, 2)).toEqual([0, 20]);
     expect(scaledRange([0, 10], 8, 0.5)).toEqual([4, 9]);
     expect(scaledRange([-4, 4], 0, 1)).toEqual([-4, 4]);
   });
 
-  it('ends up invalid or unchanged when zooming in, and invalid when zooming out, keeping its center', () => {
-    // Note: zooming in eventually makes the two ends of our range the same number or the numbers next to our center
+  it('ends up invalid or unchanged when zooming in, and invalid when zooming out, keeping its centre', () => {
+    // Note: zooming in eventually makes the two ends of our range the same number or the numbers next to our centre
     //       (which zooming in further doesn't change), while zooming out eventually makes its length infinite.
 
     const random = randomGenerator(42);
@@ -88,10 +88,10 @@ describe('scaledRange()', () => {
     for (let i = 0; i < 100; ++i) {
       const min = (random() - 0.5) * 10 ** Math.floor(-20 + 40 * random());
       const max = min + 10 ** Math.floor(-10 + 20 * random()) * (1 + random());
-      const center = min + (max - min) * random();
+      const centre = min + (max - min) * random();
 
-      expect(['invalid', 'unchanged']).toContain(zoomUntilDone([min, max], center, 0.5));
-      expect(zoomUntilDone([min, max], center, 2)).toBe('invalid');
+      expect(['invalid', 'unchanged']).toContain(zoomUntilDone([min, max], centre, 0.5));
+      expect(zoomUntilDone([min, max], centre, 2)).toBe('invalid');
     }
   });
 });
@@ -143,11 +143,12 @@ describe('partialRange()', () => {
   });
 
   it('returns a copy of the autorange', () => {
-    const autoRange: Range = [-5, 5];
-    const range = partialRange([undefined, undefined], autoRange);
+    const AUTO_RANGE: Range = [-5, 5];
 
-    expect(range).toEqual(autoRange);
-    expect(range).not.toBe(autoRange);
+    const range = partialRange([undefined, undefined], AUTO_RANGE);
+
+    expect(range).toEqual(AUTO_RANGE);
+    expect(range).not.toBe(AUTO_RANGE);
   });
 
   it('takes the missing end from the autorange', () => {
@@ -180,7 +181,7 @@ describe('paddedRange()', () => {
     expect(paddedRange([{ value: 0, padding: 10 }], [{ value: 10, padding: 10 }], 100)).toEqual([-1.25, 11.25]);
   });
 
-  it('pads only the end that has some padding (e.g., when the other end is given)', () => {
+  it('pads only the end that has some padding (e.g. when the other end is given)', () => {
     // Note: 10 units over 100 - 20 = 80 pixels, i.e. 0.125 unit per pixel, so 20 pixels is 2.5 units.
 
     expect(paddedRange([{ value: 0, padding: 0 }], [{ value: 10, padding: 20 }], 100)).toEqual([0, 12.5]);
@@ -188,26 +189,27 @@ describe('paddedRange()', () => {
   });
 
   it('fits all the extrema, each with its own padding', () => {
-    const minExtrema: Extremum[] = [
+    const MIN_EXTREMA: Extremum[] = [
       { value: 0, padding: 5 },
       { value: 2, padding: 30 }
     ];
-    const maxExtrema: Extremum[] = [
+    const MAX_EXTREMA: Extremum[] = [
       { value: 10, padding: 5 },
       { value: 8, padding: 30 }
     ];
-    const range = paddedRange(minExtrema, maxExtrema, 100);
+
+    const range = paddedRange(MIN_EXTREMA, MAX_EXTREMA, 100);
 
     expect(range).toBeDefined();
 
     if (range) {
       const valuePerPixel = (range[1] - range[0]) / 100;
 
-      for (const extremum of minExtrema) {
+      for (const extremum of MIN_EXTREMA) {
         expect(extremum.value - range[0]).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
       }
 
-      for (const extremum of maxExtrema) {
+      for (const extremum of MAX_EXTREMA) {
         expect(range[1] - extremum.value).toBeGreaterThanOrEqual(extremum.padding * valuePerPixel - 1e-12);
       }
     }

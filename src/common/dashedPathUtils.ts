@@ -1,10 +1,10 @@
 // A path that dashes its polylines itself, i.e. that only adds the dashes of its polylines to another path, which can
 // then be stroked as a solid line (see strokeTrace() in PlotWidget.vue), rather than have a browser dash it.
 // Note #1: a browser takes much longer to stroke a dashed line than a solid one when its trace is dense, since a dense
-//          trace is very long (e.g., a noisy trace of 10,000 points is about 250 times longer than our plotting area is
-//          wide), i.e. it has many dashes (e.g., about four dashes for each of its points). Chrome and Firefox are
+//          trace is very long (e.g. a noisy trace of 10,000 points is about 250 times longer than our plotting area is
+//          wide), i.e. it has many dashes (e.g. about four dashes for each of its points). Chrome and Firefox are
 //          particularly slow at it, while they stroke our dashes much faster when they are given as solid segments
-//          (e.g., 30 noisy traces of 10,000 points, most of them dashed, get panned at 47 rather than 21 frames per
+//          (e.g. 30 noisy traces of 10,000 points, most of them dashed, get panned at 47 rather than 21 frames per
 //          second in Chrome, and at 10 rather than 2 frames per second in Firefox). This is not the case of Safari,
 //          which dashes a dense trace faster than it strokes our dashes (see DASHES_TRACES in PlotWidget.vue).
 // Note #2: we dash a polyline as a canvas context does, i.e. its dash pattern (the lengths of a dash, a gap, a dash,
@@ -13,28 +13,28 @@
 //          where a browser draws them.
 // Note #3: we only add the dashes (or the parts of them) that are in a given area, i.e. what can be seen of them (the
 //          area must therefore include whatever of a dash can be seen from outside of what is shown, i.e. half the
-//          width of the line, at least). Indeed, a segment may go far beyond what is shown (e.g., when zoomed in), so
-//          it may have many more dashes than can be seen (e.g., millions of them). The dashes that we don't add are
+//          width of the line, at least). Indeed, a segment may go far beyond what is shown (e.g. when zoomed in), so it
+//          may have many more dashes than can be seen (e.g. millions of them). The dashes that we don't add are
 //          accounted for, i.e. the ones that we add are where they would be if we added them all.
-// Note #4: a dash is a polyline of its own (i.e. it starts with a moveTo()), so the path that we add our dashes to
-//          gets many more points than we are given (see Note #1), i.e. it may get more points than a browser can
-//          stroke, or stroke quickly (see chunkedPathUtils.ts). So, we can be given the maximum number of points that
-//          it may have and a function that we call whenever it has that many, and that gives us the path to which we
-//          carry on adding our dashes (e.g., the current path of a canvas context, once it has been stroked and begun
-//          again, or a new Path2D object). A dash that is in two paths has no join where it was split, so we do this
-//          before starting a dash as soon as our path has nearly as many points as it may have (see SOFT_MAX_RATIO),
-//          i.e. a dash only gets split if it has more points than what is left (e.g., 125 points in Firefox, while a
-//          dash usually has two or three). This is much faster than adding our dashes to a path that splits itself (see
+// Note #4: a dash is a polyline of its own (i.e. it starts with a moveTo()), so the path that we add our dashes to gets
+//          many more points than we are given (see Note #1), i.e. it may get more points than a browser can stroke, or
+//          stroke quickly (see chunkedPathUtils.ts). So, we can be given the maximum number of points that it may have
+//          and a function that we call whenever it has that many, and that gives us the path to which we carry on
+//          adding our dashes (e.g. the current path of a canvas context, once it has been stroked and begun again, or a
+//          new Path2D object). A dash that is in two paths has no join where it was split, so we do this before
+//          starting a dash as soon as our path has nearly as many points as it may have (see SOFT_MAX_RATIO), i.e. a
+//          dash only gets split if it has more points than what is left (e.g. 125 points in Firefox, while a dash
+//          usually has two or three). This is much faster than adding our dashes to a path that splits itself (see
 //          createStrokedPath() in chunkedPathUtils.ts), which needs to keep track of the last segment of each of its
-//          polylines (e.g., it takes about 20% less time to draw 30 noisy traces of 10,000 points, most of them dashed,
+//          polylines (e.g. it takes about 20% less time to draw 30 noisy traces of 10,000 points, most of them dashed,
 //          in Chrome).
 // Note #5: where our dashes get split only depends on the points that we are given, not on the paths that they get
 //          added to, so a trace that is stroked as it gets built and one that is built as Path2D objects that then get
 //          stroked (see TraceStroke in PlotWidget.vue) are stroked using the very same paths, i.e. they look the very
 //          same. This matters in Firefox, which doesn't quite antialias the same dashes the same way when they are
 //          split differently.
-// Note #6: a segment may start so far from our area (e.g., when zoomed in a lot) that the dashes that can be seen of
-//          it cannot be told apart, i.e. adding the length of a dash to how far along our segment we are would get us
+// Note #6: a segment may start so far from our area (e.g. when zoomed in a lot) that the dashes that can be seen of it
+//          cannot be told apart, i.e. adding the length of a dash to how far along our segment we are would get us
 //          nowhere, in which case we would never get to the end of what can be seen of it (i.e. we would add the same
 //          dash forever). So, we keep track of how far along what can be seen of our segment we are (rather than of how
 //          far along our segment we are), which is never longer than the diagonal of our area (however inaccurate what
@@ -111,8 +111,8 @@ export class DashedPath implements ChunkablePath {
   }
 
   private startPolyline(x: number, y: number): void {
-    // Start a polyline (e.g., a dash) in our path, or in another one if it has nearly as many points as it may have
-    // (see Note #4 above).
+    // Start a polyline (e.g. a dash) in our path, or in another one if it has nearly as many points as it may have (see
+    // Note #4 above).
 
     if (this.nbOfPoints >= this.softMaxNbOfPoints) {
       this.path = (this.nextPath as () => ChunkablePath)();
@@ -125,7 +125,7 @@ export class DashedPath implements ChunkablePath {
   }
 
   private carryOnPolyline(x: number, y: number): void {
-    // Carry on with the current polyline of our path (e.g., a dash that goes through a point). If our path then has as
+    // Carry on with the current polyline of our path (e.g. a dash that goes through a point). If our path then has as
     // many points as it may have, then our polyline carries on from the given point in another path (see Note #4
     // above).
 
@@ -191,8 +191,8 @@ export class DashedPath implements ChunkablePath {
       return;
     }
 
-    // Determine the part of our segment that can be seen, if any (see Note #3 above), i.e. from start to end, as
-    // ratios of its length.
+    // Determine the part of our segment that can be seen, if any (see Note #3 above), i.e. from start to end, as ratios
+    // of its length.
 
     const left = this.left;
     const top = this.top;

@@ -1,17 +1,17 @@
 // A path that gets split into several paths, so that none of them has more than a given number of points (see
 // PlotWidget.vue). Indeed, Chrome (i.e. Skia) silently draws nothing for a path that has more than about 1,870,000
-// points (e.g., an unsorted noisy trace of 10,000,000 points, which no level of detail can reduce), be it a Path2D or
-// an SVG path element, while Firefox only strokes a path quickly if it has no more than a few thousand points (see
+// points (e.g. an unsorted noisy trace of 10,000,000 points, which no level of detail can reduce), be it a Path2D or an
+// SVG path element, while Firefox only strokes a path quickly if it has no more than a few thousand points (see
 // linearPaths() in PlotWidget.vue).
 // Note #1: if a polyline carries on in a new path, then that path starts with the last segment of the polyline (or its
 //          last point, if it only has one point so far), so that the polyline gets drawn as if it was in one path (with
 //          the same joins). A polyline that starts a new path has nothing to carry on from.
-// Note #2: if a trace is faded (i.e. drawn with some transparency, e.g., when another trace is highlighted, see
+// Note #2: if a trace is faded (i.e. drawn with some transparency, e.g. when another trace is highlighted, see
 //          highlightTrace() in PlotWidget.vue), then the segment that a path carries on from (see Note #1) gets painted
 //          twice, as do the parts of the trace that are in different paths and that overlap, i.e. they look slightly
-//          less faded. In Chrome, this only affects a trace that has more than MAX_PATH_POINTS points (e.g., an
-//          unsorted noisy trace of 10,000,000 points), but in Firefox, it affects any trace whose path has more than a
-//          few thousand points (e.g., a dense noisy trace), which then looks slightly darker every few thousand points.
+//          less faded. In Chrome, this only affects a trace that has more than MAX_PATH_POINTS points (e.g. an unsorted
+//          noisy trace of 10,000,000 points), but in Firefox, it affects any trace whose path has more than a few
+//          thousand points (e.g. a dense noisy trace), which then looks slightly darker every few thousand points.
 //          Either way, this is much better than drawing nothing (or drawing very slowly).
 // Note #3: a dashed polyline (see PlotLineStyle in PlotWidget.vue) starts its dash pattern again in each path, so we
 //          can keep track of the dash offset of each of our paths, i.e. how far along its polyline a path starts, so
@@ -22,7 +22,7 @@
 //          each of them gets stroked (with its dash offset, if we keep track of it) before the next one is begun. This
 //          is how PlotWidget.vue draws its traces, rather than using Path2D objects, since the memory of a Path2D
 //          object only gets released once it has been garbage collected, which a browser only does every so often since
-//          it doesn't know how big it is (e.g., drawing three traces of 100,000 points 60 times a second using Path2D
+//          it doesn't know how big it is (e.g. drawing three traces of 100,000 points 60 times a second using Path2D
 //          objects has Chrome use about 350 MB more every second, i.e. several gigabytes before they get collected,
 //          which may crash our page). The current path of a canvas context is reused instead, i.e. it needs no garbage
 //          collection (and it is also slightly faster to build and stroke).

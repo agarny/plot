@@ -20,20 +20,20 @@
 //          of finite points, as well as the first point of each gap (so that the gap gets drawn as such). To find our
 //          gaps quickly, we skip the blocks that have no gap (when looking for the next gap) or no finite point (when
 //          looking for the next finite point). A range of points with many gaps may therefore have many selected points
-//          (e.g., all of its points if every other point is a gap), so our selection grows if needed.
-// Note #5: a path (e.g., that of a plot, see linearPath() in PlotWidget.vue) starts from its first point or from the
+//          (e.g. all of its points if every other point is a gap), so our selection grows if needed.
+// Note #5: a path (e.g. that of a plot, see linearPath() in PlotWidget.vue) starts from its first point or from the
 //          first point after a gap, and only then starts drawing the points of a column. So, for a run of finite points
 //          that starts our selection (see selectPoints()) or that follows a gap, we select its first point and then the
 //          first, minimum, maximum, and last points of the rest of the run, so that what gets drawn is exactly the same
 //          as if all of its points were drawn.
 // Note #6: we keep track of the points that we last selected, and of the first point that may have changed since then.
-//          So, if a trace gets drawn for the same X range, number of columns, and first point as before (e.g., while a
+//          So, if a trace gets drawn for the same X range, number of columns, and first point as before (e.g. while a
 //          simulation is running, with a fixed X range), then we only select the points of the columns from the one
 //          that contains the last finite point before the first point that may have changed. Also, we stop looking at
 //          our columns once we have no finite point left (since our remaining columns then have no point). This means
 //          that selecting our points again once a few more points have been added costs O(number of new points) rather
 //          than O(number of columns).
-// Note #7: a gap may have a non-finite X value (e.g., a logarithmic X axis and a non-positive X value), or a finite X
+// Note #7: a gap may have a non-finite X value (e.g. a logarithmic X axis and a non-positive X value), or a finite X
 //          value that is anywhere (since it doesn't get drawn), so only the X values of our finite points need to be
 //          sorted. This means that, when looking for the first point that is in a given column, we look at the first
 //          finite point from a given point, skipping our gaps as described in Note #4 (i.e. the gaps between two finite
@@ -41,12 +41,12 @@
 // Note #8: we keep track of the X and Y values that we were last updated with, so that when we get updated with some
 //          values that are not a continuation of them (see traceValues.ts), we process all of them again, and otherwise
 //          only from our last point (which may have changed), unless they are the very same values (i.e. the same
-//          arrays), which we assume haven't changed (e.g., when a plot gets redrawn without its data having changed).
-//          This matters since we may be shared (e.g., by the path and the hover of a plot, see PlotWidget.vue), i.e. we
-//          may have been last updated by another of our users, and with other values (e.g., if the traces of a plot
-//          have changed in the meantime), so a user cannot rely on the values that it last updated us with.
+//          arrays), which we assume haven't changed (e.g. when a plot gets redrawn without its data having changed).
+//          This matters since we may be shared (e.g. by the path and the hover of a plot, see PlotWidget.vue), i.e. we
+//          may have been last updated by another of our users, and with other values (e.g. if the traces of a plot have
+//          changed in the meantime), so a user cannot rely on the values that it last updated us with.
 // Note #9: for each pixel column, linearPath() draws the first of its points with the minimum (and maximum) Y value,
-//          should several of its points have that Y value (e.g., with quantised data). So, we do the same, i.e. our
+//          should several of its points have that Y value (e.g. with quantised data). So, we do the same, i.e. our
 //          blocks and our queries go through their points in order, so that we select the very points that linearPath()
 //          would draw.
 
@@ -200,7 +200,7 @@ export const update = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float
   // Note #1: our loops only use local variables, so that they are fast.
   // Note #2: we use x - x === 0 to check whether x is finite since it is faster than Number.isFinite().
   // Note #3: the given number of points must not be smaller than the one we were last updated with for the same values
-  //          (e.g., it is the length of the given values), since we would then keep our points beyond it.
+  //          (e.g. it is the length of the given values), since we would then keep our points beyond it.
 
   if (xValues !== lod.xValues || yValues !== lod.yValues) {
     invalidate(
@@ -306,7 +306,7 @@ export const update = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float
     nbOfLevels = levelIndex + 1;
   }
 
-  // Drop the levels that we may have had for more points (e.g., before our points were replaced with fewer ones), since
+  // Drop the levels that we may have had for more points (e.g. before our points were replaced with fewer ones), since
   // their blocks would be out of date (and we skip blocks from the top level, see skipBlocks()).
 
   lod.levels.length = nbOfLevels;
@@ -354,7 +354,7 @@ let selectionStart = 0; // First point of the selection that we are making (see 
 // start and the end of those that cover the beginning of its range and of those that cover the end of its range, which
 // is enough for up to 31 levels of blocks (i.e. many more than we can have).
 // Note: they are indices, so we keep them as integers, so that query() iterates over them as such, which is faster
-//       (e.g., querying three noisy traces of 1,000,000 points is about 8% slower with a Float64Array in V8).
+//       (e.g. querying three noisy traces of 1,000,000 points is about 8% slower with a Float64Array in V8).
 
 const QUERY_MAX_NB_OF_LEVELS = 32;
 
@@ -365,13 +365,13 @@ const query = (lod: LevelOfDetail, xValues: Float64Array, yValues: Float64Array,
   // the raw points and then the blocks (of the different levels) that cover our range, in order (see Note #9 above),
   // i.e. those that cover the beginning of our range, from our raw points to our biggest blocks, and then those that
   // cover the end of our range, from our biggest blocks to our raw points.
-  // Note: this gets called for every column of every trace that we select the points of (see selectPoints()), and it
-  //       is where most of that time is spent. So, we first determine the points/blocks that we need to go through
-  //       (which only requires some integer arithmetic) and then go through them in one place, only using local
-  //       variables, rather than use a helper function for the points/blocks of a level, which would have to be given
-  //       (and to give back) our results so far, and which a JavaScript engine may not inline (e.g., selecting the
-  //       points of noisy traces of 1,000,000 points is then about 1.2 times slower, be it with the JavaScript engine
-  //       of Chrome or that of Safari).
+  // Note: this gets called for every column of every trace that we select the points of (see selectPoints()), and it is
+  //       where most of that time is spent. So, we first determine the points/blocks that we need to go through (which
+  //       only requires some integer arithmetic) and then go through them in one place, only using local variables,
+  //       rather than use a helper function for the points/blocks of a level, which would have to be given (and to give
+  //       back) our results so far, and which a JavaScript engine may not inline (e.g. selecting the points of noisy
+  //       traces of 1,000,000 points is then about 1.2 times slower, be it with the JavaScript engine of Chrome or that
+  //       of Safari).
 
   // Determine, for each level, the points/blocks up to the first block (of the next level) that is fully within our
   // range and those from the last block (of the next level) that is fully within our range, until we have reached our
@@ -513,15 +513,15 @@ const gallopingLowerBound = (
   value: number,
   guess: number
 ): number => {
-  // Same as lowerBound(), but starting from a guess of what we are looking for (e.g., where the next column boundary
-  // is expected to be in selectPoints()), i.e. we look at the points that are further and further away from our guess
+  // Same as lowerBound(), but starting from a guess of what we are looking for (e.g. where the next column boundary is
+  // expected to be in selectPoints()), i.e. we look at the points that are further and further away from our guess
   // (backwards if our guess is at or after what we are looking for, and forwards otherwise) until we know between which
-  // of them what we are looking for is. So, the closer our guess, the fewer points we look at (e.g., two or three of
+  // of them what we are looking for is. So, the closer our guess, the fewer points we look at (e.g. two or three of
   // them if our guess is at most one point away, rather than about twice as many as there are bits in the number of
   // points between our start and what we are looking for, if our guess is our start, i.e. if we have no guess).
-  // Note: most of the points that we look at are far from one another (i.e. each of them is costly to access), which
-  //       is why it matters to look at as few of them as possible (e.g., selecting the points of noisy traces of
-  //       1,000,000 evenly spaced points is about 1.2 times faster with a guess than without one).
+  // Note: most of the points that we look at are far from one another (i.e. each of them is costly to access), which is
+  //       why it matters to look at as few of them as possible (e.g. selecting the points of noisy traces of 1,000,000
+  //       evenly spaced points is about 1.2 times faster with a guess than without one).
 
   let low = start;
   let high = Math.min(Math.max(guess, start), end);
@@ -532,8 +532,8 @@ const gallopingLowerBound = (
 
     if (finite === end || (xValues[finite] as number) >= value) {
       // Our guess is at or after what we are looking for, so look backwards for a point that is before it.
-      // Note: if there is no finite point from the point that we look at to our high point, then the point that we
-      //       look at is like our high point (see lowerBound()).
+      // Note: if there is no finite point from the point that we look at to our high point, then the point that we look
+      //       at is like our high point (see lowerBound()).
 
       for (let probe = high - step; probe > start; probe = high - step) {
         const probeFinite = skipBlocks(lod, xValues, yValues, probe, high, false);
@@ -551,8 +551,8 @@ const gallopingLowerBound = (
       return lowerBound(lod, xValues, yValues, low, high, value);
     }
 
-    // Our guess is before what we are looking for, so look forwards from the point after the finite point that told
-    // us so.
+    // Our guess is before what we are looking for, so look forwards from the point after the finite point that told us
+    // so.
 
     low = finite + 1;
     high = low;
@@ -628,7 +628,7 @@ export const neighbouringPoints = (
 ): [before: number, after: number] => {
   // Return the index of the last finite point, of the given points (whose finite points must have sorted X values, see
   // Note #7 above), that has an X value less than the given X value (or -1 if there is none), and the index of the
-  // first finite point that has an X value not less than it (or the given number of points if there is none), e.g., so
+  // first finite point that has an X value not less than it (or the given number of points if there is none), e.g. so
   // that we can determine the point that gets hovered.
   // Note #1: our level of detail must be up to date (see update()).
   // Note #2: lowerBound() returns the point after the last finite point that has an X value less than the given X value
@@ -677,7 +677,7 @@ const skipBlocks = (
   // Note: a block that extends beyond our end can be skipped too, since none of its points before our end can be what
   //       we are looking for, in which case we are done.
 
-  // Check our first point straight away, since it is often what we are looking for (e.g., a finite point when looking
+  // Check our first point straight away, since it is often what we are looking for (e.g. a finite point when looking
   // for the first point of a column, see lowerBound()), in which case there is no need to check whether we can skip
   // some blocks.
 
@@ -959,7 +959,7 @@ export const selectPoints = (
   // Select our points from our range start, i.e. for each of our columns, and then for our last range (which has all of
   // our remaining points, if any, once we have no finite point left, see Note #6 above).
   // Note: we keep track of the first finite point from our range start, so that we don't have to look for it again for
-  //       each of our ranges that is empty (e.g., for each column within a long gap, which we would otherwise have to
+  //       each of our ranges that is empty (e.g. for each column within a long gap, which we would otherwise have to
   //       skip again, see lowerBound()).
 
   selection.firstChanged = nbOfPoints;
@@ -980,10 +980,10 @@ export const selectPoints = (
     const value = iteration === nbOfColumns ? xMax : xMin + iteration * columnWidth;
 
     if ((xValues[nextFinitePoint] as number) < value) {
-      // Look for the end of our range, expecting our range to have as many points as our previous range, as long as
-      // our previous range had about as many points as the one before it (i.e. within GUESS_TOLERANCE of it), which is
-      // the case of the columns of a trace whose points are (more or less) evenly spaced. Otherwise, a guess is as
-      // likely to make things slower as it is to make them faster (e.g., with bursts of points), so we don't make one.
+      // Look for the end of our range, expecting our range to have as many points as our previous range, as long as our
+      // previous range had about as many points as the one before it (i.e. within GUESS_TOLERANCE of it), which is the
+      // case of the columns of a trace whose points are (more or less) evenly spaced. Otherwise, a guess is as likely
+      // to make things slower as it is to make them faster (e.g. with bursts of points), so we don't make one.
 
       const rangeEnd = gallopingLowerBound(
         lod,

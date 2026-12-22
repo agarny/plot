@@ -35,10 +35,10 @@ describe('roundDTick()', () => {
     // Note: 5 * 1e24 is 4.999999999999999e24, which divided by 1e24 is 4.999999999999999, i.e. it would otherwise be
     //       rounded up to 5 * 1e24 again.
 
-    const dtick = 5 * 1e24;
+    const DTICK = 5 * 1e24;
 
-    expect(dtick / 1e24).toBeLessThan(5);
-    expect(roundDTick(dtick) / 1e25).toBeCloseTo(1, 12);
+    expect(DTICK / 1e24).toBeLessThan(5);
+    expect(roundDTick(DTICK) / 1e25).toBeCloseTo(1, 12);
   });
 
   it('always returns a bigger value, even for a subnormal value', () => {

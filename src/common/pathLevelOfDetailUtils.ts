@@ -1,5 +1,5 @@
 // The path level of detail of a trace, i.e. the points of a trace that we need to draw so that it looks the same (give
-// or take a fraction of a pixel) as if all of its points were drawn, whether or not its X values are sorted (e.g., a
+// or take a fraction of a pixel) as if all of its points were drawn, whether or not its X values are sorted (e.g. a
 // phase plot). This complements our (column) level of detail (see levelOfDetailUtils.ts), which is (nearly) exact, but
 // which requires sorted X values.
 // Note #1: we simplify our path at different levels: level k has a tolerance of XSize / 4^k along the X axis and of
@@ -14,8 +14,8 @@
 //          within that fraction of a pixel (times the square root of two, if both tolerances are that fraction of a
 //          pixel) of what would otherwise get drawn, while the number of points to go through (and to draw) is about
 //          the number of segments that are needed to draw our trace within that fraction of a pixel, which is much
-//          smaller than its number of points for a smooth trace (e.g., about 1,000 rather than 1,000,000 for a
-//          Lissajous curve).
+//          smaller than its number of points for a smooth trace (e.g. about 1,000 rather than 1,000,000 for a Lissajous
+//          curve).
 // Note #2: our segments are found in one pass, from an anchor point (i.e. the first point of our trace, the first point
 //          after a gap, or the last point of our previous segment): a point can be the end of our current segment if
 //          its direction (from our anchor) is within the directions that keep our previous points within our tolerance
@@ -33,25 +33,25 @@
 // Note #4: a gap (i.e. a point with a non-finite X or Y value) ends our current segment, and consecutive gaps are
 //          replaced with the first of them, so that a gap in the data is drawn as a gap in the trace.
 // Note #5: our levels are only updated when they are needed (see updatedLevel()), i.e. normally the one level that is
-//          needed to draw our trace, so that we don't spend time updating levels that are not needed (e.g., while a
+//          needed to draw our trace, so that we don't spend time updating levels that are not needed (e.g. while a
 //          simulation is running, when our trace gets updated and drawn many times a second). Also, like our (column)
 //          level of detail, a level is kept up to date incrementally, i.e. if only the last point onwards of a trace
-//          may have changed (e.g., while a simulation is running), then we remove the points of the level from the
-//          point before it (since it might have become one of its points because of it, see Note #2), and we resume
-//          from the last point that we keep (as an anchor). However, our segments can be long (e.g., for our coarsest
-//          levels), so resuming from our anchor would mean going through many points again. So, a level also keeps a
-//          snapshot of its state just before our last point (since it is normally the first point that may have
-//          changed), from which it resumes if it can. This means that updating a level with N new points costs O(N)
-//          rather than O(size of the trace), while the first update of a level (e.g., once zoomed in) costs O(size of
-//          the trace), which can be done bit by bit (see Note #9).
+//          may have changed (e.g. while a simulation is running), then we remove the points of the level from the point
+//          before it (since it might have become one of its points because of it, see Note #2), and we resume from the
+//          last point that we keep (as an anchor). However, our segments can be long (e.g. for our coarsest levels), so
+//          resuming from our anchor would mean going through many points again. So, a level also keeps a snapshot of
+//          its state just before our last point (since it is normally the first point that may have changed), from
+//          which it resumes if it can. This means that updating a level with N new points costs O(N) rather than O(size
+//          of the trace), while the first update of a level (e.g. once zoomed in) costs O(size of the trace), which can
+//          be done bit by bit (see Note #9).
 // Note #6: our values are relative to an origin (i.e. the first finite point of our trace), so that they keep as much
-//          precision as possible (e.g., if they have a large offset). If the range of our values gets bigger than our
-//          sizes (e.g., while a simulation is running), then we rebuild our levels for all of our points, which only
-//          happens a few times since our sizes are powers of two (e.g., when the range of our values doubles). If the
+//          precision as possible (e.g. if they have a large offset). If the range of our values gets bigger than our
+//          sizes (e.g. while a simulation is running), then we rebuild our levels for all of our points, which only
+//          happens a few times since our sizes are powers of two (e.g. when the range of our values doubles). If the
 //          range of our values is so big that one of our sizes would not be finite (i.e. bigger than 2^1023), then we
 //          don't have any levels.
-// Note #7: a level that hardly reduces the number of points of a trace (e.g., a fine level for a trace with fewer
-//          points than segments to draw, or for noisy data) would only use memory, so once a trace has at least
+// Note #7: a level that hardly reduces the number of points of a trace (e.g. a fine level for a trace with fewer points
+//          than segments to draw, or for noisy data) would only use memory, so once a trace has at least
 //          MIN_NB_OF_POINTS_TO_DROP_LEVELS points, we drop a level that has more than MAX_LEVEL_RATIO times its number
 //          of points when we update it (as soon as it has that many points, so that we don't spend time updating a
 //          level that we are going to drop), as well as our finer levels (since our levels have more and more points as
@@ -62,10 +62,10 @@
 //          values that we were last updated with, so that when we get updated with some values that are not a
 //          continuation of them (see traceValues.ts), we start again from scratch, and otherwise only from our last
 //          point (which may have changed), unless they are the very same values (i.e. the same arrays), which we assume
-//          haven't changed (e.g., when a plot gets redrawn without its data having changed).
+//          haven't changed (e.g. when a plot gets redrawn without its data having changed).
 // Note #9: taking the points of a trace into account (see update()) and updating a level (see updatedLevel()) both cost
-//          O(number of points), e.g., about 0.1 s for a trace of 10,000,000 points, which is too long to be done while
-//          drawing a plot. So, they can also be done bit by bit (see buildLevel()), e.g., in the background. Our ranges
+//          O(number of points), e.g. about 0.1 s for a trace of 10,000,000 points, which is too long to be done while
+//          drawing a plot. So, they can also be done bit by bit (see buildLevel()), e.g. in the background. Our ranges
 //          then cover the points that we have taken into account so far, but we only get our sizes (and therefore our
 //          levels) once we have taken all of our points into account, and a level that has processed some of our points
 //          resumes from its snapshot, like when our trace gets new points (see Note #5).
@@ -73,8 +73,8 @@
 import { isContinuationOf } from './traceValues';
 
 const NB_OF_LEVELS = 11; // Number of levels, i.e. from tolerances of XSize and YSize to tolerances 4^10 times smaller.
-const MIN_SIZE_RATIO = 2 ** -40; // Minimum size relative to our values (e.g., if they are all the same).
-const MIN_SIZE = 2 ** -1000; // Minimum size (e.g., if all of our values are zero).
+const MIN_SIZE_RATIO = 2 ** -40; // Minimum size relative to our values (e.g. if they are all the same).
+const MIN_SIZE = 2 ** -1000; // Minimum size (e.g. if all of our values are zero).
 
 export const MIN_NB_OF_POINTS_TO_DROP_LEVELS = 16384;
 export const MAX_LEVEL_RATIO = 0.5;
@@ -186,7 +186,7 @@ const reset = (lod: PathLevelOfDetail): void => {
 export const invalidate = (lod: PathLevelOfDetail, from: number): void => {
   // Invalidate the given level of detail from the given point onwards (i.e. those points may have changed), resetting
   // it if all of its points may have changed (so that we get new sizes and that our levels don't keep any of our
-  // previous points, e.g., if we now have no points), or if it doesn't have sizes yet (so that our ranges and origin,
+  // previous points, e.g. if we now have no points), or if it doesn't have sizes yet (so that our ranges and origin,
   // which we get our sizes from, don't come from points that may have changed, see Note #9 above).
 
   if (from <= 0 || lod.xSize === 0) {
@@ -390,7 +390,7 @@ export const update = (lod: PathLevelOfDetail, xValues: Float64Array, yValues: F
   // for them, and rebuild our levels otherwise (see Note #6 above).
   // Note #1: our levels themselves only get updated when they are needed (see Note #5 above and updatedLevel()).
   // Note #2: the given number of points must not be smaller than the one we were last updated with for the same values
-  //          (e.g., it is the length of the given values), since we would then keep our points beyond it.
+  //          (e.g. it is the length of the given values), since we would then keep our points beyond it.
 
   scan(lod, xValues, yValues, count, Number.POSITIVE_INFINITY);
 };
@@ -635,7 +635,7 @@ export const updatedLevel = (
   levelNumber: number
 ): PathLevel | undefined => {
   // Return the given level, once up to date for the points that we have taken into account (see Note #5 above), unless
-  // we don't have it (e.g., if it got dropped, see Note #7 above).
+  // we don't have it (e.g. if it got dropped, see Note #7 above).
 
   const level = lod.levels[levelNumber];
 

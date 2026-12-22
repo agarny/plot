@@ -309,17 +309,17 @@ describe('DashedPath', () => {
   });
 
   it('repeats a dash pattern that has an odd number of lengths', () => {
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['M', 0, 0],
       ['L', 100, 0]
     ];
 
-    expect(dashedCommands(commands, [10])).toEqual(dashedCommands(commands, [10, 10]));
-    expect(dashedCommands(commands, [10, 5, 2])).toEqual(dashedCommands(commands, [10, 5, 2, 10, 5, 2]));
+    expect(dashedCommands(COMMANDS, [10])).toEqual(dashedCommands(COMMANDS, [10, 10]));
+    expect(dashedCommands(COMMANDS, [10, 5, 2])).toEqual(dashedCommands(COMMANDS, [10, 5, 2, 10, 5, 2]));
   });
 
   it('adds a solid line if its dash pattern cannot be used', () => {
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['M', 0, 0],
       ['L', 100, 0],
       ['L', 100, 50],
@@ -328,7 +328,7 @@ describe('DashedPath', () => {
     ];
 
     for (const dash of [[], [0, 5], [10, 0], [-1, 5], [Number.NaN, 5], [10, Number.POSITIVE_INFINITY]]) {
-      expect(dashedCommands(commands, dash)).toEqual(commands);
+      expect(dashedCommands(COMMANDS, dash)).toEqual(COMMANDS);
     }
   });
 
@@ -357,10 +357,10 @@ describe('DashedPath', () => {
   });
 
   it('only adds the dashes (or the parts of them) that are in its area', () => {
-    // Note: the dashes are where they would be if they were all added, e.g., the first dash that can be seen is the
-    //       one that starts 1,005 pixels along the first segment, i.e. 5 pixels into the area.
+    // Note: the dashes are where they would be if they were all added, e.g. the first dash that can be seen is the one
+    //       that starts 1,005 pixels along the first segment, i.e. 5 pixels into the area.
 
-    const area: Area = [0, 0, 40, 10];
+    const AREA: Area = [0, 0, 40, 10];
 
     expectSameCommands(
       dashedCommands(
@@ -369,7 +369,7 @@ describe('DashedPath', () => {
           ['L', 1000, 5]
         ],
         [10, 5],
-        area
+        AREA
       ),
       [
         ['M', 5, 5],
@@ -387,7 +387,7 @@ describe('DashedPath', () => {
           ['L', 5, 1000]
         ],
         [10, 5],
-        area
+        AREA
       ),
       [
         ['M', 5, 0],
@@ -397,7 +397,7 @@ describe('DashedPath', () => {
   });
 
   it('adds nothing for a segment that is not in its area', () => {
-    const area: Area = [0, 0, 40, 10];
+    const AREA: Area = [0, 0, 40, 10];
 
     for (const [x1, y1, x2, y2] of [
       [-10, 5, -5, 5], // To the left, horizontal.
@@ -419,7 +419,7 @@ describe('DashedPath', () => {
             ['L', x2, y2]
           ],
           [10, 5],
-          area
+          AREA
         )
       ).toEqual([]);
     }
@@ -463,14 +463,14 @@ describe('DashedPath', () => {
     // Note #1: adding the length of a dash to how far along a segment we are gets us nowhere once we are far enough
     //          along it (i.e. from about 1e17 pixels with our dash pattern), so dashes would be added forever if that
     //          was how we got to the end of what can be seen of a segment.
-    // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.,
+    // Note #2: what can be seen of a segment that starts very far from our area cannot be determined accurately (e.g.
     //          2,048 pixels of our first segment, rather than 1,100, when it starts 1e19 pixels from our area), so we
-    //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't
-    //          get more dashes than can be seen in our area, i.e. along its diagonal.
+    //          only check its dashes when it doesn't start too far from our area. Otherwise, we check that we don't get
+    //          more dashes than can be seen in our area, i.e. along its diagonal.
 
-    const area: Area = [0, 0, 1100, 10];
-    const dash = [10, 5];
-    const maxNbOfDashes = Math.ceil(Math.hypot(1100, 10) / 15) + 1;
+    const AREA: Area = [0, 0, 1100, 10];
+    const DASH = [10, 5];
+    const MAX_NB_OF_DASHES = Math.ceil(Math.hypot(1100, 10) / 15) + 1;
 
     for (let exponent = 3; exponent <= 150; ++exponent) {
       const far = 10 ** exponent;
@@ -487,13 +487,13 @@ describe('DashedPath', () => {
           ['M', x1, y1],
           ['L', x2, y2]
         ];
-        const addedCommands = dashedCommands(commands, dash, area);
+        const addedCommands = dashedCommands(commands, DASH, AREA);
 
-        expect(addedCommands.filter(([command]) => command === 'M').length).toBeLessThanOrEqual(maxNbOfDashes);
+        expect(addedCommands.filter(([command]) => command === 'M').length).toBeLessThanOrEqual(MAX_NB_OF_DASHES);
         expect(addedCommands.every(([, x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
 
         if (exponent <= 6) {
-          expectSamePieces(pieces(addedCommands), expectedPieces(commands, dash, area));
+          expectSamePieces(pieces(addedCommands), expectedPieces(commands, DASH, AREA));
         }
       }
     }
@@ -616,7 +616,7 @@ describe('DashedPath', () => {
     // Note: a path may have 8 points, so we carry on in another one before a polyline from 7 points, and it may then
     //       have 3 points, so we carry on in another one as soon as a polyline has 3 points, from its last point.
 
-    const commands: Command[] = [
+    const COMMANDS: Command[] = [
       ['M', 0, 0],
       ['L', 1, 0],
       ['L', 2, 0],
@@ -628,7 +628,7 @@ describe('DashedPath', () => {
       ['L', 1, 30]
     ];
 
-    expect(dashedCommands(commands, [], EVERYWHERE, 8)).toEqual([
+    expect(dashedCommands(COMMANDS, [], EVERYWHERE, 8)).toEqual([
       ['M', 0, 0],
       ['L', 1, 0],
       ['L', 2, 0],
@@ -640,7 +640,7 @@ describe('DashedPath', () => {
       ['M', 0, 30],
       ['L', 1, 30]
     ]);
-    expect(dashedCommands(commands.slice(0, 5), [], EVERYWHERE, 3)).toEqual([
+    expect(dashedCommands(COMMANDS.slice(0, 5), [], EVERYWHERE, 3)).toEqual([
       ['M', 0, 0],
       ['L', 1, 0],
       ['L', 2, 0],
@@ -657,7 +657,8 @@ describe('DashedPath', () => {
     const random = randomGenerator(1234);
 
     for (let i = 0; i < 200; ++i) {
-      const area: Area = [0, 0, 100, 60];
+      const AREA: Area = [0, 0, 100, 60];
+
       const dash = Array.from({ length: 2 * (1 + Math.floor(3 * random())) }, () => 0.5 + 20 * random() * random());
       const maxNbOfPoints = 3 + Math.floor(40 * random() * random());
       const commands: Command[] = [];
@@ -670,7 +671,7 @@ describe('DashedPath', () => {
         ]);
       }
 
-      const splitCommands = dashedCommands(commands, dash, area, maxNbOfPoints);
+      const splitCommands = dashedCommands(commands, dash, AREA, maxNbOfPoints);
       let nbOfPoints = 0;
 
       for (const [command] of splitCommands) {
@@ -679,7 +680,7 @@ describe('DashedPath', () => {
         expect(nbOfPoints).toBeLessThanOrEqual(maxNbOfPoints);
       }
 
-      expectSamePieces(pieces(splitCommands), pieces(dashedCommands(commands, dash, area)));
+      expectSamePieces(pieces(splitCommands), pieces(dashedCommands(commands, dash, AREA)));
     }
   });
 

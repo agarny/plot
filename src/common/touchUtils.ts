@@ -13,19 +13,19 @@ export const isDirectPointer = (pointerType: string): boolean => {
 
 export const axisEndSize = (axisLength: number, minSize: number): number => {
   // Return the size of one end of an axis of the given length, i.e. 10% of that length (like Plotly), but at least the
-  // given minimum size (e.g., so that it can be touched), as long as the middle of that axis still takes at least half
+  // given minimum size (e.g. so that it can be touched), as long as the middle of that axis still takes at least half
   // of it.
 
   return Math.min(Math.max(0.1 * axisLength, minSize), 0.25 * axisLength);
 };
 
-export const pinchShift = (length: number, startCenter: number, center: number, factor: number): number => {
+export const pinchShift = (length: number, startCentre: number, centre: number, factor: number): number => {
   // Return the largest distance by which a pinch moves something along an axis of the given length, i.e. once the given
-  // start center of that pinch has moved to the given center and everything around it has been scaled by the inverse of
+  // start centre of that pinch has moved to the given centre and everything around it has been scaled by the inverse of
   // the given factor (see pinchedRange()).
   // Note: that distance varies linearly along our axis, so it is largest at one of its ends.
 
-  const shift = (position: number): number => Math.abs(center + (position - startCenter) / factor - position);
+  const shift = (position: number): number => Math.abs(centre + (position - startCentre) / factor - position);
 
   return Math.max(shift(0), shift(length));
 };
@@ -100,7 +100,7 @@ export class LongPress {
   }
 
   cancel(): void {
-    // Our pointer can't become a long press anymore (e.g., it has been released).
+    // Our pointer can't become a long press anymore (e.g. it has been released).
 
     clearTimeout(this.timeoutId);
 

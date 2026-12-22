@@ -4,7 +4,7 @@
 import type { PlotGroup } from './common';
 
 /**
- * An axis along which plots can be aligned, i.e. along which their plotting areas can line up (e.g., when they are
+ * An axis along which plots can be aligned, i.e. along which their plotting areas can line up (e.g. when they are
  * stacked for the X axis, or side by side for the Y axis).
  */
 
@@ -24,14 +24,14 @@ export interface Margins {
   end: number;
   /**
    * The outer part of the margin before the plotting area (0 by default), i.e. the part of it that is furthest from the
-   * plotting area (e.g., the space taken by a plot title or a legend on the left). It is shared separately from the
-   * rest of the margin, so that what is in the rest of the margin (e.g., the title of the Y axis) also lines up.
+   * plotting area (e.g. the space taken by a plot title or a legend on the left). It is shared separately from the rest
+   * of the margin, so that what is in the rest of the margin (e.g. the title of the Y axis) also lines up.
    */
   outerStart?: number;
   /**
    * The inner part of the margin after the plotting area (0 by default), i.e. the part of it that is closest to the
-   * plotting area (e.g., the space taken by a plot title on the right, or by the X axis). It is shared separately from
-   * the rest of the margin, so that what is in the rest of the margin (e.g., the legend, or a plot title at the bottom)
+   * plotting area (e.g. the space taken by a plot title on the right, or by the X axis). It is shared separately from
+   * the rest of the margin, so that what is in the rest of the margin (e.g. the legend, or a plot title at the bottom)
    * also lines up.
    */
   innerEnd?: number;
@@ -73,7 +73,7 @@ export const usedMargins = (naturalMargins: Margins, sharedMargins: Margins | un
   //       own, which it gives to its aligner once it has been laid out (and drawn) with them. So, a plot that needs to
   //       be laid out again whenever its shared margins change only needs to if the margins that it uses are no longer
   //       the ones that it was last laid out with (see sameMargins()), which is not the case of a plot that is alone in
-  //       its group or that needs the biggest margins of its group (e.g., a plot that has just been given some data,
+  //       its group or that needs the biggest margins of its group (e.g. a plot that has just been given some data,
   //       which would otherwise be drawn twice).
 
   const naturalOuterStart = naturalMargins.outerStart ?? 0;
@@ -223,11 +223,11 @@ export class MarginsAligner {
 
   private static updateMembers(members: Set<MarginsAligner>): void {
     // Give the biggest natural margins of the given members to all of them, ignoring the members that don't know their
-    // natural margins yet (e.g., a plot that hasn't been laid out yet), and then tell the members which shared margins
+    // natural margins yet (e.g. a plot that hasn't been laid out yet), and then tell the members which shared margins
     // have changed about them. The outer part of our shared start margin is the biggest outer part of the natural start
     // margins and the rest of it is the biggest rest of them, so that what is in the outer part of the start margin of
-    // one plot (e.g., its plot title) doesn't end up being where something else is in the start margin of another plot
-    // (e.g., its Y axis title). The same goes for the inner part of our shared end margin (e.g., a plot title on the
+    // one plot (e.g. its plot title) doesn't end up being where something else is in the start margin of another plot
+    // (e.g. its Y axis title). The same goes for the inner part of our shared end margin (e.g. a plot title on the
     // right, which is between the plotting area and the legend, or the X axis, which is between the plotting area and a
     // plot title at the bottom). We also give all of them whether some of the given members have a legend before their
     // plotting area and others after it.

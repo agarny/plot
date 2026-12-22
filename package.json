@@ -32,7 +32,7 @@
   ],
   "type": "module",
   "types": "dist/index.d.ts",
-  "version": "0.20261221.0",
+  "version": "0.20261222.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -46,6 +46,7 @@
     "benchmark": "bun scripts/benchmark.ts",
     "build:demo": "vite build",
     "clean": "bun scripts/clean.ts",
+    "conventions:check": "bun scripts/conventions.check.ts",
     "dependencies:update": "bun scripts/dependencies.update.ts",
     "dev": "vite",
     "format": "bunx --bun biome format --fix --max-diagnostics=none",
@@ -72,7 +73,7 @@
     "stylelint-config-standard": "^41.1.0",
     "typescript": "^7.1.2",
     "typescript-6": "npm:typescript@^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vue": "^3.5.48",
     "vue-tsc": "^3.4.4"
   }

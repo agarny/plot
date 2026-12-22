@@ -87,10 +87,11 @@ describe('valuesStatistics()', () => {
   });
 
   it('carries on from the statistics of some previous values, if some values are a continuation of them', () => {
-    const buffer = new Float64Array([1, 2, 3, 4, 5, 6]);
-    const previous = valuesStatistics(view(buffer, 3));
+    const BUFFER = new Float64Array([1, 2, 3, 4, 5, 6]);
 
-    expect(valuesStatistics(view(buffer, 6), previous)).toMatchObject({ min: 1, max: 6 });
+    const previous = valuesStatistics(view(BUFFER, 3));
+
+    expect(valuesStatistics(view(BUFFER, 6), previous)).toMatchObject({ min: 1, max: 6 });
   });
 
   it('takes into account the last of some previous values having changed', () => {
@@ -119,14 +120,15 @@ describe('valuesStatistics()', () => {
   });
 
   it('processes all the values again if they are not a continuation of the previous ones', () => {
-    const buffer = new Float64Array([1, 2, 3, 4, 5, 6]);
-    const previous = valuesStatistics(view(buffer, 3));
-    const otherBuffer = Float64Array.from(buffer);
+    const BUFFER = new Float64Array([1, 2, 3, 4, 5, 6]);
+
+    const previous = valuesStatistics(view(BUFFER, 3));
+    const otherBuffer = Float64Array.from(BUFFER);
 
     otherBuffer[0] = 100;
 
     expect(valuesStatistics(view(otherBuffer, 6), previous)).toMatchObject({ min: 2, max: 100 });
-    expect(valuesStatistics(view(buffer, 1), previous)).toMatchObject({ min: 1, max: 1 });
+    expect(valuesStatistics(view(BUFFER, 1), previous)).toMatchObject({ min: 1, max: 1 });
   });
 
   it('gives the same results incrementally as from scratch', () => {
@@ -134,11 +136,13 @@ describe('valuesStatistics()', () => {
     // last value gets retrieved again (and may therefore change), and check that, at each step, our statistics are the
     // same as those of the same values processed from scratch.
 
-    const random = randomGenerator(123);
     const SPECIAL_VALUES = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+
+    const random = randomGenerator(123);
 
     for (let run = 0; run < 50; ++run) {
       const NB_OF_VALUES = 200;
+
       const buffer = new Float64Array(NB_OF_VALUES);
       const randomValue = (index: number): number => {
         const r = random();
@@ -207,7 +211,7 @@ describe('logValues()', () => {
 
     expect(logValues(view(buffer, 3, 7)).buffer.length).toBe(3);
 
-    // So, the values of a view of a big (e.g., shared) buffer don't get a buffer as big as what is left of that buffer.
+    // So, the values of a view of a big (e.g. shared) buffer don't get a buffer as big as what is left of that buffer.
 
     expect(logValues(view(new Float64Array(1000000), 1000)).buffer.length).toBe(2000);
   });
@@ -254,10 +258,11 @@ describe('logValues()', () => {
   });
 
   it('uses a new buffer if some values are not a continuation of the previous ones', () => {
-    const buffer = new Float64Array([1, 10, 100, 1000]);
-    const previous = logValues(view(buffer, 3));
-    const shorter = logValues(view(buffer, 2), previous);
-    const other = logValues(Float64Array.from(buffer), previous);
+    const BUFFER = new Float64Array([1, 10, 100, 1000]);
+
+    const previous = logValues(view(BUFFER, 3));
+    const shorter = logValues(view(BUFFER, 2), previous);
+    const other = logValues(Float64Array.from(BUFFER), previous);
 
     expect(shorter.buffer).not.toBe(previous.buffer);
     expect(Array.from(shorter.values)).toEqual([0, 1]);
@@ -267,16 +272,18 @@ describe('logValues()', () => {
   });
 
   it('gives the same results incrementally as from scratch, as do the statistics of its results', () => {
-    // Simulate some live data that is a view of a bigger (e.g., shared) buffer, i.e. a buffer that gets appended to (by
+    // Simulate some live data that is a view of a bigger (e.g. shared) buffer, i.e. a buffer that gets appended to (by
     // a random number of values at a time) and which last value gets retrieved again (and may therefore change), and
     // check that, at each step, our logarithm (and its statistics) is the same as that of the same values processed
     // from scratch, and that our buffer never has room for more than what is left of the buffer of our values.
 
-    const random = randomGenerator(456);
     const SPECIAL_VALUES = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+
+    const random = randomGenerator(456);
 
     for (let run = 0; run < 50; ++run) {
       const NB_OF_VALUES = 200;
+
       const OFFSET = run % 3;
       const buffer = new Float64Array(OFFSET + NB_OF_VALUES);
       const randomValue = (): number => {

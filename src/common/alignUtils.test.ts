@@ -177,9 +177,10 @@ describe('usedMargins()', () => {
     // Our plot gets laid out with its new natural margins, which are bigger than its shared margins, i.e. the natural
     // margins that it last shared.
 
+    const NATURAL_MARGINS: Margins = { start: 70, end: 90, outerStart: 30, innerEnd: 5 };
+
     const { aligner, nbOfCalls } = testAligner(Symbol('group'), { start: 50, end: 20, outerStart: 10, innerEnd: 5 });
-    const naturalMargins: Margins = { start: 70, end: 90, outerStart: 30, innerEnd: 5 };
-    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    const laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
     const nbOfCallsSoFar = nbOfCalls();
 
     expect(laidOutMargins).toEqual({ start: 70, end: 90, outerStart: 30, innerEnd: 5 });
@@ -187,46 +188,48 @@ describe('usedMargins()', () => {
     // It then shares its new natural margins, so its shared margins change, but not the margins that it uses, i.e. it
     // doesn't need to be laid out again.
 
-    aligner.setNaturalMargins(naturalMargins);
+    aligner.setNaturalMargins(NATURAL_MARGINS);
 
     expect(nbOfCalls()).toBe(nbOfCallsSoFar + 1);
     expect(aligner.sharedMargins()).toEqual({ start: 70, end: 90, outerStart: 30, innerEnd: 5 });
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(true);
   });
 
   it('uses the same margins once a plot that needs the biggest margins of its group shares them', () => {
+    const NATURAL_MARGINS: Margins = { start: 60, end: 30 };
+    const OTHER_NATURAL_MARGINS: Margins = { start: 40, end: 10 };
+
     const group = Symbol('group');
     const { aligner } = testAligner(group, { start: 50, end: 20 });
     const { aligner: otherAligner } = testAligner(group, { start: 40, end: 10 });
-    const naturalMargins: Margins = { start: 60, end: 30 };
-    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
-    const otherNaturalMargins: Margins = { start: 40, end: 10 };
-    const otherLaidOutMargins = usedMargins(otherNaturalMargins, otherAligner.sharedMargins());
+    const laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
+    const otherLaidOutMargins = usedMargins(OTHER_NATURAL_MARGINS, otherAligner.sharedMargins());
 
-    aligner.setNaturalMargins(naturalMargins);
+    aligner.setNaturalMargins(NATURAL_MARGINS);
 
     // Our plot doesn't need to be laid out again, but the other plot of its group does.
 
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
-    expect(sameMargins(usedMargins(otherNaturalMargins, otherAligner.sharedMargins()), otherLaidOutMargins)).toBe(
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+    expect(sameMargins(usedMargins(OTHER_NATURAL_MARGINS, otherAligner.sharedMargins()), otherLaidOutMargins)).toBe(
       false
     );
   });
 
   it('uses other margins once another plot of its group shares bigger or smaller margins', () => {
+    const NATURAL_MARGINS: Margins = { start: 50, end: 20 };
+
     const group = Symbol('group');
-    const naturalMargins: Margins = { start: 50, end: 20 };
-    const { aligner } = testAligner(group, naturalMargins);
+    const { aligner } = testAligner(group, NATURAL_MARGINS);
     const { aligner: otherAligner } = testAligner(group, { start: 40, end: 10 });
-    let laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    let laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
 
     // The other plot of its group needs a bigger start margin, so our plot needs to be laid out again.
 
     otherAligner.setNaturalMargins({ start: 60, end: 10 });
 
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(false);
 
-    laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
 
     expect(laidOutMargins).toEqual({ start: 60, end: 20, outerStart: 0, innerEnd: 0 });
 
@@ -234,31 +237,32 @@ describe('usedMargins()', () => {
 
     otherAligner.setNaturalMargins({ start: 40, end: 10 });
 
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(false);
 
-    laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
 
     // The other plot of its group needs other margins that are still smaller than ours, so our shared margins don't
     // change and our plot doesn't need to be laid out again.
 
     otherAligner.setNaturalMargins({ start: 45, end: 15 });
 
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(true);
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(true);
   });
 
   it('uses its natural margins again once it has left its group', () => {
+    const NATURAL_MARGINS: Margins = { start: 50, end: 20 };
+
     const group = Symbol('group');
-    const naturalMargins: Margins = { start: 50, end: 20 };
-    const { aligner } = testAligner(group, naturalMargins);
+    const { aligner } = testAligner(group, NATURAL_MARGINS);
 
     testAligner(group, { start: 60, end: 30 });
 
-    const laidOutMargins = usedMargins(naturalMargins, aligner.sharedMargins());
+    const laidOutMargins = usedMargins(NATURAL_MARGINS, aligner.sharedMargins());
 
     aligner.setGroup(undefined);
 
-    expect(sameMargins(usedMargins(naturalMargins, aligner.sharedMargins()), laidOutMargins)).toBe(false);
-    expect(usedMargins(naturalMargins, aligner.sharedMargins())).toEqual({
+    expect(sameMargins(usedMargins(NATURAL_MARGINS, aligner.sharedMargins()), laidOutMargins)).toBe(false);
+    expect(usedMargins(NATURAL_MARGINS, aligner.sharedMargins())).toEqual({
       start: 50,
       end: 20,
       outerStart: 0,

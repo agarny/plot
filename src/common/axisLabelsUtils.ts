@@ -1,4 +1,4 @@
-// The labels that an app can give to the values of an axis (e.g., times, dates, or categories), and which of them to
+// The labels that an app can give to the values of an axis (e.g. times, dates, or categories), and which of them to
 // show as tick labels (see axisSplits() in PlotWidget.vue) or in our hover tooltip.
 
 import { roundDTick } from './ticksUtils';
@@ -15,17 +15,17 @@ export interface SortedAxisLabels {
 }
 
 // Our sorted labels, per values and texts, so that we only sort them once, however many times our ticks get picked
-// (e.g., when zooming or panning), along with their number, so that we can tell whether some labels have since been
-// added (e.g., with live data), as well as the indices and values of our sorted labels, if our values were not already
+// (e.g. when zooming or panning), along with their number, so that we can tell whether some labels have since been
+// added (e.g. with live data), as well as the indices and values of our sorted labels, if our values were not already
 // sorted, so that we can append or merge any new labels to or into them rather than sort all our labels again.
 // Note #1: we key our sorted labels on their values and texts rather than on their labels object, so that an app can
-//          give a new labels object with the same values and texts (e.g., one that it creates whenever its data gets
+//          give a new labels object with the same values and texts (e.g. one that it creates whenever its data gets
 //          updated, see the Usage section of README.md), and still not have its labels sorted again or its ticks
 //          recomputed.
 // Note #2: we key our sorted labels on both their values and their texts, so that the same values can be given with
-//          different texts (e.g., some category indices for both our X and Y axes, or for several plots) and still not
+//          different texts (e.g. some category indices for both our X and Y axes, or for several plots) and still not
 //          have their labels sorted again whenever they are given with the other texts.
-// Note #3: we key our sorted labels on their texts using a WeakMap, so that some texts that get replaced (e.g., with
+// Note #3: we key our sorted labels on their texts using a WeakMap, so that some texts that get replaced (e.g. with
 //          live data) don't stay in memory for as long as their values do, unless they are a string (i.e. a primitive
 //          value, which cannot be a WeakMap key), in which case we use a Map.
 
@@ -119,8 +119,8 @@ const appendedLabels = (
   // value is not finite and, for a value that is labelled more than once, all but its first label), or undefined
   // otherwise.
   // Note #1: this is typically the case with live data which values are sorted but for one that is not finite or that
-  //          is labelled more than once (e.g., a gap or a repeated time). Our values are then not sorted, so we need
-  //          our sorted labels, but our new labels only need to be checked and appended to them rather than merged into
+  //          is labelled more than once (e.g. a gap or a repeated time). Our values are then not sorted, so we need our
+  //          sorted labels, but our new labels only need to be checked and appended to them rather than merged into
   //          them (i.e. in O(k) rather than O(n + k) time, where n and k are our numbers of sorted and new labels).
   // Note #2: our new labels are appended in place, i.e. after the given sorted labels in their buffers, which is fine
   //          since the given sorted labels are the latest ones of their values and texts, and they don't change. If
@@ -170,18 +170,18 @@ export const sortedAxisLabels = (labels: AxisLabels): SortedAxisLabels => {
   // labelled more than once, only its first label. The same object is returned for as long as the given labels are
   // unchanged, i.e. for as long as they have the same values and texts, and the same number of labels (i.e. the smaller
   // of the lengths of their values and texts), even if they are given through a different labels object.
-  // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g., the times of
+  // Note #1: we use the given values as they are if they are already sorted (as they typically are, e.g. the times of
   //          the rows of a file), and we never get the text of a label until it is needed, so that there can be as many
-  //          labels as points (e.g., millions of them) and their texts can be computed lazily by the app.
+  //          labels as points (e.g. millions of them) and their texts can be computed lazily by the app.
   // Note #2: otherwise, we sort the indices of our labels (see mergedLabels()).
-  // Note #3: if some labels have been added to our labels (e.g., with live data), then we only check that their values
+  // Note #3: if some labels have been added to our labels (e.g. with live data), then we only check that their values
   //          are still sorted, if they were, or we append them to our sorted labels, if they were not or are no longer
   //          sorted and the new labels come after them (see appendedLabels()), or we merge them into our sorted labels
   //          otherwise, rather than sort all our labels again. A label that is changed in place (i.e. with neither its
   //          values nor its texts being replaced and with our number of labels unchanged) is not noticed, though.
-  // Note #4: appending only to our values or only to our texts (e.g., with live data, when the texts of some new values
+  // Note #4: appending only to our values or only to our texts (e.g. with live data, when the texts of some new values
   //          are appended before them) doesn't change our number of labels, in which case we return the same object, so
-  //          that nothing gets needlessly recomputed (e.g., our ticks, see updatePlot() in PlotWidget.vue).
+  //          that nothing gets needlessly recomputed (e.g. our ticks, see updatePlot() in PlotWidget.vue).
 
   const { values, texts } = labels;
   const nbOfLabels = Math.min(values.length, texts.length);
@@ -290,13 +290,13 @@ export const labelIndicesBetween = (
   // axis, our minimum and maximum are the decimal logarithms of the values between which our labels must be (i.e. what
   // we plot along such an axis).
   // Note #1: our tolerance is relative to our range along our axis, i.e. along a logarithmic axis, to the range of the
-  //          decimal logarithms of its values. Otherwise, it could be bigger than our minimum value (e.g., 10 for a
+  //          decimal logarithms of its values. Otherwise, it could be bigger than our minimum value (e.g. 10 for a
   //          range from 1 to 1e10) and we would get labels that are well below it.
   // Note #2: along a logarithmic axis, we get the decimal logarithms of our minimum and maximum values rather than the
-  //          values themselves, since ten to the power of them may underflow to 0 or overflow to Infinity (e.g., when
+  //          values themselves, since ten to the power of them may underflow to 0 or overflow to Infinity (e.g. when
   //          zoomed out a lot), and their decimal logarithms would then be infinite, as would our tolerance. Those
   //          values, however, are fine as bounds (i.e. all our labels are below Infinity), except that our lower bound
-  //          is at least the smallest positive number, so that we never get a label which value is 0 or less (e.g., if
+  //          is at least the smallest positive number, so that we never get a label which value is 0 or less (e.g. if
   //          our lower bound underflows to 0), which cannot be plotted along such an axis.
 
   const tolerance = 1e-9 * Math.abs(max - min);
@@ -323,14 +323,14 @@ export const nearestLabelIndex = (
   // logarithm of a value (i.e. what we plot along such an axis) and we compare it to the decimal logarithms of the
   // values of our labels.
   // Note #1: along a logarithmic axis, we compare decimal logarithms since that is how far apart values look.
-  //          Otherwise, the label nearest the given value could be one near an end of our view (e.g., 1 rather than
-  //          1000 for a view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
+  //          Otherwise, the label nearest the given value could be one near an end of our view (e.g. 1 rather than 1000
+  //          for a view from 1 to 1000, i.e. for a decimal logarithm of 1.5 and a value of about 31.6).
   // Note #2: along a logarithmic axis, ten to the power of the given value may underflow to 0 or overflow to Infinity
-  //          (e.g., when zoomed out a lot), in which case we get our first or last label, which is the one we want.
-  // Note #3: if there is at most one label between the given first and last indices (e.g., an empty range, i.e. first >
+  //          (e.g. when zoomed out a lot), in which case we get our first or last label, which is the one we want.
+  // Note #3: if there is at most one label between the given first and last indices (e.g. an empty range, i.e. first >
   //          last, when no label is in view, see labelIndicesBetween()), then we return the given first index without
   //          reading any label. Otherwise, we would read labels outside of that range, or even outside of our labels
-  //          (e.g., at indices -2 and -1 when the view is before our first label).
+  //          (e.g. at indices -2 and -1 when the view is before our first label).
 
   if (first >= last) {
     return first;
@@ -352,7 +352,7 @@ export const nearestLabelIndex = (
 };
 
 export const labelOf = (labels: SortedAxisLabels, value: number): string | undefined => {
-  // Return the text of the label of the given value, if any, allowing for floating point errors (e.g., a value along a
+  // Return the text of the label of the given value, if any, allowing for floating point errors (e.g. a value along a
   // logarithmic axis, which we plot as its decimal logarithm and get back as ten to the power of it).
 
   if (!Number.isFinite(value)) {
@@ -363,7 +363,7 @@ export const labelOf = (labels: SortedAxisLabels, value: number): string | undef
   //          cannot be mistaken for one another unless they are that close, in which case we return the label of the
   //          closest one.
   // Note #2: the error of ten to the power of a decimal logarithm grows with that logarithm (by about 1.6e-16 times the
-  //          value per power of ten, e.g., about 1.6e-14 times the value for 1e100 or 1e-100), so our tolerance also
+  //          value per power of ten, e.g. about 1.6e-14 times the value for 1e100 or 1e-100), so our tolerance also
   //          grows with it (i.e. it is multiplied by the decimal exponent of the given value, if bigger than 1).
 
   const absValue = Math.abs(value);
@@ -400,27 +400,27 @@ export const pickLabelIndices = (
   // n, so that the same labels are picked when panning, rather than labels that depend on which label is the first one
   // in view. If the given last label (i.e. the index of the last of all our labels, if given) is between our first and
   // last indices, then we also show it, unless it would make us show more than our maximum number of labels or our
-  // labels would then not fit. If no step has at least two labels that fit, then we return the given middle label
-  // (e.g., the label nearest the middle of the view, see nearestLabelIndex()), so that there is still a label and that
-  // it is as far as possible from the ends of the view (where it might not be fully shown), rather than the single
-  // label of a step, which may be at one of those ends. A single label cannot overlap another one, so it always fits.
+  // labels would then not fit. If no step has at least two labels that fit, then we return the given middle label (e.g.
+  // the label nearest the middle of the view, see nearestLabelIndex()), so that there is still a label and that it is
+  // as far as possible from the ends of the view (where it might not be fully shown), rather than the single label of a
+  // step, which may be at one of those ends. A single label cannot overlap another one, so it always fits.
   // Note #1: we always end since we end up with at most one label once our step is bigger than our number of labels.
   // Note #2: no step has at least two labels that fit if a step has at most one multiple between our first and last
-  //          indices (e.g., 0 for 5 between 0 and 3, or none for 5 between 6 and 8), with which our last label, if in
-  //          view, cannot be shown, while the previous step has several of them that don't fit (e.g., 0 and 2, or 6 and
+  //          indices (e.g. 0 for 5 between 0 and 3, or none for 5 between 6 and 8), with which our last label, if in
+  //          view, cannot be shown, while the previous step has several of them that don't fit (e.g. 0 and 2, or 6 and
   //          8, for 2) or that are too many (given our maximum number of labels).
-  // Note #3: we show our last label since it is typically where our data ends (e.g., the time of the last row of a
-  //          file) and it is unlikely to be a multiple of our step (e.g., 999 for 1,000 labels). Like our multiples, it
+  // Note #3: we show our last label since it is typically where our data ends (e.g. the time of the last row of a file)
+  //          and it is unlikely to be a multiple of our step (e.g. 999 for 1,000 labels). Like our multiples, it
   //          doesn't depend on which label is the last one in view, so it is still the same label when panning. We only
   //          show it on top of our multiples rather than instead of one of them, so that our step and multiples are the
   //          same with or without it, i.e. we don't show it if it is too close to our last multiple. Unlike our
-  //          multiples, though, our last label changes when labels are appended (e.g., with live data), i.e. it follows
+  //          multiples, though, our last label changes when labels are appended (e.g. with live data), i.e. it follows
   //          the end of our data, and it may then come and go as it gets closer to or further from our last multiple.
   // Note #4: our indices are those of our labels sorted by value (see sortedAxisLabels()), so the same labels (but our
-  //          last label, see Note #3) are also picked when labels are appended in order (e.g., with live data which
-  //          values are sorted). However, if a label is merged into our labels (e.g., with live data which values are
+  //          last label, see Note #3) are also picked when labels are appended in order (e.g. with live data which
+  //          values are sorted). However, if a label is merged into our labels (e.g. with live data which values are
   //          not sorted, such as categories that are not appended in order), then the index of every label after it
-  //          goes up by one, so other labels may get picked (e.g., with a step of 2, every label in view after it would
+  //          goes up by one, so other labels may get picked (e.g. with a step of 2, every label in view after it would
   //          get replaced with its neighbour). We cannot avoid this while keeping our labels evenly spaced, since
   //          picking them by their index in the given labels (i.e. in the order they were given in) would pick labels
   //          that are anywhere along our axis, and many of them would then not fit.

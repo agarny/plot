@@ -37,7 +37,7 @@
         <!--
         Note #1: our status has a fixed number of rows, each of which is a single line (with an ellipsis and a tooltip
                  if its value is too long), so that it never makes the rest of our sidebar move.
-        Note #2: a value is highlighted while it is in progress (e.g., "Running..."), and briefly once it has changed
+        Note #2: a value is highlighted while it is in progress (e.g. "Running..."), and briefly once it has changed
                  (except for our frame rate, which changes all the time). For the latter, the span of a value is keyed
                  by its contents, so that it gets recreated (and its highlight animation replayed) whenever it changes.
         -->
@@ -383,16 +383,17 @@ const formatNumber = (value: number): string => {
 const formatBytes = (bytes: number): string => {
   // Return the given number of bytes in B, KB, MB, or GB (with one decimal), whichever is the most appropriate.
 
-  const units = ['B', 'KB', 'MB', 'GB'];
+  const UNITS = ['B', 'KB', 'MB', 'GB'];
+
   let value = bytes;
   let unit = 0;
 
-  while (value >= 1000 && unit < units.length - 1) {
+  while (value >= 1000 && unit < UNITS.length - 1) {
     value /= 1000;
     ++unit;
   }
 
-  return unit ? `${value.toFixed(1)} ${units[unit]}` : `${value} B`;
+  return unit ? `${value.toFixed(1)} ${UNITS[unit]}` : `${value} B`;
 };
 
 const percentage = (ratio: number): string => {
@@ -424,7 +425,7 @@ const instanceTheme = (index: number): PlotTheme => {
 
 // Our data, i.e. the data of each of our instances.
 // Note #1: we limit the total number of points that we plot since each point takes 16 bytes (8 bytes for its X value,
-//          which our traces share if possible, and 8 bytes for its Y value), e.g., 100,000,000 points take at least 800
+//          which our traces share if possible, and 8 bytes for its Y value), e.g. 100,000,000 points take at least 800
 //          MB. So, the options that would exceed that limit are disabled.
 // Note #2: we let our status get painted before generating our data since it may take a while.
 
@@ -493,8 +494,8 @@ const generateData = async (): Promise<void> => {
   showData();
 };
 
-// Live updating, i.e. our data gets plotted as if it was being generated (e.g., by a simulation), at the given number
-// of points per second (per trace), starting again after a short pause once all of it has been plotted.
+// Live updating, i.e. our data gets plotted as if it was being generated (e.g. by a simulation), at the given number of
+// points per second (per trace), starting again after a short pause once all of it has been plotted.
 // Note #1: the X and Y values of a trace are views of the same buffers as before (i.e. those of our generated data),
 //          only longer, i.e. they are a continuation of their previous values (see traceValues.ts).
 // Note #2: our X range is either the range of our data so far (i.e. it grows) or the range of all of our data (i.e. it
@@ -606,7 +607,7 @@ const startLive = (): void => {
 
 // Time to first draw, i.e. the time it takes from giving all of our data to our instances to them having drawn it (and
 // the browser having painted it), which includes the time it takes to (re)create our instances, to process our data
-// (see plotData() in PlotWidget.vue), and to draw it (e.g., building its level of detail).
+// (see plotData() in PlotWidget.vue), and to draw it (e.g. building its level of detail).
 
 const firstDrawStatus = vue.ref<string>(''); // Time to first draw of our data, if it was not plotted live.
 let firstDrawTime = 0; // Time to first draw of our data (in milliseconds), if it was not plotted live.
@@ -650,7 +651,7 @@ vue.watch([live, nbOfPointsPerSecond, xRange], () => {
 // change them using the context menu of an instance (see onAxesUpdated()), like a consumer would do to keep track of
 // them.
 // Note #1: a checkbox is checked if a setting is set for all of our instances, and is indeterminate if it is only set
-//          for some of them (e.g., if our axes are not linked and the user made one of them logarithmic).
+//          for some of them (e.g. if our axes are not linked and the user made one of them logarithmic).
 // Note #2: a new instance gets the settings that were last changed, whether using a checkbox or the context menu of an
 //          instance, so that it looks like the instances that were last changed.
 
@@ -794,8 +795,8 @@ vue.watch(legendPosition, () => {
 
 // Have all our instances use the same legend position when they start sharing where their legend is (be it because
 // their X axes or their legend positions get linked), using the position that they would otherwise all take on, i.e.
-// that of our first instance, which is the first one to share it with our synchronisation group (e.g., Top if our
-// legend positions were mixed).
+// that of our first instance, which is the first one to share it with our synchronisation group (e.g. Top if our legend
+// positions were mixed).
 // Note: we also forget where the user moved the legend of our instances, since an instance that adopts the legend
 //       position of our group only updates our legend position (see onLegendPositionUpdated()), which may already be
 //       that position, in which case its legendPosition prop would otherwise keep saying where the user moved it.
@@ -994,8 +995,8 @@ const gridStyle = vue.computed(() => {
   // Return the style of our grid, i.e. one column if our instances are stacked or, otherwise, as many columns as needed
   // for our grid to be as square as possible, and as many rows as needed for all of our instances. If our instances are
   // stacked in a scrollable column, then our rows have a fixed height (rather than share the height of our grid), so
-  // that, with enough instances, some of them are scrolled out of view (e.g., to check that hovering an instance which
-  // X axis is linked to those of the others doesn't show the hover tooltip of those that are not visible).
+  // that, with enough instances, some of them are scrolled out of view (e.g. to check that hovering an instance which X
+  // axis is linked to those of the others doesn't show the hover tooltip of those that are not visible).
 
   const nbOfColumns = layout.value === 'grid' ? Math.ceil(Math.sqrt(datasets.value.length)) : 1;
   const nbOfRows = Math.ceil(datasets.value.length / Math.max(1, nbOfColumns));
@@ -1012,8 +1013,8 @@ const gridStyle = vue.computed(() => {
 });
 
 // The alignment group of our instances (if their X and/or Y axes are to line up), so that their plotting areas have the
-// same left and right edges (e.g., when they are stacked) and/or the same top and bottom edges (e.g., when they are
-// side by side).
+// same left and right edges (e.g. when they are stacked) and/or the same top and bottom edges (e.g. when they are side
+// by side).
 // Note: we use a symbol rather than a string, so that no other part of the page could end up in our group.
 
 const ALIGN_GROUP = Symbol('demo');
@@ -1180,7 +1181,7 @@ vue.onBeforeUnmount(() => {
 //  - resize: we shrink our instances (i.e. our grid of instances) to BENCHMARK_MIN_RESIZE_SCALE of their width and
 //    height, and then grow them back, in BENCHMARK_RESIZE_FRAMES frames, over and over (like when resizing a window).
 //    This means that every frame, our instances get laid out and drawn again.
-// Note #1: our frame rate is normally capped by the refresh rate of the display (e.g., 60 FPS), in which case the time
+// Note #1: our frame rate is normally capped by the refresh rate of the display (e.g. 60 FPS), in which case the time
 //          it takes our instances to redraw themselves is what tells us how much headroom we have (our benchmark
 //          script, however, may run our benchmark in a browser whose frame rate is not capped, see
 //          scripts/benchmark.ts).
@@ -1227,8 +1228,8 @@ let benchmarkReplacedData = false; // Whether our benchmark replaced our data (s
 
 const stopBenchmark = (): void => {
   // Stop our benchmark, if it is running, and show our data as it was if our benchmark replaced it (see our live
-  // interaction), whatever stops our benchmark (e.g., the user, a new run of our benchmark, or our unmounting).
-  // Note: we stop what our benchmark is waiting for (e.g., an interaction or a delay), so that it can tell that it got
+  // interaction), whatever stops our benchmark (e.g. the user, a new run of our benchmark, or our unmounting).
+  // Note: we stop what our benchmark is waiting for (e.g. an interaction or a delay), so that it can tell that it got
   //       stopped and return (rather than wait forever, since we cancel the animation frames that it is waiting for).
 
   cancelAnimationFrame(benchmarkFrameStartId);
@@ -1311,7 +1312,7 @@ const sendKeyPress = (key: string): void => {
 const setBenchmarkWaitStopper = (stopper: () => void): (() => void) => {
   // Make the given stopper the one that stops what our benchmark is waiting for (see stopBenchmark()), and return a
   // function to call once our benchmark is done waiting, which forgets about our stopper, unless it has been replaced
-  // since (e.g., by another wait), so that stopBenchmark() doesn't call a stopper that has nothing to stop anymore.
+  // since (e.g. by another wait), so that stopBenchmark() doesn't call a stopper that has nothing to stop anymore.
 
   benchmarkWaitStopper = stopper;
 
@@ -1587,9 +1588,10 @@ const runBenchmark = async (): Promise<void> => {
     return;
   }
 
-  const halfResize = 0.5 * BENCHMARK_RESIZE_FRAMES;
+  const HALF_RESIZE = 0.5 * BENCHMARK_RESIZE_FRAMES;
+
   const resizeResult = await runInteraction((frame) => {
-    const progress = 1 - Math.abs(((frame % BENCHMARK_RESIZE_FRAMES) - halfResize) / halfResize);
+    const progress = 1 - Math.abs(((frame % BENCHMARK_RESIZE_FRAMES) - HALF_RESIZE) / HALF_RESIZE);
 
     benchmarkResizeScale.value = 1 - (1 - BENCHMARK_MIN_RESIZE_SCALE) * progress;
   });
@@ -1606,7 +1608,7 @@ const runBenchmark = async (): Promise<void> => {
 // Our benchmark API, i.e. what our benchmark script (see scripts/benchmark.ts) uses to run our benchmark for a given
 // scenario, i.e. to set up our demo, wait for our data to be generated and drawn, run our benchmark, and report its
 // results.
-// Note: if our data doesn't need to be generated again (e.g., if we are run for the same scenario again), then we show
+// Note: if our data doesn't need to be generated again (e.g. if we are run for the same scenario again), then we show
 //       it again (i.e. we recreate our instances), so that our time to first draw is for the given scenario too.
 
 const nextFrameUntil = (condition: () => boolean): Promise<void> => {
@@ -1834,7 +1836,7 @@ const headerLabel = (header: string): string => {
 const flattenedItems = (items: ContextMenuItem[], prefix: string = '', disabled: boolean = false): CustomMenuItem[] => {
   // Note #1: the items of the submenu of a disabled action are also disabled, since that submenu can't be opened.
   // Note #2: a separator is flagged as such rather than being an item without a command, since an action may have no
-  //          command (e.g., a disabled action that is only there to give some information).
+  //          command (e.g. a disabled action that is only there to give some information).
 
   return items.flatMap((item: ContextMenuItem): CustomMenuItem[] => {
     if ('separator' in item) {
