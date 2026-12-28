@@ -523,7 +523,7 @@ The results depend on the computer, the browser (and its version), and the displ
 
 ### Releasing
 
-To publish a new version to [npm](https://www.npmjs.com/package/@opencor/plot), bump the version number (`bun version:new`), commit it, and push a tag named after it (i.e. `vX.YYYYMMDD.Z` for version `X.YYYYMMDD.Z`). Our [CD workflow](.github/workflows/cd.yml) then tests, builds and publishes it. It fails if the tag doesn't match the version in `package.json`.
+To publish a new version to [npm](https://www.npmjs.com/package/@opencor/plot), bump the version number (`bun version:new`), commit it, and push a tag named after it (i.e. `vX.YYYYMMDD.Z` for version `X.YYYYMMDD.Z`). Our [CD workflow](.github/workflows/cd.yml) then tests, builds, and publishes it. It fails if the tag doesn't match the version in `package.json`.
 
 ## Licence
 

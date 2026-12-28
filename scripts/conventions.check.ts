@@ -1207,8 +1207,8 @@ const checkConstantsAndVariables = (file: string, code: string, lineOffset: numb
       }
 
       // Determine the number of accesses that are made on our value (e.g. 2 for x[0].y).
-      // Note: an access with a key other than the one that leads to what we are after (e.g. x.b when we are after
-      //       x.a) does not lead to it, unless it is that of a method that gets called (e.g. x.at(0)).
+      // Note: an access with a key other than the one that leads to what we are after (e.g. x.b when we are after x.a)
+      //       does not lead to it, unless it is that of a method that gets called (e.g. x.at(0)).
 
       let nbOfAccesses = 0;
 

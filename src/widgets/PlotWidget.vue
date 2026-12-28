@@ -8145,19 +8145,19 @@ const strokeTrace = (
   tracePaths?: TracePaths // Where to keep the paths that we stroke, if they are to be kept (see TraceStroke).
 ): LinearPathChoices => {
   // Stroke our trace on uPlot's context (which has the style of our trace and which is clipped to our plotting area,
-  // see TraceStroke), using our linear path builder (see linearPath()) and our level of detail (see linearPathPoints()),
-  // keeping track of the number of points that we go through, and simplifying our path, if needed (see Note #6 of our
-  // level of detail). Also, stroke our path in several goes, if needed (see chunkedPathUtils.ts and, for Firefox,
-  // above), and dash it, if needed (see PlotLineStyle).
+  // see TraceStroke), using our linear path builder (see linearPath()) and our level of detail (see
+  // linearPathPoints()), keeping track of the number of points that we go through, and simplifying our path, if needed
+  // (see Note #6 of our level of detail). Also, stroke our path in several goes, if needed (see chunkedPathUtils.ts
+  // and, for Firefox, above), and dash it, if needed (see PlotLineStyle).
   // Note #1: we build our path as the current path of uPlot's context rather than as a Path2D object, which would need
   //          to be garbage collected for its memory to be released (see Note #4 of chunkedPathUtils.ts), unless our
   //          paths are to be kept, i.e. unless our trace is being stroked again (see TraceStroke).
   // Note #2: linearPath() draws each of the points that it goes through at most once, so our path may only have more
   //          than a given number of points if we go through more than that.
   // Note #3: uPlot knows nothing about the dash pattern of our trace (it could only dash all the paths of a trace with
-  //          the same dash offset, see Note #3 of chunkedPathUtils.ts). So, we either dash our trace ourselves, i.e. our
-  //          path only has the dashes of our trace and we stroke it as a solid line (see DASHES_TRACES), or we set the
-  //          dash pattern (in canvas pixels) and the dash offset of its context ourselves, in which case we restore
+  //          the same dash offset, see Note #3 of chunkedPathUtils.ts). So, we either dash our trace ourselves, i.e.
+  //          our path only has the dashes of our trace and we stroke it as a solid line (see DASHES_TRACES), or we set
+  //          the dash pattern (in canvas pixels) and the dash offset of its context ourselves, in which case we restore
   //          them once we are done since uPlot caches the dash pattern of its context.
   // Note #4: we return the choices that we made to get the points of our trace (see linearPathPoints()), so that our
   //          trace can be stroked the very same way again.
