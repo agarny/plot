@@ -18,12 +18,14 @@
             below), so that it comes before our plot when using the keyboard or assistive technologies, like it does on
             screen.
       -->
+
       <div ref="legendAnchorRef" class="legend-anchor" />
       <!--
       Note: our plot can be focused, so that it can be used with the keyboard (see onPlotKeyDown()), in which case it is
             described to assistive technologies as an application (i.e. a plot, see aria-roledescription), so that they
             pass our keys (e.g. the arrow keys to pan) to us rather than use them to navigate the page.
       -->
+
       <div ref="plotDivRef" class="plot-area"
         :class="{ 'pen-pointer': penPointer }"
         tabindex="0"
@@ -152,6 +154,7 @@
             (i.e. until we have been mounted), which doesn't matter since where it is in our panel doesn't affect its
             position or size on screen.
       -->
+
       <Teleport :to="legendAnchorRef" :disabled="!legendBeforePlot || !legendAnchorRef">
         <div v-if="legendShown" ref="legendRef" class="legend" :class="{ 'legend-horizontal': isLegendHorizontal }"
           :style="{
@@ -164,6 +167,7 @@
           Note: our legend items are toggle buttons, which are pressed when their trace is shown, so that they can be
                 used with the keyboard and their state is known to assistive technologies.
           -->
+
           <button v-for="legendItem in legendItems" :key="legendItem.index" class="legend-item" :class="{ 'legend-item-hidden': !legendItem.visible }"
             type="button"
             :aria-pressed="legendItem.visible"
@@ -271,41 +275,60 @@ export interface PlotTrace {
    * The name of the trace, as shown in the legend, the hover tooltip, and the CSV export. It can contain a little HTML
    * (`b`, `br`, `code`, `em`, `i`, `strong`, `sub`, and `sup`). Anything else is removed.
    */
+
   name: string;
+
   /**
    * An optional identifier that keeps the visibility of the trace when the data is updated. Otherwise, the trace is
    * identified by its `name`, `xValue`, `yValue`, and `runLabel` (and, among traces that have the same ones, by their
    * order), or by its position if it doesn't have a `name`, `xValue`, and `yValue`.
    */
+
   traceId?: string;
+
   /** What the X values are (e.g. the name of a model variable), used in the CSV export. */
+
   xValue: string;
+
   /**
    * The X values of the trace. A point with a non-finite X value (e.g. `NaN`) is a gap in the trace. For live data, see
    * {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
+
   x: Float64Array;
+
   /** What the Y values are (e.g. the name of a model variable), used in the CSV export. */
+
   yValue: string;
+
   /**
    * The Y values of the trace. A point with a non-finite Y value (e.g. `NaN`) is a gap in the trace. For live data, see
    * {@link https://github.com/opencor/plot#large-and-live-data | Large and live data}.
    */
+
   y: Float64Array;
+
   /**
    * The optional style of the line of the trace, which also gives the colour of its markers (a solid line, 2 pixels
    * thick, of one of our default colours, by default).
    */
+
   line?: PlotLineStyle;
+
   /**
    * The optional style of the markers of the trace. Without it, a trace with fewer than 20 points is drawn with circle
    * markers, like Plotly, while a trace with more points has no markers. With it, the trace has markers, unless they
    * are of type `'none'`.
    */
+
   marker?: PlotMarkerStyle;
+
   /** The optional rank of the trace in the legend (lower ranks first, 1000 by default). */
+
   legendRank?: number;
+
   /** An optional label that tells apart the X column of the trace from those of other runs in the CSV export. */
+
   runLabel?: string;
 }
 
@@ -322,15 +345,20 @@ export type PlotLineType = lineStyleUtils.LineType;
 
 export interface PlotLineStyle {
   /** The type of the line (`'solid'` by default). */
+
   type?: PlotLineType;
+
   /**
    * The colour of the line (and, by default, of the markers of its trace), as a CSS colour, which can be transparent
    * (e.g. `'#1f77b4'`, `'#1f77b480'`, or `'rgba(31, 119, 180, 0.5)'`). By default, it is one of Tableau 10's colours,
    * based on the position of its trace in `PlotData.traces` (i.e. `'#4e79a7'` for the first trace, `'#f28e2b'` for the
    * second one, etc., and `'#4e79a7'` again for the eleventh one).
    */
+
   color?: string;
+
   /** The thickness of the line, in pixels (2 by default). */
+
   thickness?: number;
 }
 
@@ -349,27 +377,36 @@ export type PlotMarkerType = markerStyleUtils.MarkerType;
 
 export interface PlotMarkerStyle {
   /** The type of the markers (`'circle'` by default). */
+
   type?: PlotMarkerType;
+
   /**
    * The size of the markers, i.e. the width and height of the square in which their shape fits, outline excluded, in
    * pixels (6 by default).
    */
+
   size?: number;
+
   /**
    * The colour of the fill of the markers (if they have one), as a CSS colour, which can be transparent (e.g.
    * `'transparent'` for hollow markers). By default, it is the colour of the line of the trace.
    */
+
   fill?: string;
+
   /**
    * The colour of the outline of the markers (or of the lines of a marker that is only made of lines, e.g. a plus), as
    * a CSS colour, which can be transparent. By default, it is the colour of the line of the trace.
    */
+
   lineColor?: string;
+
   /**
    * The thickness of the outline of the markers, in pixels, which is centred on the edge of their shape (1 by default,
    * or 0 if the outline has the same colour as the fill, since it would then only make the markers look bigger). A
    * marker that is only made of lines (e.g. an X cross) is drawn using lines of that thickness.
    */
+
   lineThickness?: number;
 }
 
@@ -399,11 +436,14 @@ export interface PlotAxisLabels {
    * The values that have a label, ideally sorted in ascending order, as they are then used as they are (otherwise, they
    * get sorted, once).
    */
+
   values: ArrayLike<number>;
+
   /**
    * The labels of the values. A label is only read when it may be shown (as a tick label or in the hover tooltip), so
    * it can be computed when it is read (e.g. using a `Proxy`), rather than be created for every value up front.
    */
+
   texts: ArrayLike<string>;
 }
 
@@ -411,7 +451,9 @@ export interface PlotAxisLabels {
 
 export interface PlotAxis {
   /** The title of the axis. It can contain a little HTML (see `PlotTrace.name`). */
+
   title?: string;
+
   /**
    * The labels of some values of the axis (e.g. times, dates, or categories). If given, the ticks of the axis are
    * picked among these values (every nth one, as many as fit without their labels overlapping, but no more than the
@@ -424,14 +466,18 @@ export interface PlotAxis {
    * to the values and texts or by replacing them, but a label must not be changed in place. Either way, like the rest
    * of the data, the labels are only taken into account when the data is updated.
    */
+
   labels?: PlotAxisLabels;
+
   /**
    * The range of the axis when the zoom is reset. By default, it fits the data. An end that is `null` (or that can't be
    * plotted, e.g. a non-positive end along a logarithmic axis) fits the data, while the other end is kept. If there is
    * no data to fit or it is all beyond the end that is kept, then the axis extends from that end by 1 or 1ppm of it,
    * whichever is bigger.
    */
+
   range?: [number | null, number | null];
+
   /**
    * Whether to show the grid lines along the axis, i.e. the vertical grid lines for the X axis and the horizontal grid
    * lines for the Y axis. It is used when the plot is created and whenever it changes. In between, the user can still
@@ -439,7 +485,9 @@ export interface PlotAxis {
    * to keep the data in sync). By default, the grid lines are shown. The zero line of the axis, if any, is always
    * shown.
    */
+
   grid?: boolean;
+
   /**
    * Whether the axis is logarithmic. It is used when the plot is created (unless the plot joins a synchronisation group
    * that already has some plots, in which case it takes on the scale of the group) and whenever it changes (in which
@@ -448,6 +496,7 @@ export interface PlotAxis {
    * using the context menu, even while the data gets updated (see the `axesUpdated` event to keep the data in sync). By
    * default, the axis is linear.
    */
+
   log?: boolean;
 }
 
@@ -458,14 +507,23 @@ export interface PlotAxis {
 
 export interface PlotData {
   /** The title of the plot. It can contain a little HTML (see `PlotTrace.name`). */
+
   title?: string;
+
   /** Where the title of the plot is (`'top'` by default). */
+
   titlePosition?: PlotTitlePosition;
+
   /** The X axis. */
+
   xAxis?: PlotAxis;
+
   /** The Y axis. */
+
   yAxis?: PlotAxis;
+
   /** The traces to plot. */
+
   traces: PlotTrace[];
 }
 
@@ -479,7 +537,9 @@ export interface PlotCsvExportStartedEvent {
 
 export interface PlotCsvExportProgressEvent {
   type: 'progress';
+
   /** How far the export to CSV has got, from 0 to 100 (an integer). */
+
   percent: number;
 }
 
@@ -487,7 +547,9 @@ export interface PlotCsvExportProgressEvent {
 
 export interface PlotCsvExportFinishedEvent {
   type: 'finished';
+
   /** Whether the export to CSV was successful (and the file was downloaded). */
+
   success: boolean;
 }
 
@@ -505,10 +567,15 @@ export type PlotCsvExportEvent = PlotCsvExportStartedEvent | PlotCsvExportProgre
 
 export interface PlotImageExportEvent {
   /** Whether the plot was copied to the clipboard (`'copy'`) or exported to an image file (`'export'`). */
+
   action: 'copy' | 'export';
+
   /** The format of the image, which is always PNG when copying to the clipboard. */
+
   format: 'jpeg' | 'png' | 'svg' | 'webp';
+
   /** Whether the plot was copied to the clipboard or exported (and its file downloaded). */
+
   success: boolean;
 }
 
@@ -521,10 +588,15 @@ export interface PlotImageExportEvent {
 
 export interface PlotRanges {
   /** The range of the X axis. */
+
   x: [number, number];
+
   /** The range of the Y axis. */
+
   y: [number, number];
+
   /** Whether each axis is zoomed, i.e. whether it has been zoomed or panned rather than autoranged. */
+
   zoomed: { x: boolean; y: boolean };
 }
 
@@ -532,8 +604,11 @@ export interface PlotRanges {
 
 export interface PlotAxisSettings {
   /** Whether the grid lines along the axis are shown. */
+
   grid: boolean;
+
   /** Whether the axis is logarithmic. */
+
   log: boolean;
 }
 
@@ -544,8 +619,11 @@ export interface PlotAxisSettings {
 
 export interface PlotAxesSettings {
   /** The settings of the X axis. */
+
   x: PlotAxisSettings;
+
   /** The settings of the Y axis. */
+
   y: PlotAxisSettings;
 }
 
@@ -556,8 +634,11 @@ export interface PlotAxesSettings {
 
 export interface PlotRangesToSet {
   /** The range into which to zoom the X axis, or `null` to reset its zoom. */
+
   x?: [number, number] | null;
+
   /** The range into which to zoom the Y axis, or `null` to reset its zoom. */
+
   y?: [number, number] | null;
 }
 
@@ -572,8 +653,11 @@ export type PlotTheme = 'system' | 'light' | 'dark';
 
 export interface PlotPointCounts {
   /** The number of points of the visible traces. */
+
   nbOfPoints: number;
+
   /** The number of those points that got drawn the last time the plot got drawn. */
+
   nbOfDrawnPoints: number;
 }
 
@@ -584,8 +668,11 @@ export interface PlotPointCounts {
 
 export interface PlotMemoryUsage {
   /** The memory used by the levels of detail of the traces and the buffers of their selected points. */
+
   levelOfDetail: number;
+
   /** The memory used by the decimal logarithm of the values along logarithmic axes. */
+
   logValues: number;
 }
 
@@ -608,33 +695,44 @@ export interface PlotMemoryUsage {
 
 export interface PlotContextMenuEvent {
   /** The X coordinate (in client coordinates) where the context menu was requested. */
+
   clientX: number;
+
   /** The Y coordinate (in client coordinates) where the context menu was requested. */
+
   clientY: number;
+
   /**
    * Whether the context menu was requested using the keyboard (i.e. Shift+F10 or the context menu key), in which case
    * the custom context menu should get the keyboard focus, so that it can be used with the keyboard straight away.
    */
+
   usingKeyboard: boolean;
+
   /**
    * The items of our context menu, including their state (e.g. whether an axis is logarithmic) and their command (e.g.
    * to zoom in around where the context menu was requested). They reflect the plot as it was when the context menu was
    * requested and don't get updated if the data changes while the custom context menu is shown, but their commands
    * always act on the plot as it is when they are chosen.
    */
+
   items: ContextMenuItem[];
 }
 
 const props = withDefaults(
   defineProps<{
     /** The data to plot (see `PlotData`). */
+
     data: PlotData;
+
     /**
      * The group of plots (a string or a symbol) whose X axes are to line up with ours, i.e. whose plotting areas are to
      * have the same left and right edges as ours (e.g. when they are stacked). A symbol is unique, so that unrelated
      * parts of a page can't end up in the same group by using the same string.
      */
+
     xAxisAlign?: PlotGroup;
+
     /**
      * The group of plots (a string or a symbol) whose X axis is to be synchronised with ours, i.e. which share the
      * range and the scale of their X axis, so that zooming, panning, or resetting the zoom of one of them does the same
@@ -647,7 +745,9 @@ const props = withDefaults(
      * if any is close enough to it. A symbol is unique, so that unrelated parts of a page can't end up in the same
      * group by using the same string.
      */
+
     xAxisSync?: PlotGroup;
+
     /**
      * Whether to show our hover tooltip when another plot of our X axis synchronisation group (see `xAxisSync`) is
      * hovered (`true` by default). Either way, our hover guide and highlighted points are shown then, and our hover
@@ -663,13 +763,17 @@ const props = withDefaults(
      * nothing. Similarly, if the parent doesn't apply `update:syncHoverTooltip`, then this prop and the setting of the
      * plot differ until this prop changes.
      */
+
     syncHoverTooltip?: boolean;
+
     /**
      * The group of plots (a string or a symbol) whose Y axes are to line up with ours, i.e. whose plotting areas are to
      * have the same top and bottom edges as ours (e.g. when they are side by side). A symbol is unique, so that
      * unrelated parts of a page can't end up in the same group by using the same string.
      */
+
     yAxisAlign?: PlotGroup;
+
     /**
      * The group of plots (a string or a symbol) whose Y axis is to be synchronised with ours, i.e. which share the
      * range and the scale of their Y axis, so that zooming, panning, or resetting the zoom of one of them does the same
@@ -677,7 +781,9 @@ const props = withDefaults(
      * until one of them gets zoomed or panned, fits the data of all of them. A symbol is unique, so that unrelated
      * parts of a page can't end up in the same group by using the same string.
      */
+
     yAxisSync?: PlotGroup;
+
     /**
      * Whether to show the legend (`true` by default). To the left or right of the plot (see `legendPosition`), the
      * legend takes at most 40% of the width of the plot (with long trace names truncated, and shown in full when
@@ -685,7 +791,9 @@ const props = withDefaults(
      * useful. It is used when the plot is created and whenever it changes. In between, the user can still show or hide
      * the legend using the context menu (use `v-model:showLegend` to keep it in sync).
      */
+
     showLegend?: boolean;
+
     /**
      * Where the legend is (`'right'` by default), i.e. along which edge of the plot (see `PlotLegendPosition`). To the
      * left or right of the plot, the legend takes at most 40% of the width of the plot (see `showLegend`). Above or
@@ -702,7 +810,9 @@ const props = withDefaults(
      * move the legend using the context menu, which also moves the legends of the plots with which it shares its legend
      * position, if any (use `v-model:legendPosition` to keep it in sync).
      */
+
     legendPosition?: PlotLegendPosition;
+
     /**
      * Whether to share our legend position with the other plots of our X axis synchronisation group (see `xAxisSync`)
      * that also share theirs (`false` by default, so that each plot of the group keeps its own `legendPosition`), i.e.
@@ -717,16 +827,24 @@ const props = withDefaults(
      * (unless `v-model:legendPosition` is used, in which case its `legendPosition` prop already says it). It otherwise
      * keeps its legend where it is (e.g. where the user moved it using the context menu).
      */
+
     syncLegendPosition?: boolean;
+
     /** Whether to use light or dark mode, or whatever the system uses (`'system'` by default). */
+
     theme?: PlotTheme;
+
     /** Where to append our overlays, i.e. our context menu, hover tooltip, and drag cursor (`'body'` by default). */
+
     appendTo?: HTMLElement | string;
+
     /**
      * Whether to emit a `contextMenu` event rather than show our own context menu (`false` by default). To have no
      * context menu at all, set it and don't handle the `contextMenu` event.
      */
+
     customContextMenu?: boolean;
+
     /**
      * A function that customises the items of our context menu, i.e. that is given our items and returns the items to
      * show, e.g. to add an item that lets the user choose whether the X axis of the plot is synchronised with that of
@@ -741,17 +859,22 @@ const props = withDefaults(
      * built (e.g. when our context menu is requested), so the items that it adds can reflect the current state of the
      * app (e.g. whether an item is checked). Its items are also those of the `contextMenu` event.
      */
+
     contextMenuItems?: (items: ContextMenuItem[]) => ContextMenuItem[];
+
     /**
      * Whether to only go through the points that are needed for a trace to look the same when drawing it, and to only
      * draw as many segments as are needed for it to look the same (`true` by default). Hovering a trace whose X values
      * are sorted always does the former. Only meant to be disabled to see how much it helps.
      */
+
     levelOfDetail?: boolean;
+
     /**
      * Whether the data is live (e.g. while a simulation is running), in which case the last point of each visible trace
      * is marked, making its latest value easy to spot (`false` by default).
      */
+
     live?: boolean;
   }>(),
   {
@@ -775,29 +898,41 @@ const emit = defineEmits<{
    * user changed it using the context menu or because the plot joined a synchronisation group whose axis has another
    * scale. It is not emitted when the plot is created.
    */
+
   axesUpdated: [settings: PlotAxesSettings];
+
   /**
    * Only with the `customContextMenu` prop: the context menu was requested, so that a custom context menu can be shown
    * instead of ours (see `PlotContextMenuEvent`).
    */
+
   contextMenu: [event: PlotContextMenuEvent];
+
   /** An export to CSV has started, made some progress, or finished, so that its progress can be shown. */
+
   csvExport: [event: PlotCsvExportEvent];
+
   /**
    * The plot has been copied to the clipboard or exported to an image (or has failed to be), so that the user can be
    * told about it (see `PlotImageExportEvent`).
    */
+
   imageExport: [event: PlotImageExportEvent];
+
   /**
    * The range of an axis has changed, or whether it is zoomed has (see `PlotRanges`). It is emitted at most once per
    * frame, including while the plot is being zoomed, panned, or animated, and while its data gets updated.
    */
+
   rangesUpdated: [ranges: PlotRanges];
+
   /**
    * The user has shown or hidden the legend using the context menu, so that the `showLegend` prop can say the same
    * (e.g. using `v-model:showLegend`).
    */
+
   'update:showLegend': [shown: boolean];
+
   /**
    * The legend has moved, be it because the user moved it using the context menu of the plot or, if the plot shares its
    * legend position with its X axis synchronisation group (see `syncLegendPosition`), because the legend of another
@@ -805,13 +940,16 @@ const emit = defineEmits<{
    * or because the plot adopted the legend position of its group (when joining it or when starting to share its legend
    * position with it), so that the `legendPosition` prop can say the same (e.g. using `v-model:legendPosition`).
    */
+
   'update:legendPosition': [position: PlotLegendPosition];
+
   /**
    * Whether the plot shows its hover tooltip when another plot of its X axis synchronisation group is hovered has
    * changed, be it because the user changed it using the context menu of the plot or of another plot of its group,
    * because the `syncHoverTooltip` prop of another plot of its group changed, or because the plot joined a group whose
    * setting differs, so that the `syncHoverTooltip` prop can say the same (e.g. using `v-model:syncHoverTooltip`).
    */
+
   'update:syncHoverTooltip': [shown: boolean];
 }>();
 
@@ -1039,23 +1177,30 @@ interface PlotMethods {
    * Tell the plot that a custom context menu (see the `contextMenu` event) has been hidden, so that it can get the
    * keyboard focus back, if needed.
    */
+
   contextMenuHidden: () => void;
+
   /**
    * Return the memory (in bytes) used by the plot itself, not counting its data. It is not reactive, i.e. it is meant
    * to be polled. Mainly meant for testing and benchmarking.
    */
+
   memoryUsage: () => PlotMemoryUsage;
+
   /**
    * Return the number of points of the visible traces and how many of them got drawn the last time the plot got drawn.
    * It is not reactive, i.e. it is meant to be polled. Mainly meant for testing and benchmarking.
    */
+
   pointCounts: () => PlotPointCounts;
+
   /**
    * Zoom the axes into the given ranges (in actual units, even along a logarithmic axis) and/or reset their zoom (see
    * `PlotRangesToSet`), as if the user had done it (so, a synchronised axis gets updated in all the plots of its
    * group), animating the change if `options.animate` is set (`false` by default). A range that can't be plotted (e.g.
    * with a non-positive end along a logarithmic axis, or with two ends that are the same) is ignored.
    */
+
   setRanges: (ranges: PlotRangesToSet, options?: { animate?: boolean }) => void;
 }
 
@@ -4774,10 +4919,12 @@ interface WheelZoom {
 
 const zoomBox = vue.shallowRef<ZoomBox | null>(null);
 const dragCursor = vue.shallowRef<string | null>(null);
+
 // Note: while dragging, we cover the whole window with an element that uses the cursor of our drag (see our template),
 //       like Plotly does. This means that our cursor doesn't change while dragging (e.g. when moving over one of our
 //       axis draggers or over another part of the window), which would otherwise give the impression that another
 //       action could be started. We also prevent the page from scrolling if the mouse wheel is used over that element.
+
 let drag: Drag | undefined;
 let dragRafId: number | undefined;
 let pendingWheelZoom: WheelZoom | undefined;
@@ -9698,10 +9845,12 @@ const createPlot = (width: number, height: number): void => {
       alpha: seriesAlpha(i),
       stroke: (_plot: uPlot, seriesIndex: number) => seriesColor(seriesIndex),
       width: seriesLineWidth(i + 1),
+
       // Note: uPlot shifts the path of a trace by up to half a canvas pixel if its line width is not an even number of
       //       canvas pixels (e.g. by half a canvas pixel with a device pixel ratio of 1.5), since its own path builders
       //       round the position of points to whole canvas pixels. Our path builders don't (and neither do our hover,
       //       live points, markers, and exports), so we don't want our traces to be shifted.
+
       pxAlign: 0,
       paths: linearPaths,
       points: {
@@ -9781,11 +9930,13 @@ const createPlot = (width: number, height: number): void => {
           x: false,
           y: false,
           setScale: false,
+
           // Note: uPlot stops the propagation of a click on our plotting area if it thinks that it ends a drag, which
           //       it determines using the position of the last mouse press that it handled. However, we handle mouse
           //       presses ourselves, so uPlot would think that most clicks end a drag and stop their propagation (e.g.
           //       preventing our context menu from being hidden when clicking on our plotting area), hence we let them
           //       propagate.
+
           click: () => {}
         },
         bind: {
@@ -9803,9 +9954,11 @@ const createPlot = (width: number, height: number): void => {
           range: scaleRange('y')
         }
       },
+
       // Note: our axis titles may contain some basic HTML (e.g. "<i>I<sub>K,r</sub></i>") while uPlot can only render
       //       plain text, so we render them ourselves (see our template), where uPlot would have rendered them. We
       //       still give uPlot an empty label for an axis that has a title, so that it reserves some space for it.
+
       axes: [
         {
           ...axis,
