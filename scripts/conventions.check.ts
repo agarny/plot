@@ -4,7 +4,8 @@
 //  - in our text files, there are no trailing spaces, there is a newline at the end, and there is no comma after "e.g."
 //    or "i.e.";
 //  - in the comments of our code (i.e. not our Markdown files), a note is labelled "Note:" if it is the only one of its
-//    comment and "Note #1:", "Note #2:", etc. otherwise, and its continuation lines are aligned under its text; and
+//    comment and "Note #1:", "Note #2:", etc. otherwise, and its continuation lines are aligned under its text;
+//  - in our code, an empty line separates a comment from the code to which it applies; and
 //  - in our TypeScript and Vue files:
 //     - a constant is named in UPPER_SNAKE_CASE;
 //     - within a group of declarations, constants come first (unless they depend on another variable of their group);
@@ -280,7 +281,7 @@ const fileCommentRanges = (
   file: string,
   contents: string
 ): { codeRanges: [start: number, end: number][] | undefined; htmlRanges: [start: number, end: number][] } => {
-  if (/\.(toml|yml)$/.test(file)) {
+  if (/\.(gitignore|toml|yml)$/.test(file)) {
     return { codeRanges: undefined, htmlRanges: [] };
   }
 
@@ -331,7 +332,7 @@ const fileCommentRanges = (
 
 const fileComments = (file: string, contents: string): { firstLine: number; lines: string[] }[] => {
   const res: { firstLine: number; lines: string[] }[] = [];
-  const commentLine = /\.(toml|yml)$/.test(file) ? /^(\s*)(#) ?(.*)$/ : /^(\s*)(\/\/|\*) ?(.*)$/;
+  const commentLine = /\.(gitignore|toml|yml)$/.test(file) ? /^(\s*)(#) ?(.*)$/ : /^(\s*)(\/\/|\*) ?(.*)$/;
   const { codeRanges, htmlRanges } = fileCommentRanges(file, contents);
   const lines = contents.split('\n');
   let comment: { firstLine: number; lines: string[]; marker: string } | undefined;
@@ -440,6 +441,54 @@ const checkNotes = (file: string, contents: string): void => {
         }
       }
     });
+  }
+};
+
+// Check that, in the given contents of the given file, there is an empty line between a comment and the code to which it
+// applies.
+// Note #1: this is only about comments that are on lines of their own, i.e. not about a comment at the end of a line of
+//          code or within it.
+// Note #2: a comment that is followed by the end of a block (e.g. `}` or `</div>`) doesn't apply to it (e.g. it explains
+//          why a block is empty), so there doesn't need to be an empty line between them.
+
+const checkCommentSpacing = (file: string, contents: string): void => {
+  const { codeRanges, htmlRanges } = fileCommentRanges(file, contents);
+
+  const lineEnd = (position: number): number => {
+    const res = contents.indexOf('\n', position);
+
+    return res === -1 ? contents.length : res;
+  };
+
+  // The end of our comments that are on lines of their own, per start.
+
+  const comments = new Map(
+    [
+      ...(codeRanges ??
+        [...contents.matchAll(/#.*/g)].map((match): [number, number] => [match.index, match.index + match[0].length])),
+      ...[...contents.matchAll(/<!--[\s\S]*?-->/g)]
+        .map((match): [number, number] => [match.index, match.index + match[0].length])
+        .filter(([start]) => htmlRanges.some(([rangeStart, rangeEnd]) => rangeStart <= start && start < rangeEnd))
+    ].filter(
+      ([start, end]) =>
+        contents.slice(contents.lastIndexOf('\n', start) + 1, start).trim() === '' &&
+        contents.slice(end, lineEnd(end)).trim() === ''
+    )
+  );
+
+  for (const end of comments.values()) {
+    const nextLineStart = lineEnd(end) + 1;
+    const nextLine = contents.slice(nextLineStart, lineEnd(nextLineStart));
+
+    if (
+      nextLine.trim() !== '' &&
+      !/^\s*([})\]]|<\/)/.test(nextLine) &&
+      !comments.has(nextLineStart + nextLine.search(/\S/))
+    ) {
+      issues.push(
+        `${file}:${contents.slice(0, end).split('\n').length}: no empty line between a comment and the code to which it applies.`
+      );
+    }
   }
 };
 
@@ -2195,8 +2244,9 @@ for (const file of gitLsFiles.stdout.toString().split('\0').filter(Boolean)) {
   checkWhitespace(file, contents);
   checkPunctuation(file, contents);
 
-  if (/\.(css|html|mjs|toml|ts|vue|yml)$/.test(file)) {
+  if (/\.(css|gitignore|html|mjs|toml|ts|vue|yml)$/.test(file)) {
     checkNotes(file, contents);
+    checkCommentSpacing(file, contents);
   }
 
   if (/\.(mjs|ts|vue)$/.test(file)) {

@@ -78,7 +78,7 @@ When adding to or changing the API of our component (i.e. the props, events, met
 
 # Code conventions
 
-`bun conventions:check` checks some of these conventions (see `scripts/conventions.check.ts`): trailing spaces and final newlines, no comma after "e.g." or "i.e.", the labelling and alignment of notes, and the rules for constants and variables. The others (e.g. British English and filling comments to 120 columns) need checking by hand.
+`bun conventions:check` checks some of these conventions (see `scripts/conventions.check.ts`): trailing spaces and final newlines, no comma after "e.g." or "i.e.", the labelling and alignment of notes, the empty line between a comment and the code to which it applies, and the rules for constants and variables. The others (e.g. British English and filling comments to 120 columns) need checking by hand.
 
 ## General
 
