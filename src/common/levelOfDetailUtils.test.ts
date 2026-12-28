@@ -316,23 +316,23 @@ describe('update()', () => {
     // points must still be sorted, so it needs to retrieve the last finite point before it.
 
     const NB_OF_POINTS = 2000;
+    const Y_VALUES = new Float64Array(NB_OF_POINTS);
 
     const xValues = Float64Array.from({ length: NB_OF_POINTS }, (_value, i) => (i >= 500 && i < 1500 ? Number.NaN : i));
-    const yValues = new Float64Array(NB_OF_POINTS);
-    const lod = levelOfDetail(xValues, yValues, 1200);
+    const lod = levelOfDetail(xValues, Y_VALUES, 1200);
 
     expect(lod.sortedLength).toBe(1200);
 
     xValues[1500] = 499;
 
-    update(lod, xValues, yValues, NB_OF_POINTS);
+    update(lod, xValues, Y_VALUES, NB_OF_POINTS);
 
     expect(lod.sortedLength).toBe(NB_OF_POINTS);
 
     xValues[1500] = 498;
 
     invalidate(lod, 1200);
-    update(lod, xValues, yValues, NB_OF_POINTS);
+    update(lod, xValues, Y_VALUES, NB_OF_POINTS);
 
     expect(lod.sortedLength).toBe(1500);
   });
@@ -485,11 +485,12 @@ describe('update()', () => {
 
 describe('invalidate()', () => {
   it('invalidates our points from the given point onwards', () => {
-    const xValues = Float64Array.from({ length: 10 }, (_value, i) => i);
-    const yValues = new Float64Array(10);
-    const lod = levelOfDetail(xValues, yValues);
+    const Y_VALUES = new Float64Array(10);
 
-    selectPoints(lod, xValues, yValues, 0, 10, 0, 9, 2);
+    const xValues = Float64Array.from({ length: 10 }, (_value, i) => i);
+    const lod = levelOfDetail(xValues, Y_VALUES);
+
+    selectPoints(lod, xValues, Y_VALUES, 0, 10, 0, 9, 2);
 
     invalidate(lod, 7);
 
@@ -576,11 +577,11 @@ describe('visibleRange()', () => {
 describe('neighbouringPoints()', () => {
   it('returns the finite points on either side of the given X value, skipping gaps', () => {
     const N = Number.NaN;
+    const X_VALUES = Float64Array.from([N, 1, 2, -9, N, 5, 5, 6, N]);
+    const Y_VALUES = Float64Array.from([0, 0, 0, N, 0, 0, 0, 0, 0]);
 
-    const xValues = Float64Array.from([N, 1, 2, -9, N, 5, 5, 6, N]);
-    const yValues = Float64Array.from([0, 0, 0, N, 0, 0, 0, 0, 0]);
-    const lod = levelOfDetail(xValues, yValues);
-    const neighbours = (x: number): [number, number] => neighbouringPoints(lod, xValues, yValues, 9, x);
+    const lod = levelOfDetail(X_VALUES, Y_VALUES);
+    const neighbours = (x: number): [number, number] => neighbouringPoints(lod, X_VALUES, Y_VALUES, 9, x);
 
     // Points 3 and 4 are gaps (whatever their X value), and so are points 0 and 8.
 
@@ -774,12 +775,12 @@ describe('selectPoints()', () => {
   });
 
   it('selects all the points of a range that has up to four of them', () => {
-    const xValues = Float64Array.from([0, 1, 2, 3]);
-    const yValues = Float64Array.from([3, 1, 4, 1]);
+    const X_VALUES = Float64Array.from([0, 1, 2, 3]);
+    const Y_VALUES = Float64Array.from([3, 1, 4, 1]);
 
-    expect(selectedIndices(selectPoints(levelOfDetail(xValues, yValues), xValues, yValues, 0, 4, 0, 3, 1))).toEqual([
-      0, 1, 2, 3
-    ]);
+    expect(selectedIndices(selectPoints(levelOfDetail(X_VALUES, Y_VALUES), X_VALUES, Y_VALUES, 0, 4, 0, 3, 1))).toEqual(
+      [0, 1, 2, 3]
+    );
   });
 
   it('selects the first and last points, and the points with the minimum and maximum Y values, of a range', () => {
@@ -1018,24 +1019,25 @@ describe('selectPoints()', () => {
       [9, 7 * (1 / 9)], // Boundary 7 (0.7777777777777777), which is estimated to be in column 6 rather than 7.
       [6, 0.49999999999999994] // Just before 0.5, which is estimated to be in column 3 rather than 2.
     ] as const) {
-      const xValues = Float64Array.from([0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.45, x, 0.9, 0.95, 1, 1.1]);
-      const yValues = Float64Array.from([5, 1, 7, 3, 9, 2, 8, 4, 6, 0, 5, 1]);
-      const lod = levelOfDetail(xValues, yValues, 9);
+      const Y_VALUES = Float64Array.from([5, 1, 7, 3, 9, 2, 8, 4, 6, 0, 5, 1]);
 
-      selectPoints(lod, xValues, yValues, 0, 9, 0, 1, nbOfColumns);
+      const xValues = Float64Array.from([0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.45, x, 0.9, 0.95, 1, 1.1]);
+      const lod = levelOfDetail(xValues, Y_VALUES, 9);
+
+      selectPoints(lod, xValues, Y_VALUES, 0, 9, 0, 1, nbOfColumns);
 
       // Our first changed point is the point before our last point, i.e. our special point.
 
       invalidate(lod, 8);
-      update(lod, xValues, yValues, 12);
+      update(lod, xValues, Y_VALUES, 12);
 
-      const selection = selectPoints(lod, xValues, yValues, 0, 12, 0, 1, nbOfColumns);
+      const selection = selectPoints(lod, xValues, Y_VALUES, 0, 12, 0, 1, nbOfColumns);
 
       expect(selection?.firstChanged).toBeGreaterThan(0);
       expect(selectedIndices(selection)).toEqual(
-        selectedIndices(selectPoints(levelOfDetail(xValues, yValues), xValues, yValues, 0, 12, 0, 1, nbOfColumns))
+        selectedIndices(selectPoints(levelOfDetail(xValues, Y_VALUES), xValues, Y_VALUES, 0, 12, 0, 1, nbOfColumns))
       );
-      checkSelection(xValues, yValues, 0, 12, 0, 1, nbOfColumns, selection);
+      checkSelection(xValues, Y_VALUES, 0, 12, 0, 1, nbOfColumns, selection);
     }
   });
 

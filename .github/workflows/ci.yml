@@ -29,6 +29,7 @@ jobs:
       - name: Build OpenCOR Plot
         if: ${{ matrix.name == 'Build' }}
         # Note: we must use `bun run build` rather than `bun build`, since the latter would run bun's own build runner.
+
         run: bun run build
       - name: Build OpenCOR Plot's demo app
         if: ${{ matrix.name == 'Build' }}
@@ -45,6 +46,7 @@ jobs:
       - name: Testing
         if: ${{ matrix.name == 'Testing' }}
         # Note: our code coverage must be 100% (see bunfig.toml).
+
         run: bun test --coverage
       - name: Type checking
         if: ${{ matrix.name == 'Type checking' }}

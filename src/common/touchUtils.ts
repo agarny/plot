@@ -32,12 +32,19 @@ export const pinchShift = (length: number, startCentre: number, centre: number, 
 
 export interface Tap {
   /** When the tap was pressed (in milliseconds). */
+
   pressTime: number;
+
   /** When the tap was released (in milliseconds). */
+
   releaseTime: number;
+
   /** Where the tap was pressed (in CSS pixels). */
+
   x: number;
+
   /** Where the tap was pressed (in CSS pixels). */
+
   y: number;
 }
 

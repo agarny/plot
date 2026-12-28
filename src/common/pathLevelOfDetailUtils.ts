@@ -96,7 +96,7 @@ export interface PathLevelState {
   fullCone: boolean; // Whether our cone allows all directions (i.e. no point constrains it yet).
   rightX: number; // Right (i.e. clockwise) boundary of our cone.
   rightY: number;
-  leftX: number; // Left (i.e. counterclockwise) boundary of our cone.
+  leftX: number; // Left (i.e. anticlockwise) boundary of our cone.
   leftY: number;
 }
 
@@ -536,7 +536,7 @@ const processLevel = (
     // Check whether our point can be the end of our segment (see Note #2 and Note #3 above), i.e. whether it is within
     // our tolerance of our anchor and so are our previous points, or whether it is further than our tolerance from our
     // anchor, at least as far from it as our previous points that are beyond our tolerance, and within our cone (i.e.
-    // counterclockwise of its right boundary and clockwise of its left boundary).
+    // anticlockwise of its right boundary and clockwise of its left boundary).
 
     let dx = u - anchorU;
     let dy = v - anchorV;
@@ -598,7 +598,7 @@ const processLevel = (
         leftX = newLeftX;
         leftY = newLeftY;
       } else {
-        // Our cone is the intersection of our previous cone and of those directions, i.e. the most counterclockwise of
+        // Our cone is the intersection of our previous cone and of those directions, i.e. the most anticlockwise of
         // their right boundaries and the most clockwise of their left boundaries (since both of them contain the
         // direction of our point and are less than half a turn wide).
 

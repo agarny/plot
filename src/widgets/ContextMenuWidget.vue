@@ -6,6 +6,7 @@
             nested), each of them being a list that can get the keyboard focus (see onKeyDown()), with its focused item
             being its active descendant.
       -->
+
       <ul v-for="(level, levelIndex) in levels" :key="levelIndex"
         :ref="(element) => setLevelElement(levelIndex, element)"
         class="context-menu-list"
@@ -89,26 +90,41 @@ export interface ContextMenuAction {
    * The ID of the action, if any, so that it can be found (e.g. `'logarithmicXAxis'` for one of the actions of a plot,
    * see the `contextMenuItems` prop of `OpenCORPlot`).
    */
+
   id?: string;
+
   /** The label of the action. */
+
   label: string;
+
   /** The icon of the action, if any. */
+
   icon?: IconName;
+
   /** Whether the action is checked, only for a checkable action (e.g. to make an axis logarithmic). */
+
   checked?: boolean;
+
   /**
    * Whether a checkable action is one of several mutually exclusive choices (e.g. where the legend of a plot is), only
    * one of which is checked, so that it gets described as such to assistive technologies (`false` by default).
    */
+
   radio?: boolean;
+
   /**
    * Whether the action is disabled, i.e. greyed out and can't be chosen (nor its submenu, if any, opened), even though
    * it may still be checked.
    */
+
   disabled?: boolean;
+
   /** The command to call when the action is chosen, if any. */
+
   command?: () => void;
+
   /** The items of the submenu of the action, if any. */
+
   items?: ContextMenuItem[];
 }
 
@@ -125,6 +141,7 @@ export interface ContextMenuHeader {
    * The text of the header, which can contain a little HTML (`b`, `br`, `code`, `em`, `i`, `strong`, `sub`, and `sup`).
    * Anything else is removed.
    */
+
   header: string;
 }
 

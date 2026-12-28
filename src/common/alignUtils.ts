@@ -19,21 +19,28 @@ export type AlignAxis = 'x' | 'y';
 
 export interface Margins {
   /** The margin before the plotting area, i.e. its left margin along the X axis, or its top margin along the Y axis. */
+
   start: number;
+
   /** The margin after the plotting area, i.e. its right margin along the X axis, or its bottom one along the Y axis. */
+
   end: number;
+
   /**
    * The outer part of the margin before the plotting area (0 by default), i.e. the part of it that is furthest from the
    * plotting area (e.g. the space taken by a plot title or a legend on the left). It is shared separately from the rest
    * of the margin, so that what is in the rest of the margin (e.g. the title of the Y axis) also lines up.
    */
+
   outerStart?: number;
+
   /**
    * The inner part of the margin after the plotting area (0 by default), i.e. the part of it that is closest to the
    * plotting area (e.g. the space taken by a plot title on the right, or by the X axis). It is shared separately from
    * the rest of the margin, so that what is in the rest of the margin (e.g. the legend, or a plot title at the bottom)
    * also lines up.
    */
+
   innerEnd?: number;
 }
 
@@ -44,8 +51,11 @@ export interface Margins {
 
 export interface LegendSides {
   /** Whether the plot has a legend before its plotting area, i.e. on its left or above it. */
+
   start: boolean;
+
   /** Whether the plot has a legend after its plotting area, i.e. on its right or below it. */
+
   end: boolean;
 }
 

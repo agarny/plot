@@ -32,6 +32,7 @@
       Note: each of our sections can be collapsed, and which of them are collapsed gets remembered (see
             sectionBindings()).
       -->
+
       <details class="demo-section" v-bind="sectionBindings('status')">
         <summary><h2>Status</h2></summary>
         <!--
@@ -41,6 +42,7 @@
                  (except for our frame rate, which changes all the time). For the latter, the span of a value is keyed
                  by its contents, so that it gets recreated (and its highlight animation replayed) whenever it changes.
         -->
+
         <dl class="demo-status">
           <template v-for="row in statusRows" :key="row.term">
             <dt>{{ row.term }}</dt>
@@ -62,6 +64,7 @@
         Note: like our status (see above), our benchmark results have a fixed number of rows, each of which is a single
               line, and a result is highlighted while it is in progress and briefly once it has changed.
         -->
+
         <div class="demo-benchmark" role="table" aria-label="Benchmark results">
           <div role="row" class="demo-benchmark-row demo-benchmark-header">
             <span role="columnheader">Interaction</span>
@@ -207,6 +210,7 @@
         <!--
         Note: the settings that apply to both of our axes, with a column for each axis.
         -->
+
         <div class="demo-axes" role="group" aria-label="Axis settings">
           <span />
           <span class="demo-axes-header">X</span>
@@ -281,6 +285,7 @@
     <!--
     Note: a (very) basic custom context menu, to show how a consumer can use its own context menu (see onContextMenu()).
     -->
+
     <ul v-if="customMenu" ref="customMenuRef" class="demo-custom-menu" tabindex="-1"
       :style="{ left: `${customMenu.x}px`, top: `${customMenu.y}px` }"
       @keydown.escape="hideCustomMenu"
@@ -343,17 +348,25 @@ const levelOfDetail = vue.ref<boolean>(true);
 const customContextMenu = vue.ref<boolean>(false);
 const titlePosition = vue.ref<PlotTitlePosition | 'none' | 'mixed'>('none'); // Where our plot titles are.
 const legendPosition = vue.ref<PlotLegendPosition | 'mixed'>('right'); // Where our legends are.
+
 // Where the legend of each of our instances is, if the user moved it using the context menu of that instance.
+
 const instanceLegendPositions = vue.ref<(PlotLegendPosition | undefined)[]>([]);
+
 // Whether our instances are in a grid, stacked (in one column), or stacked in a scrollable column (see gridStyle).
+
 const layout = vue.ref<'grid' | 'stacked' | 'scrollable'>('grid');
 const alignedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances line up (see ALIGN_GROUP).
 const linkedXAxes = vue.ref<boolean>(true); // Whether the X axes of our instances are synchronised (see SYNC_GROUP).
+
 // Whether our instances show their hover tooltip when another instance, which X axis is linked to theirs, is hovered,
 // which the user can also change using the context menu of any of them (hence v-model:syncHoverTooltip).
+
 const linkedHoverTooltips = vue.ref<boolean>(true);
+
 // Whether our instances share where their legend is with the other instances, which X axis is linked to theirs (see
 // sharedLegendPositions).
+
 const linkedLegendPositions = vue.ref<boolean>(true);
 const alignedYAxes = vue.ref<boolean>(true); // Whether the Y axes of our instances line up (see ALIGN_GROUP).
 const linkedYAxes = vue.ref<boolean>(false); // Whether the Y axes of our instances are synchronised (see SYNC_GROUP).

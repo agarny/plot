@@ -204,8 +204,8 @@ const processIncrementally = (
   yValues: Float64Array,
   check: boolean
 ): Set<number> => {
-  // Process the given points bit by bit, like a simulation would, i.e. with its last point changing every time (it gets
-  // retrieved again), checking our levels every time, if requested, and return the X sizes that we had.
+  // Process the given points bit by bit, like a simulation would, i.e. with their last point changing every time (it
+  // gets retrieved again), checking our levels every time, if requested, and return the X sizes that we had.
 
   const nbOfPoints = xValues.length;
   const res = new Set<number>();
@@ -541,8 +541,8 @@ describe('update()', () => {
   });
 
   it('drops a level that has too many points because of gaps', () => {
-    // Some points that are every other one a gap, so that each of them is one of the points of our levels, but none of
-    // them is the end of a segment.
+    // Some points, every other one of which is a gap, so that each of them is one of the points of our levels, but none
+    // of them is the end of a segment.
 
     const NB_OF_POINTS = MIN_NB_OF_POINTS_TO_DROP_LEVELS;
 
