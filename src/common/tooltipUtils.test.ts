@@ -178,13 +178,14 @@ describe('layOutTooltips()', () => {
 
 describe('placeTooltip() and removeTooltip()', () => {
   it('lays out the tooltips that are placed, once, in a microtask', async () => {
-    const firstKey = {};
-    const secondKey = {};
+    const FIRST_KEY = {};
+    const SECOND_KEY = {};
+
     const firstMove = mock((_top: number) => {});
     const secondMove = mock((_top: number) => {});
 
-    placeTooltip(firstKey, box(100, 50), firstMove);
-    placeTooltip(secondKey, box(100, 50), secondMove);
+    placeTooltip(FIRST_KEY, box(100, 50), firstMove);
+    placeTooltip(SECOND_KEY, box(100, 50), secondMove);
 
     expect(firstMove).not.toHaveBeenCalled();
     expect(secondMove).not.toHaveBeenCalled();
@@ -196,7 +197,7 @@ describe('placeTooltip() and removeTooltip()', () => {
 
     // Removing a tooltip lays out the others again, so that they can go back to where they would like to be.
 
-    removeTooltip(firstKey);
+    removeTooltip(FIRST_KEY);
 
     await microtasks();
 
@@ -205,13 +206,13 @@ describe('placeTooltip() and removeTooltip()', () => {
 
     // Removing a tooltip that is not placed doesn't lay out the others again.
 
-    removeTooltip(firstKey);
+    removeTooltip(FIRST_KEY);
 
     await microtasks();
 
     expect(secondMove).toHaveBeenCalledTimes(2);
 
-    removeTooltip(secondKey);
+    removeTooltip(SECOND_KEY);
 
     await microtasks();
 
@@ -219,11 +220,12 @@ describe('placeTooltip() and removeTooltip()', () => {
   });
 
   it('uses a copy of the given tooltip', async () => {
-    const key = {};
+    const KEY = {};
+
     const tooltip = box(100, 50);
     const move = mock((_top: number) => {});
 
-    placeTooltip(key, tooltip, move);
+    placeTooltip(KEY, tooltip, move);
 
     tooltip.top = 200;
 
@@ -231,7 +233,7 @@ describe('placeTooltip() and removeTooltip()', () => {
 
     expect(move.mock.calls).toEqual([[100]]);
 
-    removeTooltip(key);
+    removeTooltip(KEY);
   });
 });
 

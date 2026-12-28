@@ -22,34 +22,34 @@ const statistics = (values: number[]): Pick<ValuesStatistics, 'min' | 'max'> => 
 // isContinuationOf().
 
 describe('isContinuationOf()', () => {
-  const buffer = new Float64Array(10);
+  const BUFFER = new Float64Array(10);
 
   it('is false when there are no previous values', () => {
-    expect(isContinuationOf(view(buffer, 3), undefined)).toBe(false);
+    expect(isContinuationOf(view(BUFFER, 3), undefined)).toBe(false);
   });
 
   it('is true for the same values', () => {
-    const values = view(buffer, 3);
+    const values = view(BUFFER, 3);
 
     expect(isContinuationOf(values, values)).toBe(true);
   });
 
   it('is true for a view of the same buffer, from the same offset, and at least as long', () => {
-    expect(isContinuationOf(view(buffer, 3), view(buffer, 3))).toBe(true);
-    expect(isContinuationOf(view(buffer, 5), view(buffer, 3))).toBe(true);
-    expect(isContinuationOf(view(buffer, 5, 2), view(buffer, 3, 2))).toBe(true);
+    expect(isContinuationOf(view(BUFFER, 3), view(BUFFER, 3))).toBe(true);
+    expect(isContinuationOf(view(BUFFER, 5), view(BUFFER, 3))).toBe(true);
+    expect(isContinuationOf(view(BUFFER, 5, 2), view(BUFFER, 3, 2))).toBe(true);
   });
 
   it('is false for a shorter view of the same buffer', () => {
-    expect(isContinuationOf(view(buffer, 2), view(buffer, 3))).toBe(false);
+    expect(isContinuationOf(view(BUFFER, 2), view(BUFFER, 3))).toBe(false);
   });
 
   it('is false for a view of the same buffer, but from a different offset', () => {
-    expect(isContinuationOf(view(buffer, 5, 1), view(buffer, 3))).toBe(false);
+    expect(isContinuationOf(view(BUFFER, 5, 1), view(BUFFER, 3))).toBe(false);
   });
 
   it('is false for a view of a different buffer, even with the same values', () => {
-    expect(isContinuationOf(view(new Float64Array(10), 5), view(buffer, 3))).toBe(false);
+    expect(isContinuationOf(view(new Float64Array(10), 5), view(BUFFER, 3))).toBe(false);
   });
 });
 
@@ -187,9 +187,9 @@ describe('valuesStatistics()', () => {
 
 describe('logValues()', () => {
   it('returns the base-10 logarithm of some values, with NaN for non-positive values', () => {
-    const values = Float64Array.from([1, 10, 1000, 0.01, 0, -5, Number.NaN, Number.POSITIVE_INFINITY]);
+    const VALUES = Float64Array.from([1, 10, 1000, 0.01, 0, -5, Number.NaN, Number.POSITIVE_INFINITY]);
 
-    expect(Array.from(logValues(values).values)).toEqual([
+    expect(Array.from(logValues(VALUES).values)).toEqual([
       0,
       1,
       3,
@@ -202,14 +202,15 @@ describe('logValues()', () => {
   });
 
   it('uses a buffer with room for twice as many values, but no more than what is left of their buffer', () => {
-    const buffer = new Float64Array(10);
-    const res = logValues(view(buffer, 3, 2));
+    const BUFFER = new Float64Array(10);
+
+    const res = logValues(view(BUFFER, 3, 2));
 
     expect(res.buffer.length).toBe(6);
     expect(res.values.length).toBe(3);
     expect(res.values.buffer).toBe(res.buffer.buffer);
 
-    expect(logValues(view(buffer, 3, 7)).buffer.length).toBe(3);
+    expect(logValues(view(BUFFER, 3, 7)).buffer.length).toBe(3);
 
     // So, the values of a view of a big (e.g. shared) buffer don't get a buffer as big as what is left of that buffer.
 
