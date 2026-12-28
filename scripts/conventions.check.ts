@@ -56,8 +56,10 @@ const PURE_FUNCTIONS =
   /^((Array|JSON|Math|Number|String|path)\.(?!random$)\w+|Date\.UTC|Object\.(entries|freeze|fromEntries|keys|values))$/;
 const PURE_CONVERSIONS = /^(BigInt|Boolean|Number|String|parse(Float|Int))$/;
 const PURE_PROPERTIES = /^(Math\.[A-Z][A-Z0-9_]*|Number\.(NaN|[A-Z][A-Z0-9_]*))$/;
+
 // The pure methods that return a primitive, whatever they are called on, and those that may return an array or an
 // object.
+
 const PRIMITIVE_METHODS = new Set([
   'charAt',
   'charCodeAt',
@@ -99,8 +101,10 @@ const OTHER_PURE_METHODS = new Set([
   'toSpliced',
   'with'
 ]);
+
 // The methods that change what they are called on, be it an array or an object that is created using new (see
 // PURE_CONSTRUCTORS), besides those whose name starts with set (e.g. set() and setTime()).
+
 const CHANGING_METHODS = new Set([
   'add',
   'clear',
@@ -128,11 +132,15 @@ const CHANGING_FUNCTIONS = new Set([
   'Reflect.set',
   'Reflect.setPrototypeOf'
 ]);
+
 // The methods that return one of the elements (or values) of what they are called on.
+
 const ELEMENT_METHODS = new Set(['at', 'find', 'findLast', 'get']);
+
 // The methods that return a (shallow) copy of what they are called on, or an iterator over it, i.e. something that
 // holds its elements (or values), be it in pairs (see entries()), without some of their levels (see flat()), or as the
 // value property of an object (see next()).
+
 const COPY_METHODS = new Set([
   'concat',
   'difference',
@@ -154,9 +162,11 @@ const COPY_METHODS = new Set([
   'values',
   'with'
 ]);
+
 // The functions and constructors that return something that holds the elements (or values) of their argument, along
 // with how much deeper than in what they return those elements are in their argument (e.g. 1 for Object.fromEntries(),
 // since it gets them from pairs, and -1 for Object.entries(), since it puts them in pairs).
+
 const COPY_FUNCTIONS = new Map([
   ['Array.from', 0],
   ['Object.assign', 0],
@@ -166,8 +176,10 @@ const COPY_FUNCTIONS = new Map([
   ['new Map', 1],
   ['new Set', 0]
 ]);
+
 // The iteration methods, along with the index of the parameter of their callback that is an element. The parameter
 // after the next one is what they are called on.
+
 const ITERATION_METHODS = new Map([
   ['every', 0],
   ['filter', 0],
@@ -182,16 +194,20 @@ const ITERATION_METHODS = new Map([
   ['reduceRight', 1],
   ['some', 0]
 ]);
+
 // How deep within its holders (e.g. 2 for x in [[x]]) we follow what we are after, so that we do not endlessly follow
 // something that holds itself (e.g. `x = [x]`).
+
 const MAX_HOLDER_DEPTH = 5;
 
 // The key that leads from the buffer of a typed array (i.e. x.buffer) to that typed array, since we consider the former
 // to hold the latter, and the functions and constructors that return a view of the buffer that they are given.
+
 const BUFFER_KEY = '<buffer>';
 const VIEW_FUNCTIONS = /^(Buffer\.from|new (DataView|\w+(\d|Clamped)Array))$/;
 
 // The functions and constructors that neither change what they are given nor make it available to something else.
+
 const READ_ONLY_FUNCTIONS =
   /^(Array\.isArray|Boolean|JSON\.stringify|Math\.\w+|Number|Object\.(hasOwn|is|isFrozen|keys)|String|console\.\w+)$/;
 const READ_ONLY_CONSTRUCTORS = /^new (Date|Error|Intl\.\w+|\w+(\d|Clamped)Array)$/;
