@@ -34,9 +34,10 @@
 //          change it, assigned to a property, returned, or exported), then we cannot tell whether it gets changed, so
 //          we rely on its name, i.e. we consider it a constant only if its name is in UPPER_SNAKE_CASE. All of this
 //          also holds when it is used through a conditional or a logical expression (e.g. `(c ? x : y).push(1)` or
-//          `return x ?? y`) and, in a Vue file, when it is used in its other script or in its template. Finally, if
-//          something that is declared using const has its name in UPPER_SNAKE_CASE, but we do not know its initialiser
-//          to be constant (e.g. `Kind.A` if Kind is imported), then we do not check its position.
+//          `return x ?? y`) and, in a Vue file, when it is used in its other script (but not in its template, which we
+//          do not follow). Finally, if something that is declared using const has its name in UPPER_SNAKE_CASE, but we
+//          do not know its initialiser to be constant (e.g. `Kind.A` if Kind is imported), then we do not check its
+//          position.
 // Note #3: a function (e.g. `const f = (): void => {}`) is not a variable, so it ends a group, but it is still a
 //          declaration, so there does not need to be an empty line between a group and a function that follows it. A
 //          comment that is not attached to a declaration (i.e. that is followed by an empty line) also ends a group,
@@ -492,20 +493,6 @@ const checkCommentSpacing = (file: string, contents: string): void => {
   }
 };
 
-// The parts of a node of the AST of a Vue template that we use (see @vue/compiler-core), i.e. the props (i.e.
-// attributes and directives) and children of an element, the name, argument, and expression of a directive, and the
-// content of an interpolation (i.e. {{ ... }}) or of an expression.
-
-type VueTemplateNode = {
-  props?: VueTemplateNode[];
-  children?: VueTemplateNode[];
-  name?: string;
-  arg?: VueTemplateNode;
-  exp?: VueTemplateNode;
-  content?: string | VueTemplateNode;
-  isStatic?: boolean;
-};
-
 // What we know about an array or object (see Note #2), i.e. whether it is a primitive (e.g. a number in an array of
 // numbers), whether it contains an array or an object (or something that may be one), and whether it is a regular
 // expression with a state (i.e. with the g or y flag, so that exec() and test() change its lastIndex property).
@@ -536,89 +523,6 @@ const isChangingMethod = (method: string, kind: ValueKind): boolean =>
   (kind.isStatefulRegExp && (method === 'exec' || method === 'test')) ||
   CHANGING_METHODS.has(method) ||
   method.startsWith('set');
-
-// The code of the for...of loop that is equivalent to the given v-for directive (e.g. item in items or (item, index) in
-// items) when its element and the descendants of its element have the given code.
-// Note: we parse its aliases as the elements of a destructuring pattern, so that we can tell them apart even if the
-//       first one is itself destructured (e.g. ({ a, b }, index) in items).
-
-const vueForCode = (content: string, code: string): string => {
-  const [, rawAliases = '', source = ''] = /^\s*([\s\S]*?)\s+(?:in|of)\s+([\s\S]*?)\s*$/.exec(content) ?? [];
-  const aliases = /^\(([\s\S]*)\)$/.exec(rawAliases)?.[1] ?? rawAliases;
-  const statement = ts.createSourceFile('for.ts', `let [${aliases}] = [];`, ts.ScriptTarget.Latest, true).statements[0];
-  const pattern =
-    statement && ts.isVariableStatement(statement) ? statement.declarationList.declarations[0]?.name : undefined;
-  const [firstAlias = '_', ...otherAliases] =
-    pattern && ts.isArrayBindingPattern(pattern)
-      ? pattern.elements.map((element: ts.ArrayBindingElement) => element.getText() || '_')
-      : [];
-  const otherDeclarations = otherAliases.map((alias: string) => `let ${alias};\n`).join('');
-
-  return `for (const ${firstAlias} of (${source}\n)) {\n${otherDeclarations}${code}}\n`;
-};
-
-// The code that is equivalent to the given event handler of a Vue template, i.e. a call if it is a method handler (e.g.
-// x.clear), an expression if it is a function, or a block of statements otherwise.
-
-const vueHandlerCode = (content: string): string => {
-  const { statements } = ts.createSourceFile('handler.ts', content, ts.ScriptTarget.Latest, true);
-  const [statement] = statements;
-
-  if (
-    statement &&
-    statements.length === 1 &&
-    ts.isExpressionStatement(statement) &&
-    !content.trimEnd().endsWith(';') &&
-    (ts.isPropertyAccessExpression(statement.expression) ||
-      ts.isElementAccessExpression(statement.expression) ||
-      ts.isNonNullExpression(statement.expression))
-  ) {
-    return `${content}\n();\n`;
-  }
-
-  return /^\s*(async\s+)?function\b/.test(content) ? `(${content}\n);\n` : `{\n${content}\n}\n`;
-};
-
-// The code that is equivalent to the given node of the AST of a Vue template and to its descendants, as far as what
-// gets changed (see Note #2) is concerned, i.e. their expressions, with a loop for v-for, an assignment for v-model,
-// and a function for v-slot.
-// Note: we end an expression with a new line in case it ends with a comment.
-
-const vueTemplateCode = (node: VueTemplateNode): string => {
-  let childrenCode = (node.children ?? []).map(vueTemplateCode).join('');
-  let code = '';
-  let forContent: string | undefined;
-
-  if (typeof node.content === 'object' && typeof node.content.content === 'string') {
-    code += `(${node.content.content}\n);\n`;
-  }
-
-  for (const { name, arg, exp } of node.props ?? []) {
-    if (arg && !arg.isStatic && typeof arg.content === 'string') {
-      code += `(${arg.content}\n);\n`;
-    }
-
-    if (typeof exp?.content !== 'string' || !exp.content.trim()) {
-      continue;
-    }
-
-    if (name === 'for') {
-      forContent = exp.content;
-    } else if (name === 'slot') {
-      childrenCode = `((${exp.content}\n) => {\n${childrenCode}});\n`;
-    } else if (name === 'model') {
-      code += `(${exp.content}\n) = $event;\n`;
-    } else if (name === 'on' && arg) {
-      code += vueHandlerCode(exp.content);
-    } else {
-      code += `(${exp.content}\n);\n`;
-    }
-  }
-
-  code += childrenCode;
-
-  return forContent === undefined ? code : vueForCode(forContent, code);
-};
 
 // The identifiers that the given binding name declares, i.e. the binding name itself if it is an identifier, or the
 // identifiers of its elements if it is a destructuring pattern (e.g. a and b in { a, b: [b] }).
@@ -682,7 +586,7 @@ const statementsNames = (statements: readonly ts.Statement[]): ts.Identifier[] =
 
 // Check that the given code of the given file, which is preceded by the given number of lines (i.e. 0 unless it is the
 // script of a Vue file), follows our constants and variables conventions, given the other codes that can refer to what
-// it declares, i.e. that of the other script and that of the template (see vueTemplateCode()) of its Vue file, if any.
+// it declares, i.e. that of the other script of its Vue file, if any.
 
 const checkConstantsAndVariables = (file: string, code: string, lineOffset: number, otherCodes: string[]): void => {
   const sourceFile = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -1564,7 +1468,7 @@ const checkConstantsAndVariables = (file: string, code: string, lineOffset: numb
 
     visit(scope);
 
-    // Note: the template and the other script of a Vue file can only refer to what a script declares at its top level.
+    // Note: the other script of a Vue file can only refer to what a script declares at its top level.
 
     if (ts.isSourceFile(scope)) {
       for (const otherScope of [sourceFile, ...otherSourceFiles]) {
@@ -2252,16 +2156,15 @@ for (const file of gitLsFiles.stdout.toString().split('\0').filter(Boolean)) {
   if (/\.(mjs|ts|vue)$/.test(file)) {
     if (file.endsWith('.vue')) {
       const { descriptor } = parseVue(contents, { filename: file });
-      const templateCode = descriptor.template?.ast
-        ? vueTemplateCode(descriptor.template.ast as unknown as VueTemplateNode)
-        : '';
       const scripts = [descriptor.script, descriptor.scriptSetup].filter((script) => !!script);
 
       for (const script of scripts) {
-        checkConstantsAndVariables(file, script.content, script.loc.start.line - 1, [
-          ...scripts.filter((otherScript) => otherScript !== script).map(({ content }) => content),
-          templateCode
-        ]);
+        checkConstantsAndVariables(
+          file,
+          script.content,
+          script.loc.start.line - 1,
+          scripts.filter((otherScript) => otherScript !== script).map(({ content }) => content)
+        );
       }
     } else {
       checkConstantsAndVariables(file, contents, 0, []);
