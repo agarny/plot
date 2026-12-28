@@ -8858,18 +8858,22 @@ interface Hover {
   otherRows: number;
 }
 
+// What identifies our hover tooltip when laying out hover tooltips (see Note #4 above).
+// Note: it is empty since only its identity matters, i.e. each plot has its own object.
+
+const HOVER_TOOLTIP_KEY = {};
+
 const hover = vue.shallowRef<Hover | null>(null);
 let hoverRafId: number | undefined;
 let groupHover: SyncHover | undefined; // Where another plot of our X axis synchronisation group is hovered, if any.
 let hoverMainDivRect: DOMRect | undefined; // Where our main div was when we last updated our hover, if ever.
-const hoverTooltipKey = {}; // What identifies our hover tooltip when laying out hover tooltips (see Note #4 above).
 
 vue.watch(hoverTooltipRef, (tooltip: HTMLElement | null) => {
   // Stop our hover tooltip from being laid out with those of other plots once it is not shown anymore (see Note #4 of
   // the hover functionality section).
 
   if (!tooltip) {
-    tooltipUtils.removeTooltip(hoverTooltipKey);
+    tooltipUtils.removeTooltip(HOVER_TOOLTIP_KEY);
   }
 });
 
@@ -9338,7 +9342,7 @@ const showHoverTooltip = (tooltip: HTMLElement, box: tooltipUtils.TooltipBox): v
 
   const left = Math.round(box.left);
 
-  tooltipUtils.placeTooltip(hoverTooltipKey, { ...box, left }, (top: number) => {
+  tooltipUtils.placeTooltip(HOVER_TOOLTIP_KEY, { ...box, left }, (top: number) => {
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
   });
@@ -9351,7 +9355,7 @@ const placeHoverTooltip = (): void => {
   const currentHover = hover.value;
 
   if (!tooltip || !currentHover) {
-    tooltipUtils.removeTooltip(hoverTooltipKey);
+    tooltipUtils.removeTooltip(HOVER_TOOLTIP_KEY);
 
     return;
   }
@@ -10314,7 +10318,7 @@ vue.onBeforeUnmount(() => {
     rangesFrameId = undefined;
   }
 
-  tooltipUtils.removeTooltip(hoverTooltipKey);
+  tooltipUtils.removeTooltip(HOVER_TOOLTIP_KEY);
   trackHoverLayout(false);
 
   stopDrag();
