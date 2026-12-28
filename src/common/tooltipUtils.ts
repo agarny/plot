@@ -20,38 +20,57 @@ import { TOUCH_TARGET_SIZE } from './touchUtils';
 
 export interface TooltipBox {
   /** The left edge of the tooltip, which doesn't change. */
+
   left: number;
+
   /** The width of the tooltip. */
+
   width: number;
+
   /** Where the tooltip would like its top edge to be. */
+
   top: number;
+
   /** The height of the tooltip. */
+
   height: number;
+
   /**
    * Where what the tooltip is about is, vertically (e.g. the mouse pointer or, in a plot that is not hovered, the
    * corresponding point of its plotting area), which determines the order in which tooltips get stacked.
    */
+
   anchor: number;
+
   /**
    * The smallest top edge that the tooltip may have for it to be fully visible (e.g. so that it stays within its
    * window). If it is larger than `maxTop` (i.e. the tooltip is too tall to be fully visible), then it wins, so that at
    * least the top of the tooltip is visible.
    */
+
   minTop: number;
+
   /** The largest top edge that the tooltip may have for it to be fully visible (see `minTop`). */
+
   maxTop: number;
+
   /**
    * The smallest top edge that the tooltip would like to have (e.g. so that it stays within the visible part of its
    * plot), between `minTop` and `maxTop`.
    */
+
   preferredMinTop: number;
+
   /** The largest top edge that the tooltip would like to have (see `preferredMinTop`). */
+
   preferredMaxTop: number;
+
   /**
    * How much the tooltip wants to stay where it would like to be, compared to the tooltips that it overlaps (e.g. the
    * tooltip of the plot that is hovered, which follows the mouse pointer, would have a much larger weight than the
    * others, so that they move rather than it, unless there isn't enough room for them).
    */
+
   weight: number;
 }
 
@@ -346,22 +365,39 @@ export const isHoverTooltipShown = (
 
 export interface HoverTooltip {
   /** Where the hover tooltip is about, horizontally (e.g. the mouse pointer or the guide line of a plot). */
+
   x: number;
+
   /** Where the hover tooltip is about, vertically (e.g. the mouse pointer or its relative height in a plot). */
+
   y: number;
+
   /** The width of the hover tooltip. */
+
   width: number;
+
   /** The height of the hover tooltip. */
+
   height: number;
+
   /** Whether the plot of the hover tooltip is hovered itself (rather than another plot of its group). */
+
   hovered: boolean;
+
   /** Whether the plot is hovered by a finger (or a pen), in which case the hover tooltip goes above it, if possible. */
+
   aboveFinger: boolean;
+
   /** The visible part of the plotting area of the plot, if it is not hovered itself (see isHoverTooltipShown()). */
+
   bounds: ClientBounds | undefined;
+
   /** The width of our window (see Note #2 above). */
+
   windowWidth: number;
+
   /** The height of our window (see Note #2 above). */
+
   windowHeight: number;
 }
 

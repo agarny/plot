@@ -40,8 +40,11 @@ export const isolatedTraceVisibilities = (
 
 export interface LegendTraceAction {
   /** The label of the action. */
+
   label: string;
+
   /** The visibilities of our traces once the action has been chosen. */
+
   visibilities: boolean[];
 }
 

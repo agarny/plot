@@ -18,8 +18,11 @@ export type SyncAxis = 'x' | 'y';
 
 export interface SyncAxisState {
   /** The range into which the axis is zoomed, if any, or `undefined` if the axis is autoranged. */
+
   zoomRange: Range | undefined;
+
   /** Whether the axis is logarithmic. */
+
   log: boolean;
 }
 
@@ -30,8 +33,11 @@ export interface SyncAxisState {
 
 export interface SyncHover {
   /** The X value at which the plot shows its hover guide (as it is plotted, see the note at the top of this file). */
+
   x: number;
+
   /** How far down the plotting area the mouse pointer (or finger) is, from 0 at its top to 1 at its bottom. */
+
   yFraction: number;
 }
 
@@ -39,16 +45,27 @@ export interface SyncHover {
 
 export interface AxisSyncerHandlers {
   /** Another plot zoomed into the given range (or reset its zoom, if `undefined`), animating over the given time. */
+
   onZoom: (zoomRange: Range | undefined, duration: number) => void;
+
   /** Another plot changed the scale of the axis, which is now in the given state. */
+
   onLog: (state: SyncAxisState) => void;
+
   /** The natural range of the group (see AxisSyncer.naturalRange()) changed because of another plot. */
+
   onNaturalRangeChanged: () => void;
+
   /** Another plot is hovered at the given place (or is not hovered anymore, if `undefined`). */
+
   onHover?: (hover: SyncHover | undefined) => void;
+
   /** Another plot is to show (or not) its hover tooltip when another plot is hovered, so the plot is to do the same. */
+
   onHoverTooltip?: (shown: boolean) => void;
+
   /** Another plot moved its legend to the given position, so the plot is to do the same. */
+
   onLegendPosition?: (position: PlotLegendPosition) => void;
 }
 
