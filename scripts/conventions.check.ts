@@ -281,7 +281,8 @@ const fileComments = (file: string, contents: string): { firstLine: number; line
   return res;
 };
 
-// Check that the notes of the comments of the given contents of the given file are labelled and aligned as they should.
+// Check that the notes of the comments of the given contents of the given file are labelled and aligned as they should
+// be.
 
 const checkNotes = (file: string, contents: string): void => {
   for (const comment of fileComments(file, contents)) {

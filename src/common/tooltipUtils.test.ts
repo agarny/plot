@@ -171,7 +171,7 @@ describe('layOutTooltips()', () => {
     expect(layOutTooltips([box(100, 500, LIMITS), box(100, 500, LIMITS)], 0)).toEqual([4, 296]);
   });
 
-  it('keeps at least the top of tooltips that are too tall to be fully visible visible', () => {
+  it('keeps visible at least the top of tooltips that are too tall to be fully visible', () => {
     expect(layOutTooltips([box(-100, 900, { minTop: 4, maxTop: -104 })], 0)).toEqual([4]);
   });
 });

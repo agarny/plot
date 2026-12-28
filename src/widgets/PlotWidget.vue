@@ -7616,7 +7616,7 @@ const linearPath = (
   for (let i = index0; i <= end + 1; ++i) {
     // Convert our point to the coordinates of our path (i.e. canvas pixels for uPlot and scaled pixels for our
     // exports).
-    // Note: our point may not be finite, in which case so are its coordinates, but then we don't use them.
+    // Note: our point may not be finite, in which case neither are its coordinates, but then we don't use them.
 
     const x = i <= end ? (xValues[i] as number) : Number.NaN;
     const y = i <= end ? (yValues[i] as number) : Number.NaN;
@@ -8197,11 +8197,12 @@ const drawnMarkerPoints: number[] = [];
 //          which is many times slower (e.g. 630 ms rather than 20 ms per frame). To prevent this, we fill a transparent
 //          pixel for each path that we fill or stroke, which Firefox counts as a draw that needs no new GPU data, while
 //          it draws nothing.
-// Note #3: Firefox caches the GPU data of a path regardless of where it gets drawn, only of its offset from its bounds
-//          (quantised to 1/16 of a pixel, see HashPath() and PathCacheEntry::MatchesPath() in DrawTargetWebgl.cpp). So,
-//          the markers of a trace, which all have the same path (see MarkerDrawer), only need new GPU data for the
-//          first few of them, i.e. we only fill a transparent pixel for at most FIREFOX_MAX_MARKER_CACHE_MISSES markers
-//          of a trace. Otherwise, a dense trace with markers (e.g. 100,000 markers) would need as many extra draws.
+// Note #3: Firefox caches the GPU data of a path regardless of where it gets drawn, i.e. it only depends on its offset
+//          from its bounds (quantised to 1/16 of a pixel, see HashPath() and PathCacheEntry::MatchesPath() in
+//          DrawTargetWebgl.cpp). So, the markers of a trace, which all have the same path (see MarkerDrawer), only need
+//          new GPU data for the first few of them, i.e. we only fill a transparent pixel for at most
+//          FIREFOX_MAX_MARKER_CACHE_MISSES markers of a trace. Otherwise, a dense trace with markers (e.g. 100,000
+//          markers) would need as many extra draws.
 
 const FIREFOX_MAX_PATH_POINTS = 2000; // See Note #1 above.
 const FIREFOX_MAX_MARKER_CACHE_MISSES = 256; // See Note #3 above, i.e. 16 x 16 offsets of 1/16 of a pixel.
@@ -9752,7 +9753,7 @@ const plotValues = (
   }
 
   // Reuse what we have already done for the given values, if they have already been processed (i.e. if another of our
-  // traces shares them, i.e. has values from the same buffer, offset, and of the same length).
+  // traces shares them, i.e. has values from the same buffer and offset, and of the same length).
 
   const processedValues = offsetValues.find((plotted: PlottedAxisValues) => plotted.source?.length === values.length);
 

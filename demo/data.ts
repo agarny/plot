@@ -9,7 +9,7 @@ import type { PlotAxisLabels, PlotData, PlotTrace } from '../index';
 //  - unsorted: Lissajous curves, i.e. X values that are not sorted (so neither the culling of invisible points nor the
 //    column level of detail can be used, but the path level of detail can);
 //  - unsortedNoisy: Lissajous curves with some noise, i.e. the worst case for drawing many unsorted points (since the
-//    path level of detail can hardly simplify them);
+//    path level of detail can hardly simplify them); and
 //  - labelled: staircases with labelled axes, i.e. X values that are times of day (one label per point) and Y values
 //    that are levels (one label per level), so that the ticks are picked among the labelled values.
 

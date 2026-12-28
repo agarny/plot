@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 // Clean the type declarations that `vue-tsc` emitted for our library (see tsconfig.lib.types.json), i.e.:
-//  - remove their CSS side-effect imports (e.g. `import '../assets/theme.css';`); and
+//  - remove their CSS side-effect imports (e.g. `import '../assets/theme.css';`);
 //  - remove the type declarations that are not reachable from our entry point (i.e. dist/index.d.ts); and
 //  - give an explicit file extension to the relative imports of the remaining ones (e.g. './src/common/icons.js').
 // Note #1: CSS side-effect imports are kept by `vue-tsc` when it emits our type declarations, but they are of no use
