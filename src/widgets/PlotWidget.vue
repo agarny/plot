@@ -4704,9 +4704,9 @@ const joinAxisSyncGroup = (axisKey: AxisKey, group: PlotGroup | undefined): void
 //    axis (or a corner) resets the zoom along the corresponding axes.
 // Unlike with Plotly, a drag that is done using a finger can also become a pinch, i.e. a second finger can be used to
 // zoom (by moving both fingers closer to or further from each other) and pan (by moving both fingers), along both axes
-// or, if the drag started on an axis, along that axis only (see startPinch()).
-// With a finger (or a pen), our plotting area behaves differently, so that a plot that fills most of the screen (or
-// several stacked plots) doesn't stop the page from being scrolled:
+// or, if the drag started on an axis, along that axis only (see startPinch()). With a finger (or a pen), our plotting
+// area behaves differently, so that a plot that fills most of the screen (or several stacked plots) doesn't stop the
+// page from being scrolled:
 //  - a swipe scrolls the page (see Note #4 below);
 //  - a long press, i.e. holding still for a moment (see LongPress), followed by a drag zooms as with a mouse, while a
 //    long press that is released without dragging shows our context menu (as it does on our axes and legend items, see
@@ -7574,9 +7574,9 @@ const linearPath = (
   //          draw a column), which would otherwise have our state kept where that inner function can get to it rather
   //          than in registers (e.g. building the path of a noisy trace is then about 1.3 times slower with the
   //          JavaScript engine of Chrome and about 1.15 times slower with that of Safari, and more than that if most of
-  //          its points are in the same columns).
-  //          This is also why a column gets drawn in one place only, i.e. we go through one more "point" than we have,
-  //          a non-finite one, so that our last column gets drawn like any other column.
+  //          its points are in the same columns). This is also why a column gets drawn in one place only, i.e. we go
+  //          through one more "point" than we have, a non-finite one, so that our last column gets drawn like any other
+  //          column.
 
   const { left, top, width, height, xMin, xMax, yMin, yMax } = area;
   const xFactor = width / (xMax - xMin);
