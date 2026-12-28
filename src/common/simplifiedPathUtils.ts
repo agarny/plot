@@ -112,7 +112,7 @@ export class SimplifiedPath implements ChunkablePath {
     // Check whether our point can be the end of our segment (see Note #2 and Note #3 of pathLevelOfDetailUtils.ts),
     // i.e. whether it is within our tolerance of our anchor and so are our previous points, or whether it is further
     // than our tolerance from our anchor, at least as far from it as our previous points that are beyond our tolerance,
-    // and within our cone (i.e. counterclockwise of its right boundary and clockwise of its left boundary).
+    // and within our cone (i.e. anticlockwise of its right boundary and clockwise of its left boundary).
 
     const scale = this.scale;
     let dx = (x - this.anchorX) * scale;
